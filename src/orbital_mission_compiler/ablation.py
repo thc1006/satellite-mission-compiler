@@ -14,6 +14,7 @@ from typing import Any
 
 from pydantic import ValidationError
 
+from .compiler import DEFAULT_POLICY_BUNDLE
 from .policy import eval_policy, opa_available
 from .schemas import MissionPlan
 
@@ -275,7 +276,7 @@ def generate_mutation_corpus() -> list[dict[str, Any]]:
 
 # ── Validation arms ──────────────────────────────────────────────────────
 
-POLICY_BUNDLE = "configs/policies"
+POLICY_BUNDLE = DEFAULT_POLICY_BUNDLE
 POLICY_DECISION = "data.orbitalmission"
 
 
