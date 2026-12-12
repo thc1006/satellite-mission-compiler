@@ -3,6 +3,15 @@
 ## Unreleased
 
 ### Changed
+- Python 3.12 or newer is required; it was 3.10, which reached end of life in
+  October 2026. PyYAML is 6.0.4, pydantic 2.14.4 (2.12.5's pydantic-core has no
+  3.15 wheel), fastmcp 4.2.7 and mypy 2.4.1. `uv.lock` records the full set, and
+  `uv sync --locked --extra dev --extra mcp` installs it. The suite passes on
+  3.12, 3.13, 3.14 and 3.15.
+- `scripts/run_experiments.py` files a result under a path named for the day it
+  ran and, for cluster experiments, the Kubernetes and Kueue versions the
+  transcript read, and refuses to overwrite one already filed. The paths were
+  fixed, so rerunning an experiment replaced the transcript a paper cites.
 - A YAML merge key followed by an explicit key is accepted again. Scanning for
   duplicates after the merge source was flattened in conflated an override with a
   key written twice, and rejected a document whose meaning YAML defines. The
@@ -115,6 +124,9 @@
   which class each one is checked against.
 
 ### Added
+- pytest-xdist in the dev extra; `pytest -n 4` runs the suite in parallel.
+- `scripts/benchmark_scaling.py` also prints Table V: Render (argo + kueue),
+  Total (all phases summed per iteration) and parse share.
 - `render-argo --argo-lint`, an opt-in gate that renders into a staging directory,
   lints the set the output directory will hold, and publishes only if the linter
   accepts. The set linted is what the directory holds afterwards: what is there
@@ -165,6 +177,9 @@
   because `argo submit` drops the ResourceClaimTemplate document.
 
 ### Fixed
+- `scripts/ablation_study.py` and `scripts/benchmark_scaling.py` use the CLI's
+  default bundle. They passed OPA the relative path `configs/policies` and failed
+  when run from anywhere but the repository root.
 - `scripts/opa_smoke.sh` evaluates the plan the CLI evaluates: validated, with
   defaults filled in. It sent the raw YAML, so it passed a quoted `priority: "0"`
   and an accelerated step with no `resource_class`, which the CLI denies.

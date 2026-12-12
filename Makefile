@@ -1,4 +1,5 @@
-PYTHON ?= python3
+# The project venv `uv sync` creates, when there is one.
+PYTHON ?= $(if $(wildcard .venv/bin/python),.venv/bin/python,python3)
 PACKAGE = orbital_mission_compiler
 export PYTHONPATH := src:.
 export PYTHON

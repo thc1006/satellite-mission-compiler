@@ -9,8 +9,8 @@ onboard artifacts. Every step invokes a REAL MCP tool through the server's
 mock.
 
 Run:
-    PATH="$PWD/.venv-verify/bin:$PATH" \\
-    .venv-verify/bin/python scripts/mcp_agent_demo.py
+    PATH="$PWD/.venv/bin:$PATH" \\
+    .venv/bin/python scripts/mcp_agent_demo.py
 Requires: fastmcp installed and the opa CLI on PATH.
 """
 

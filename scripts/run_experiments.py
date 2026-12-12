@@ -51,6 +51,7 @@ from __future__ import annotations
 
 import argparse
 import contextlib
+import datetime
 import hashlib
 import os
 import re
@@ -87,7 +88,9 @@ class Experiment:
     timeout_s: int = 2400
     # Where a citable transcript belongs in the repository, if it belongs anywhere.
     # Filed only after the transcript passes, so this path can never hold one that
-    # did not -- which is the whole point of the runner.
+    # did not -- which is the whole point of the runner. `{date}`, `{k8s}` and
+    # `{kueue}` are filled from the run, so a rerun on another stack lands beside
+    # the transcript a paper cites instead of over it.
     result_path: Path | None = None
     # What "recorded the environment it ran against" means here. Not every
     # experiment has a cluster: a timing measurement's environment is the CPU, and
@@ -101,6 +104,9 @@ EXPERIMENTS = [
     Experiment(
         name="live-cluster",
         script=Path("scripts/validate_live_cluster.sh"),
+        result_path=Path(
+            "docs/experiments/results/live-cluster/run-{date}-k8s-{k8s}-kueue-{kueue}.txt"
+        ),
     ),
     Experiment(
         # Present only on the branch that adds it; skipped elsewhere rather than
@@ -115,7 +121,7 @@ EXPERIMENTS = [
         inputs=("manifests/k8s/kueue/priority-ordering/*.yaml",),
         result_path=Path(
             "manifests/k8s/kueue/priority-ordering/results/"
-            "run-k8s-1.36.3-kueue-0.19.0.txt"
+            "run-{date}-k8s-{k8s}-kueue-{kueue}.txt"
         ),
     ),
     Experiment(
@@ -128,7 +134,7 @@ EXPERIMENTS = [
         args=("--sizes", "10,50,100,500,1000", "--iterations", "30"),
         environment_marker=r"^[^\S\n]*cpu[^\S\n]*:[^\S\n]*(?!unknown[^\S\n]*$)\S",
         environment_description="the CPU it measured on",
-        result_path=Path("docs/experiments/results/scaling.txt"),
+        result_path=Path("docs/experiments/results/{date}/scaling.txt"),
     ),
     Experiment(
         # Also on another branch. Its templates are declared: they carry the queue
@@ -138,7 +144,7 @@ EXPERIMENTS = [
         script=Path("scripts/validate_dra_unified.sh"),
         inputs=("manifests/k8s/kueue/dra-unified/harness-*.yaml",),
         result_path=Path(
-            "manifests/k8s/kueue/dra-unified/results/run-k8s-1.36.3-kueue-0.19.0.txt"
+            "manifests/k8s/kueue/dra-unified/results/run-{date}-k8s-{k8s}-kueue-{kueue}.txt"
         ),
     ),
     Experiment(
@@ -152,7 +158,7 @@ EXPERIMENTS = [
         inputs=("configs/policies/*.rego",),
         environment_marker=r"^[^\S\n]*opa[^\S\n]*:[^\S\n]*(?!unknown|not on PATH)\S",
         environment_description="the OPA build it evaluated against",
-        result_path=Path("docs/experiments/results/ablation.txt"),
+        result_path=Path("docs/experiments/results/{date}/ablation.txt"),
     ),
     Experiment(
         # The SV-B table that had no producing code at all. Its environment marker
@@ -164,7 +170,7 @@ EXPERIMENTS = [
         inputs=("configs/policies/*.rego",),
         environment_marker=r"^[^\S\n]*opa[^\S\n]*:[^\S\n]*(?!unknown|not on PATH)\S",
         environment_description="the OPA build it timed",
-        result_path=Path("docs/experiments/results/policy-engines.txt"),
+        result_path=Path("docs/experiments/results/{date}/policy-engines.txt"),
     ),
     Experiment(
         # The paper's Section IV evidence. Its inputs are the two plans and the
@@ -179,7 +185,7 @@ EXPERIMENTS = [
         ),
         environment_marker=r"^[^\S\n]*opa[^\S\n]*:[^\S\n]*(?!unknown|not on PATH)\S",
         environment_description="the OPA build it evaluated against",
-        result_path=Path("docs/experiments/results/mcp-agent-demo.txt"),
+        result_path=Path("docs/experiments/results/{date}/mcp-agent-demo.txt"),
     ),
 ]
 
@@ -232,6 +238,31 @@ def _field(transcript: str, label: str) -> str | None:
     pattern = rf"^[^\S\n]*{re.escape(label)}[^\S\n]*:[^\S\n]*(.*?)[^\S\n]*$"
     found = re.findall(pattern, transcript, re.M)
     return found[0] if len(found) == 1 else None
+
+
+_RELEASE = re.compile(r"v?(\d+\.\d+\.\d+(?:-[0-9A-Za-z.]+)?)")
+
+
+def result_target(exp: Experiment, transcript: str, date: str) -> tuple[Path | None, str]:
+    """Where this run's transcript is filed, or (None, why it cannot be named).
+
+    The versions come from the transcript's own environment block, which the run
+    read from the cluster, not from what the operator believes is installed.
+    """
+    assert exp.result_path is not None
+    fields = {"date": date}
+    template = str(exp.result_path)
+    for key, label in (("k8s", "kube-apiserver"), ("kueue", "kueue image")):
+        if "{" + key + "}" not in template:
+            continue
+        value = _field(transcript, label) or ""
+        # An image reference: registry/name:tag, maybe with @digest.
+        tag = value.split("@")[0].rsplit(":", 1)[-1] if label == "kueue image" else value
+        match = _RELEASE.fullmatch(tag)
+        if match is None:
+            return None, f"cannot name the result: '{label}' is {value or 'missing'!r}"
+        fields[key] = match.group(1)
+    return Path(template.format(**fields)), ""
 
 
 def resolve_inputs(exp: Experiment) -> list[Path]:
@@ -393,6 +424,8 @@ def run(
     if not re.fullmatch(r"[0-9a-f]{40}", head):
         return "not-citable", f"git returned an unusable commit: {head!r}"
 
+    # The day the run started, in UTC, so a run across midnight names one day.
+    started = datetime.datetime.now(datetime.timezone.utc).date().isoformat()
     digest_before = _sha256(script)
     inputs_before = resolve_inputs(exp)
     inputs_sha_before = inputs_digest(inputs_before) if inputs_before else None
@@ -491,6 +524,14 @@ def run(
         return "failed", f"exit {returncode}; transcript at {out}"
 
     if exp.result_path is not None:
+        target, why = result_target(exp, transcript, started)
+        if target is None:
+            return "not-citable", f"{why}; transcript at {out}"
+        if (REPO / target).exists():
+            return "not-citable", (
+                f"{target} already holds a filed result, and filed results are never "
+                f"overwritten; transcript at {out}"
+            )
         # Queued, not written. Filing here dirties the working tree, and the NEXT
         # experiment's harness prints its own `working tree:` line from a plain
         # `git status` that knows nothing about this runner's forgiveness -- so it
@@ -500,8 +541,8 @@ def run(
         #
         # So nothing lands in the tree until every experiment has finished. It also
         # means an invocation that dies halfway leaves no half-filed set behind.
-        pending.append((exp.result_path, transcript))
-        return "ok", f"{out} -> will be filed at {exp.result_path}"
+        pending.append((target, transcript))
+        return "ok", f"{out} -> will be filed at {target}"
     return "ok", str(out)
 
 
