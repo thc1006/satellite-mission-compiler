@@ -3,6 +3,11 @@
 ## Unreleased
 
 ### Changed
+- Python 3.12 or newer is required; it was 3.10, which reached end of life in
+  October 2026. PyYAML is 6.0.4, pydantic 2.14.4 (2.12.5's pydantic-core has no
+  3.15 wheel), fastmcp 4.2.7 and mypy 2.4.1. `uv.lock` records the full set, and
+  `uv sync --locked --extra dev --extra mcp` installs it. The suite passes on
+  3.12, 3.13, 3.14 and 3.15.
 - A YAML merge key followed by an explicit key is accepted again. Scanning for
   duplicates after the merge source was flattened in conflated an override with a
   key written twice, and rejected a document whose meaning YAML defines. The
@@ -115,6 +120,7 @@
   which class each one is checked against.
 
 ### Added
+- pytest-xdist in the dev extra; `pytest -n 4` runs the suite in parallel.
 - `render-argo --argo-lint`, an opt-in gate that renders into a staging directory,
   lints the set the output directory will hold, and publishes only if the linter
   accepts. The set linted is what the directory holds afterwards: what is there
