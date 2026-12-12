@@ -79,8 +79,6 @@
 - Contract test 數量：37（非報告初始的 34）
 - workflow_name 截斷：Argo 直接 sanitize（含 [:63]），Kueue 先 [:50] 再 sanitize — 兩者產出不同名稱
 
-詳見 .full-review/01-quality-architecture.md
-
 ## v0.2.0 執行計畫
 
 | 順序 | 任務 | PR scope | 工作量 |

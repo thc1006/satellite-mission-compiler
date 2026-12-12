@@ -91,7 +91,7 @@ client-side `kubectl apply` annotation budget (262144 bytes for the
 ### Fix
 
 Use server-side apply. The repo's `scripts/install_argo.sh` was patched
-on 2026-05-09 (commit `328046a`). For external usage:
+on 2026-05-09 (commit `1fd63db`, #76). For external usage:
 
 ```bash
 kubectl apply --server-side -n argo \
