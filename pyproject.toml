@@ -59,3 +59,5 @@ exclude-newer-package = { pytest-xdist = false }
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+# Also registered by pytest-xdist; listed for runs with `-p no:xdist`.
+markers = ["xdist_group(name): run these tests on one xdist worker"]

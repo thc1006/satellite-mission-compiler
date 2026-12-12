@@ -6,7 +6,7 @@
 |---|---|---|---|---|---|---|
 | K3s | `k3s` | https://docs.k3s.io/quick-start ; https://github.com/k3s-io/k3s/releases | pin: **v1.34.5+k3s1** | `curl -sfL https://get.k3s.io | INSTALL_K3S_VERSION=v1.34.5+k3s1 sh -` | Linux only; root required | Verify cgroup/kernel setup on Ubuntu 22/24 before production use |
 | Argo Workflows | `argo-workflows` | https://argo-workflows.readthedocs.io/en/latest/installation/ ; https://github.com/argoproj/argo-workflows/releases | **v4.0.1** | `kubectl apply -n argo -f https://github.com/argoproj/argo-workflows/releases/download/v4.0.1/install.yaml` | Kubernetes required | Check Kubernetes compatibility against chosen K3s minor before production use |
-| Argo CLI | `argo` | https://argo-workflows.readthedocs.io/en/latest/cli/argo_lint/ ; https://github.com/argoproj/argo-workflows/releases | **v4.0.1** | download `argo-linux-amd64.gz` from release assets (verify against `argo-workflows-cli-checksums.txt`) and move to PATH | Linux/macOS | optional locally, not required by the compiler core; CI installs this pin, checksum-verified, and the Argo smoke runs `argo lint --offline` with `REQUIRE_ARGO_LINT=1` so a missing CLI fails the build instead of skipping the lint. `render-argo --argo-lint` uses it as a fail-closed gate; whichever version `--argo-bin` resolves to is the lint semantics applied |
+| Argo CLI | `argo` | https://argo-workflows.readthedocs.io/en/latest/cli/argo_lint/ ; https://github.com/argoproj/argo-workflows/releases | **v4.1.7** | download `argo-linux-amd64.gz` from release assets (verify against `argo-workflows-cli-checksums.txt`) and move to PATH | Linux/macOS | optional locally, not required by the compiler core; CI installs this pin, checksum-verified, and the Argo smoke runs `argo lint --offline` with `REQUIRE_ARGO_LINT=1` so a missing CLI fails the build instead of skipping the lint. `render-argo --argo-lint` uses it as a fail-closed gate; whichever version `--argo-bin` resolves to is the lint semantics applied |
 | dra-driver-cpu | `dra-driver-cpu` | https://github.com/kubernetes-sigs/dra-driver-cpu | **v0.2.0** (alpha) | `bash manifests/k8s/kueue/dra-unified/install-dra-driver-cpu.sh` (applies the kubelet-root-dir workaround) | containerd with NRI enabled; kubelet CPUManager policy **none** | Required only by `--dra-fallback`, whose CPU leg claims the `dra.cpu` device class. Without this driver a cluster has no such class and the claim never allocates. The leg requests `dra.cpu/cpu` capacity, which only the default `grouped` mode publishes; with `cpuDeviceMode: individual` it matches no device. The driver replaces kubelet CPUManager and is mutually exclusive with the `static` policy. |
 | Kueue | `kueue` | https://kueue.sigs.k8s.io/docs/installation/ ; https://github.com/kubernetes-sigs/kueue/releases | **v0.17.0** | `kubectl apply --server-side -f https://github.com/kubernetes-sigs/kueue/releases/download/v0.17.0/manifests.yaml` | Kubernetes required | Kueue queueing is provided as demo manifests; Argo↔Kueue integration remains project glue |
 | OPA | `opa` / `openpolicyagent/opa` | https://openpolicyagent.org/docs ; https://github.com/open-policy-agent/opa/releases | **1.15.1** | binary or container; CLI example uses `opa eval --stdin-input --data ...` | none for local CI; cluster optional | CI verifies downloaded binary integrity via official `.sha256` sidecar file |
@@ -22,6 +22,9 @@
 | types-PyYAML | `types-PyYAML` | https://pypi.org/project/types-PyYAML/ | **6.0.12.20250915** | `pip install types-PyYAML==6.0.12.20250915` | Python toolchain | type stubs for PyYAML; dev dependency only |
 | build | `build` | https://build.pypa.io/ ; https://pypi.org/project/build/1.2.2.post1/ | **1.2.2.post1** | `pip install build==1.2.2.post1` | Python toolchain | PyPA build frontend; dev dependency only, used by the packaging test |
 | OTel Collector (optional) | `opentelemetry-collector` | https://opentelemetry.io/docs/collector/install/kubernetes/ ; https://github.com/open-telemetry/opentelemetry-collector/releases | **v0.149.0** | `kubectl apply -f https://raw.githubusercontent.com/open-telemetry/opentelemetry-collector/v0.149.0/examples/k8s/otel-config.yaml` | Kubernetes required | optional, not validated end-to-end here |
+| kubeconform | `kubeconform` | https://github.com/yannh/kubeconform/releases | **v0.8.0** | download `kubeconform-linux-amd64.tar.gz` from release assets (verify against `CHECKSUMS`) | Linux/macOS | CI only. Checks rendered output and `manifests/k8s` against Kubernetes 1.37.3 schemas (no 1.38 schemas are published yet) and, for Kueue and Argo objects, CRDs-catalog at commit `d2e317b7e8745be8edec578f8fab731be1a4a345` |
+| actionlint | `actionlint` | https://github.com/rhysd/actionlint/releases | **1.7.12** | download `actionlint_1.7.12_linux_amd64.tar.gz` (verify against `actionlint_1.7.12_checksums.txt`) | Linux/macOS | CI only. Rejects the `$/` self-repository `uses:` syntax, so local actions stay `./` |
+| zizmor | `zizmor` | https://docs.zizmor.sh/ ; https://pypi.org/project/zizmor/1.33.1/ | **1.33.1** | `uvx zizmor@1.33.1 --offline .github` | Python toolchain | CI only. Findings are annotations and do not fail the build |
 
 
 ### `--dra-fallback` is not a portable CPU fallback
@@ -34,6 +37,11 @@ pending. Its prerequisites are containerd with NRI, a kubelet CPUManager policy
 of `none` (the driver replaces CPUManager and cannot coexist with `static`), and
 the driver's own CPU accounting contract. The default render, without the flag,
 keeps the portable runtime env-var path and needs none of this.
+
+Kueue does not admit a `firstAvailable` request whose alternatives map to
+different logical resources in its `deviceClassMappings`, as these two do, so
+the claim serves the scheduler route (Argo, plain Pods). The Job that
+`render-kueue --dra-fallback` writes uses an `exactly` GPU claim.
 
 
 ## Dependencies discussed but not included in default scaffold
@@ -105,11 +113,11 @@ the linked KEPs in kubernetes/enhancements, checked 2026-07-30):
 | 5963 | DRA device compatibility groups | **Alpha** (feasibility) | future work; an additional scheduling predicate, independent of quota math |
 | 5517 | DRA node-allocatable | **Alpha** | intentionally **not** adopted — DRA CPU adds to PodSpec but does not drive QoS/cgroup, so the baseline CPU path is kept |
 
-**Kueue DRA quota caveat (unchanged at v0.19.0):** Kueue's DRA quota counting
-still supports only `exactly` device requests; `firstAvailable` and `all` remain
-unsupported. This is why `--dra-fallback` (a `firstAvailable` claim) is a
-**scheduler-level** fallback that is *not* Kueue-quota-counted, while the unified
-quota path uses `exactly` claims of each device class. See
+**Kueue DRA quota caveat:** Kueue charges a `firstAvailable` request only when
+every alternative asks for the same count and maps to one logical resource (on by
+default since v0.21.0; v0.19.0 admits none). The `--dra-fallback` claim's
+alternatives map to two, so it is a **scheduler-level** fallback, while the
+unified quota path uses `exactly` claims of each device class. See
 `manifests/k8s/kueue/dra-unified/README.md`.
 
 ## GPU note

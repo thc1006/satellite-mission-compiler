@@ -123,7 +123,7 @@ Argo CLI stays an optional dependency, so a render without the flag emits
 artifacts no lint stage has seen. Treat CI, which sets it, as the boundary where
 this layer is actually enforced -- not every invocation of the compiler.
 
-- [x] Rendered Argo YAML lints clean (`argo lint --offline`, CI, pinned v4.0.1)
+- [x] Rendered Argo YAML lints clean (`argo lint --offline`, CI, pinned v4.1.7)
 - [x] A manifest the linter rejects is not published (CI negative case)
 - [ ] The lint gate is enforced on every entrypoint (it is not: the library
       writer and the MCP `render_argo` tool do not run it)

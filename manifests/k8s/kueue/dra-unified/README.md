@@ -18,7 +18,7 @@ of one hard boundary that this set makes explicit.
 | | `exactly` claim | `firstAvailable` claim |
 |---|---|---|
 | Expresses | one specific device class | prefer-A-else-B, scheduler chooses |
-| Kueue quota-counted? | **Yes** | **No** (Kueue supports only `exactly` — [Kueue DRA docs](https://kueue.sigs.k8s.io/docs/tasks/run/dra/)) |
+| Kueue quota-counted? | **Yes** | Only if every alternative maps to one logical resource ([Kueue DRA docs](https://kueue.sigs.k8s.io/docs/tasks/run/dra/)); **no** for GPU-or-CPU |
 | Here | `single-cpu`, `single-gpu` → admission cascade (demo 1) | `accel-first-available` → scheduler fallback (demo 2) |
 
 So "unified quota" means **each device class is independently quota-countable**
@@ -94,10 +94,12 @@ Two identical Pods, same claim: **demo-1 → `gpu-0` (K2200), demo-2 → `cpudev
 kubectl apply -f 05-firstavailable-job-kueue.yaml
 kubectl -n dra-unified get workloads -o wide
 ```
-Observed 2026-07-09: Kueue marks the Workload **Inadmissible** — `QuotaReserved=False`,
-`FirstAvailable device selection is not supported`; the Job stays Suspended. Kueue
-rejects the claim outright (it does not silently admit on cpu/memory). Full transcript
-in `docs/experiments/2026-07-09-unified-dra-cpu-integration.md`.
+Kueue does not admit the Job: the claim's alternatives map to two logical resources,
+`dra.gpu.nvidia.com` and `dra.cpu`. The Workload stays `QuotaReserved=False` and the
+Job stays suspended; Kueue does not admit it on cpu/memory alone. The reason and
+message change between Kueue releases; the dated captures are
+`docs/experiments/2026-07-09-unified-dra-cpu-integration.md` (v0.17.3) and
+`results-v0.18.3-20260716/03-check3-firstavailable-under-kueue.txt` (v0.18.3).
 
 ## Compiler integration
 
@@ -118,8 +120,8 @@ scheduler-level DRA claim. See
 
 ## Limitations (honest)
 
-- `firstAvailable` is **not** Kueue-quota-counted (Kueue alpha limitation) — the
-  fallback is scheduler-level only.
+- Kueue does not admit a `firstAvailable` request whose alternatives map to
+  different logical resources, so the GPU-or-CPU fallback is scheduler-level only.
 - **No FPGA path**: no FPGA DRA driver exists, so FPGA steps keep the legacy
   static-request path; `DRA_DEVICE_CLASS` deliberately omits FPGA.
 - dra-driver-cpu is **alpha (v0.2.0)**; the path-fix is specific to relocated

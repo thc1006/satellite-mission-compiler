@@ -505,7 +505,7 @@ class TestFirstAvailable:
         assert sum("exactly" in r for r in reqs) == 1
 
     def test_kueue_job_uses_exactly_not_first_available(self):
-        """Kueue admission rejects firstAvailable (Inadmissible); the Kueue Job
+        """Kueue does not admit the GPU-or-CPU firstAvailable claim; the Kueue Job
         must reference the exactly GPU RCT and never the firstAvailable one."""
         intent = _gpu_intent()
         templates = render_resource_claim_templates(

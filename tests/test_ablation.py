@@ -226,3 +226,14 @@ class TestResultsFormatting:
         for cat in ErrorCategory:
             if cat != ErrorCategory.VALID:
                 assert cat.value in table, f"Table missing category row: {cat.value}"
+
+
+@pytest.mark.skipif(not opa_available(), reason="OPA CLI not installed")
+def test_the_policy_arm_does_not_depend_on_the_working_directory(tmp_path, monkeypatch):
+    """The bundle was the relative path configs/policies, so the ablation study
+    failed when run from anywhere but the repository root."""
+    from orbital_mission_compiler.ablation import run_policy_validation
+
+    monkeypatch.chdir(tmp_path)
+    detected, messages = run_policy_validation({"mission_id": "", "events": []})
+    assert detected and messages
