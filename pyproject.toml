@@ -7,10 +7,10 @@ name = "orbital-mission-compiler"
 version = "0.5.0"
 description = "Mission-plan-aware workflow compilation scaffold inspired by ORCHIDE"
 readme = "README.md"
-requires-python = ">=3.10"
+requires-python = ">=3.12"
 dependencies = [
-  "PyYAML==6.0.2",
-  "pydantic==2.12.5",
+  "PyYAML==6.0.4",
+  "pydantic==2.14.4",
 ]
 
 [project.optional-dependencies]
@@ -18,12 +18,13 @@ dev = [
   "build==1.2.2.post1",
   "pytest==9.0.2",
   "pytest-cov==6.0.0",
+  "pytest-xdist==3.9.0",
   "ruff==0.15.8",
-  "mypy==1.16.0",
+  "mypy==2.4.1",
   "types-PyYAML==6.0.12.20250915",
 ]
 mcp = [
-  "fastmcp==3.2.0",
+  "fastmcp==4.2.7",
 ]
 
 [tool.setuptools]
@@ -40,15 +41,23 @@ orbital_mission_compiler = ["policies/*.rego"]
 
 [tool.ruff]
 line-length = 100
-target-version = "py310"
+target-version = "py312"
 
 [tool.mypy]
-python_version = "3.10"
+python_version = "3.12"
 warn_return_any = true
 warn_unused_configs = true
 disallow_untyped_defs = true
 check_untyped_defs = true
 ignore_missing_imports = true
 
+[tool.uv]
+# Resolve only files uploaded at least a week ago. pytest-xdist 3.9.0 is the
+# first release to declare 3.14 and 3.15; drop its exemption after 2026-12-18.
+exclude-newer = "7 days"
+exclude-newer-package = { pytest-xdist = false }
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+# Also registered by pytest-xdist; listed for runs with `-p no:xdist`.
+markers = ["xdist_group(name): run these tests on one xdist worker"]

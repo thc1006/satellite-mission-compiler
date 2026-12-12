@@ -323,9 +323,9 @@ def test_a_key_written_twice_inside_a_merge_source_is_still_a_duplicate():
         "anchored value": "d: &d\n  k: 1\n  k: 2\ns:\n  <<: *d\n",
     }
     for where, text in hidden.items():
-        # It loads under stock PyYAML, quietly keeping the last value -- which
-        # is exactly what this loader exists to refuse.
-        assert _yaml.safe_load(text)["s"]["k"] == 2, where
+        # Stock PyYAML loads it and quietly keeps one value: the last up to
+        # 6.0.3, the first from 6.0.4. That silence is what this loader refuses.
+        assert _yaml.safe_load(text)["s"]["k"] in (1, 2), where
         with _pytest.raises(_yaml.constructor.ConstructorError, match="duplicate key"):
             load(text)
 

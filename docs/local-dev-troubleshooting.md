@@ -31,8 +31,8 @@ kubectl apply -f manifests/k8s/kueue/        # creates orbital-demo namespace + 
 kubectl apply -f manifests/k8s/argo/00-workflow-executor-rbac.yaml
 
 # 5. Validate
-PYTHON_BIN=$PWD/.venv-verify/bin/python \
-PATH="$PWD/.venv-verify/bin:$PATH" \
+PYTHON_BIN=$PWD/.venv/bin/python \
+PATH="$PWD/.venv/bin:$PATH" \
 KUBECONFIG=/tmp/kubeconfig-host \
 bash scripts/validate_live_cluster.sh
 # Expected: PASS: 12  FAIL: 0  RESULT: PASS
