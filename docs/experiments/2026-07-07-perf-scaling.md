@@ -51,6 +51,8 @@ for n in [10, 50, 100, 500, 1000]:
 Run with `PATH="$PWD/.venv-verify/bin:$PATH" .venv-verify/bin/python <this-snippet>`
 (requires the opa CLI on PATH).
 
+`scripts/benchmark_scaling.py --iterations 30` also prints this table.
+
 ## Result (Table V, ms, mean ± std over 30 iterations)
 
 | N events | Parse | OPA | Compile | Render | Total | parse share |

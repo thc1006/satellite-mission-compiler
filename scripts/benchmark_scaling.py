@@ -27,6 +27,7 @@ import yaml
 
 from orbital_mission_compiler.benchmark import generate_synthetic_plan
 from orbital_mission_compiler.compiler import (
+    DEFAULT_POLICY_BUNDLE,
     compile_plan_to_intents,
     render_argo_workflow,
     render_kueue_job,
@@ -35,7 +36,7 @@ from orbital_mission_compiler.policy import eval_policy, opa_available
 from orbital_mission_compiler.provenance import emit
 from orbital_mission_compiler.schemas import MissionPlan
 
-BUNDLE = "configs/policies"
+BUNDLE = DEFAULT_POLICY_BUNDLE
 DECISION = "data.orbitalmission"
 PLAN_SIZES = [10, 50, 100, 500, 1000]
 ITERATIONS = 10
@@ -131,11 +132,16 @@ def run_benchmark(
         compile_times = []
         argo_times = []
         kueue_times = []
+        # Table V's Render and Total: per-iteration sums, so their std is the
+        # std of the sum rather than one derived from the phases'.
+        render_times = []
+        total_times = []
 
         for _ in range(iterations):
             plan, t_parse = _time_parse(plan_yaml)
             parse_times.append(t_parse)
 
+            t_policy = 0.0
             if not skip_policy:
                 policy_input = plan.model_dump(mode="json")
                 t_policy = _time_policy(policy_input)
@@ -150,6 +156,10 @@ def run_benchmark(
             t_kueue = _time_kueue_render(intents)
             kueue_times.append(t_kueue)
 
+            render_times.append(t_argo + t_kueue)
+            if not skip_policy:
+                total_times.append(t_parse + t_policy + t_compile + t_argo + t_kueue)
+
         row: dict[str, Any] = {
             "n_events": n,
             "iterations": iterations,
@@ -161,10 +171,14 @@ def run_benchmark(
             "argo_std": statistics.stdev(argo_times) if len(argo_times) > 1 else 0.0,
             "kueue_mean": statistics.mean(kueue_times),
             "kueue_std": statistics.stdev(kueue_times) if len(kueue_times) > 1 else 0.0,
+            "render_mean": statistics.mean(render_times),
+            "render_std": statistics.stdev(render_times) if len(render_times) > 1 else 0.0,
         }
         if not skip_policy:
             row["policy_mean"] = statistics.mean(policy_times)
             row["policy_std"] = statistics.stdev(policy_times) if len(policy_times) > 1 else 0.0
+            row["total_mean"] = statistics.mean(total_times)
+            row["total_std"] = statistics.stdev(total_times) if len(total_times) > 1 else 0.0
         results.append(row)
     return results
 
@@ -206,6 +220,21 @@ def print_results(results: list[dict[str, Any]], has_policy: bool = True) -> Non
                 f"{row['n_events']:>6}  {parse_col:>18}  "
                 f"{compile_col:>18}  {argo_col:>18}  {kueue_col:>18}"
             )
+
+
+def print_table_v(results: list[dict[str, Any]]) -> None:
+    """Print the rows in the paper's Table V layout (ms, mean +/- std)."""
+
+    def cell(row: dict[str, Any], phase: str) -> str:
+        return f"{row[phase + '_mean'] * 1000:.1f} +/- {row[phase + '_std'] * 1000:.1f}"
+
+    print("Table V layout: render = argo + kueue; total = parse + OPA + compile + render")
+    print("| N events | Parse | OPA | Compile | Render | Total | parse share |")
+    print("|---:|---:|---:|---:|---:|---:|---:|")
+    for row in results:
+        share = row["parse_mean"] / row["total_mean"] * 100
+        cells = " | ".join(cell(row, p) for p in ("parse", "policy", "compile", "render", "total"))
+        print(f"| {row['n_events']} | {cells} | {share:.1f}% |")
 
 
 def parse_sizes(sizes_str: str) -> list[int]:
@@ -365,6 +394,9 @@ def main(argv: list[str] | None = None) -> None:
     results = run_benchmark(sizes=sizes, iterations=args.iterations, skip_policy=skip_policy)
     has_policy = not skip_policy
     print_results(results, has_policy=has_policy)
+    if has_policy:
+        print()
+        print_table_v(results)
 
     if args.output is not None:
         if not args.output.strip():
