@@ -12,11 +12,14 @@ fi
 TMPFILE="$(mktemp /tmp/orbital-plan.XXXXXX.json)"
 trap 'rm -f "$TMPFILE"' EXIT
 
-python3 - "${MISSION_FILE}" > "$TMPFILE" <<'PYSMOKE'
-from pathlib import Path
-import json, yaml, sys
-plan = yaml.safe_load(Path(sys.argv[1]).read_text(encoding='utf-8'))
-print(json.dumps(plan))
+# The input the CLI sends: the validated plan with its defaults filled in. Raw
+# YAML is a different plan to the policy -- a quoted "0" priority is a string,
+# and an omitted resource_class is absent rather than cpu -- so the smoke passed
+# plans the CLI denies.
+"${PYTHON:-python3}" - "${MISSION_FILE}" > "$TMPFILE" <<'PYSMOKE'
+import json, sys
+from orbital_mission_compiler.compiler import load_mission_plan
+print(json.dumps(load_mission_plan(sys.argv[1]).model_dump(mode="json")))
 PYSMOKE
 
 echo "Running OPA policy evaluation against ${MISSION_FILE}"

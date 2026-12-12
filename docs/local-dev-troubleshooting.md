@@ -1,105 +1,60 @@
 # Local Development Troubleshooting
 
-> **Last verified: 2026-05-09.** Re-verify against current CNI / Argo /
+> **Host facts checked 2026-12-12.** Re-verify against current CNI / Argo /
 > Kueue / kernel versions before relying on these recipes verbatim.
 
 This file documents real failures encountered while reproducing paper
-§V-D's live cluster experiments on a dev host (Ubuntu 24.04, kernel 6.17,
-Docker 29.4, hostname referred to throughout as `<dev-host>`) and their
-resolutions. Adjust the hostname to match your machine.
+§V-D's live cluster experiments on the dev host (hostname referred to
+throughout as `<dev-host>`) and their resolutions. Adjust the hostname to
+match your machine. The host was rebuilt on 2026-12-12: Ubuntu 26.04.1,
+kernel 7.0.0-44, no Docker, kubeadm Kubernetes v1.38.0-rc.1 with Calico
+3.33.1, NVIDIA DRA driver 0.5.1, dra-driver-cpu 0.3.1, Kueue v0.21.1 and
+Argo Workflows v4.1.7. §B and §C were met on the previous cluster and
+still apply.
 
-## TL;DR — paper §V-D reproducibility recipe
+## TL;DR: paper §V-D reproducibility recipe
 
 ```bash
-# 1. Ensure /var/lib/cni/multus exists (Multus scratch dir; see §A)
-sudo mkdir -p /var/lib/cni/multus && sudo chmod 755 /var/lib/cni/multus
+# 1. Use the existing host kubeadm cluster (NOT kind/k3s; see §A).
+#    kubectl reads ~/.kube/config.
+kubectl get nodes   # expect: <dev-host> Ready, control-plane, v1.38.0-rc.1
 
-# 2. Use the existing host kubeadm cluster (NOT kind/k3s; see §B)
-sudo install -m 0600 -o "$USER" -g "$USER" \
-  /etc/kubernetes/admin.conf /tmp/kubeconfig-host
-export KUBECONFIG=/tmp/kubeconfig-host
-
-# 3. Install Argo + Kueue with --server-side (see §C)
+# 2. Install Argo, then Kueue, with --server-side (see §B). Argo first:
+#    Kueue's Deployment webhook rejects Argo's Deployments while Kueue is
+#    not yet serving.
 kubectl create namespace argo
 kubectl apply --server-side -n argo \
-  -f https://github.com/argoproj/argo-workflows/releases/download/v4.0.1/install.yaml
+  -f https://github.com/argoproj/argo-workflows/releases/download/v4.1.7/install.yaml
 kubectl apply --server-side \
-  -f https://github.com/kubernetes-sigs/kueue/releases/download/v0.17.0/manifests.yaml
+  -f https://github.com/kubernetes-sigs/kueue/releases/download/v0.21.1/manifests.yaml
 
-# 4. Apply queue and SA manifests (NOTE: namespace must exist first)
-kubectl apply -f manifests/k8s/kueue/        # creates orbital-demo namespace + queues
-kubectl apply -f manifests/k8s/argo/00-workflow-executor-rbac.yaml
+# 3. Namespace, queues and the Argo executor RBAC, in that order (see §C)
+bash scripts/kueue_demo_apply.sh
 
-# 5. Validate
-PYTHON_BIN=$PWD/.venv-verify/bin/python \
-PATH="$PWD/.venv-verify/bin:$PATH" \
-KUBECONFIG=/tmp/kubeconfig-host \
+# 4. Validate
+PYTHON_BIN=$PWD/.venv/bin/python \
+PATH="$PWD/.venv/bin:$PATH" \
 bash scripts/validate_live_cluster.sh
 # Expected: PASS: 12  FAIL: 0  RESULT: PASS
 ```
 
 ---
 
-## §A. Pods stuck `ContainerCreating` with `saveScratchNetConf: no such file`
+## §A. Don't install kind or k3s: the host already runs kubeadm K8s
 
 ### Symptom
 
-```
-FailedCreatePodSandBox: ... Multus: error saving the delegates:
-saveScratchNetConf: failed to write container data in the path
-"/var/lib/cni/multus/<sandbox>": no such file or directory
-```
+Installing k3s fails because the port is taken:
 
-Often misdiagnosed as TLS issue because controller pod logs cascade into
-`tls: failed to verify certificate: x509: certificate signed by unknown
-authority (possibly because of "crypto/rsa: verification error" while
-trying to verify candidate authority certificate "kubernetes")`.
+```
+listen tcp :6443: bind: address already in use
+```
 
 ### Root cause
 
-Multus CNI's scratch directory `/var/lib/cni/multus/` was deleted (by an
-update, autoremove, or manual cleanup). The `kube-multus-ds` daemon was
-running with a stale handle to the missing dir, so even `mkdir` on the
-host doesn't fix it without restarting the daemon.
-
-### Fix
-
-```bash
-sudo mkdir -p /var/lib/cni/multus
-sudo chmod 755 /var/lib/cni/multus
-KUBECONFIG=/tmp/kubeconfig-host kubectl delete pod -n kube-system -l app=multus
-# Wait ~30s for replacement multus pod, then retry the failing pods.
-```
-
-### Verification
-
-```bash
-openssl verify -CAfile /etc/kubernetes/pki/ca.crt \
-  /etc/kubernetes/pki/apiserver.crt
-# If "OK", certs are fine — the Go x509 error is downstream of CNI failure.
-```
-
----
-
-## §B. Don't install kind or k3s — host already runs kubeadm K8s
-
-### Symptom
-
-```bash
-sudo bash scripts/install_k3s.sh
-# fails: listen tcp :6443: bind: address already in use
-```
-
-Or kind clusters spin up but pods immediately CrashLoop with the §A
-symptom because Multus shim is configured for the host network
-namespace, not Docker's.
-
-### Root cause
-
-The host `<dev-host>` runs a full **kubeadm K8s v1.35.4 control plane
-as a systemd service** (`kubelet.service`). This is the cluster used for
-paper §V-D's RTX 5080 experiments. It owns port 6443 and configures
-Multus globally on the host.
+The host `<dev-host>` runs a full **kubeadm K8s v1.38.0-rc.1 control plane**
+with the kubelet as a systemd service (`kubelet.service`). Its API server
+owns port 6443.
 
 ### Fix
 
@@ -107,20 +62,17 @@ Use the existing host cluster. Don't install kind/k3s/minikube on the
 same host.
 
 ```bash
-# kubeadm admin kubeconfig (root-owned by default)
-sudo install -m 0600 -o "$USER" -g "$USER" \
-  /etc/kubernetes/admin.conf /tmp/kubeconfig-host
-export KUBECONFIG=/tmp/kubeconfig-host
-kubectl get nodes  # expect: <dev-host> Ready, control-plane, v1.35.x
-kubectl get deviceclasses  # gpu.nvidia.com, mig.nvidia.com (DRA enabled)
+kubectl get nodes          # expect: <dev-host> Ready, control-plane, v1.38.0-rc.1
+kubectl get deviceclasses  # dra.cpu, gpu.nvidia.com, mig.nvidia.com, vfio.gpu.nvidia.com
 ```
 
-The host cluster has Cilium CNI, Multus secondary CNI, hubble UI, and
-NVIDIA DRA driver pre-installed.
+kubectl reads `~/.kube/config`. On a fresh kubeadm host, copy
+`/etc/kubernetes/admin.conf` there as `kubeadm init` prints. The host
+cluster has Calico CNI, the NVIDIA DRA driver and dra-driver-cpu installed.
 
 ---
 
-## §C. `install_argo.sh` failure on K8s 1.35: 262144-byte annotation limit
+## §B. `install_argo.sh` failure on K8s 1.35: 262144-byte annotation limit
 
 ### Symptom
 
@@ -139,18 +91,19 @@ client-side `kubectl apply` annotation budget (262144 bytes for the
 ### Fix
 
 Use server-side apply. The repo's `scripts/install_argo.sh` was patched
-on 2026-05-09 (commit `328046a`). For external usage:
+on 2026-05-09 (commit `1fd63db`, #76). For external usage:
 
 ```bash
 kubectl apply --server-side -n argo \
-  -f https://github.com/argoproj/argo-workflows/releases/download/v4.0.1/install.yaml
+  -f https://github.com/argoproj/argo-workflows/releases/download/v4.1.7/install.yaml
 ```
 
-The sibling `scripts/install_kueue.sh` already uses `--server-side`.
+The limit still applies to v4.1.7: its `workflows.argoproj.io` CRD is 1.2 MB as
+JSON. The sibling `scripts/install_kueue.sh` already uses `--server-side`.
 
 ---
 
-## §D. Argo Workflow runs immediately fail: ServiceAccount not found
+## §C. Argo Workflow runs immediately fail: ServiceAccount not found
 
 ### Symptom
 
@@ -169,26 +122,25 @@ account orbital-demo/orbital-workflow-runner: serviceaccount
 
 ### Fix
 
-Apply queue manifests **first** (they create the namespace), then apply
-the RBAC manifest:
+Apply the namespace and queue manifests **first**, then the RBAC manifest.
+`scripts/kueue_demo_apply.sh` does both in that order:
 
 ```bash
-kubectl apply -f manifests/k8s/kueue/      # creates orbital-demo + queues
-kubectl apply -f manifests/k8s/argo/00-workflow-executor-rbac.yaml
+bash scripts/kueue_demo_apply.sh
 ```
 
-Or run the full validation script which handles ordering:
+`kubectl apply -f manifests/k8s/kueue/` is not a substitute: the two sample
+Jobs in that directory use `generateName`, which `kubectl apply` refuses
+(`cannot use generate name with apply`), so the command exits 1.
 
-```bash
-KUBECONFIG=/tmp/kubeconfig-host bash scripts/validate_live_cluster.sh
-```
+`scripts/validate_live_cluster.sh` does not apply the namespace, queues or
+RBAC; without them its submission checks report FAIL.
 
 ---
 
-## §E. Tailscale considerations (not actually a problem, FYI)
+## §D. Tailscale considerations (not actually a problem, FYI)
 
-If the host runs Tailscale, two prefs may show up in pod environments
-without causing the §A symptom:
+If the host runs Tailscale, two prefs may show up in pod environments:
 
 - `CorpDNS: true` injects `tail*.ts.net` search domain into pod
   `/etc/resolv.conf`. Harmless; does not cause TLS failures.
@@ -212,7 +164,7 @@ for any diagnostic that touches Tailscale.
 
 ---
 
-## §F. Verified live reproduction outcome (2026-08-02)
+## §E. Verified live reproduction outcome (2026-08-02)
 
 `scripts/validate_live_cluster.sh` against the host kubeadm cluster:
 
@@ -232,7 +184,7 @@ Specifically:
 
 The count was 13 when this section was first written on 2026-05-09. Rendering and
 linting are one step now that the render command carries the gate, so they report
-once instead of twice; nothing was dropped. A fourteenth check exists for applying
+once instead of twice; nothing was dropped. A thirteenth check exists for applying
 a `ResourceClaimTemplate` and does not fire here, because the plan this script uses
 renders a Job and nothing else.
 

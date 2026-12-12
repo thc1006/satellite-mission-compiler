@@ -28,7 +28,11 @@ def _docker_daemon_available() -> bool:
 
 DOCKER_AVAILABLE = _docker_daemon_available()
 
-pytestmark = pytest.mark.skipif(not DOCKER_AVAILABLE, reason="docker daemon not available")
+pytestmark = [
+    pytest.mark.skipif(not DOCKER_AVAILABLE, reason="docker daemon not available"),
+    # One xdist worker takes the whole module, so the image is built once.
+    pytest.mark.xdist_group("docker"),
+]
 
 IMAGE_TAG = f"omc:test-{uuid.uuid4().hex[:8]}"
 

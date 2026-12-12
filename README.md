@@ -4,7 +4,7 @@ A ground-side, cloud-native mission plan compiler for satellite operations. Vali
 
 [![CI](https://github.com/thc1006/satellite-mission-compiler/actions/workflows/ci.yml/badge.svg)](https://github.com/thc1006/satellite-mission-compiler/actions/workflows/ci.yml)
 [![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.19389694.svg)](https://doi.org/10.5281/zenodo.19389694)
-![Python](https://img.shields.io/badge/python-%3E%3D3.10-blue)
+![Python](https://img.shields.io/badge/python-%3E%3D3.12-blue)
 [![License: EUPL-1.2](https://img.shields.io/badge/license-EUPL--1.2-blue)](LICENSE)
 
 ---
@@ -34,12 +34,17 @@ This is not a flight-ready onboard satellite runtime. It does not implement radi
 ```bash
 git clone https://github.com/thc1006/satellite-mission-compiler.git
 cd satellite-mission-compiler
-pip install -e ".[dev]"
+uv sync --locked --extra dev --extra mcp
 make test        # run the test suite
 make eval        # run golden translation checks
 make opa-smoke   # OPA policy evaluation (requires opa CLI)
 make argo-smoke  # Argo manifest lint (requires argo CLI)
 ```
+
+Python 3.12 or newer. `uv sync` installs the versions in `uv.lock`;
+`pip install -e ".[dev]"` in a virtual environment also works, with only the
+direct dependencies pinned. The policy, CLI and lint tests also need the `opa`
+and `argo` CLIs on `PATH`, at the versions in [docs/07](docs/07_installation_matrix.md).
 
 ## Live cluster validation (optional)
 
@@ -68,14 +73,6 @@ make k8s-smoke
 ```
 
 Note: live-cluster checks are environment-coupled and can fail on shared or CPU-constrained single-node clusters even when compiler logic is correct.
-
-## Local development with Docker Compose
-
-```bash
-docker compose up    # Starts OPA server + runs compiler
-```
-
-See `docker-compose.yml` for service definitions. The OPA server provides policy evaluation; the compiler service runs a sample compilation.
 
 ## Architecture
 
@@ -113,14 +110,31 @@ All of these are off by default, so the default render is unchanged by them.
 
 | Flag | Command | What it does |
 |---|---|---|
-| `--priority-class` | `render-kueue` | Labels the Job `kueue.x-k8s.io/priority-class` (mission priority → ORCHIDE tier → class name), which is the field Kueue resolves into the `spec.priority` it sorts a ClusterQueue on. The named class must already exist, so pair it with `--emit-priority-classes` and apply those first; Kueue rejects a Job naming a class it cannot find. |
+| `--priority-class` | `render-kueue` | Labels the Job `kueue.x-k8s.io/priority-class` (mission priority → ORCHIDE tier → class name), which is the field Kueue resolves into the `spec.priority` it sorts a ClusterQueue on. The named class must already exist, so pair it with `--emit-priority-classes` and apply those first. A Job that names a missing class is created, but Kueue creates no Workload for it and it stays suspended. On Kueue v0.21.1 the Workload appeared within about a second of the class being created; earlier releases could take up to about 17 minutes ([v0.21.1 release notes](https://github.com/kubernetes-sigs/kueue/releases/tag/v0.21.1)). |
 | `--emit-priority-classes` | `render-kueue` | Also writes `workload-priority-classes.yaml`, the four cluster-scoped `WorkloadPriorityClass` objects, one per ORCHIDE tier. |
 | `--priority-class-prefix` | `render-kueue` | Prefix for both the class names and the Job label, defaulting to `orbital-`. The objects are cluster-scoped, so an installation sharing a cluster with another copy sets its own here rather than overwriting the other's classes. |
-| `--dra-fallback` | `render-argo` | Wires the accelerator-fallback step to a DRA `firstAvailable` ResourceClaimTemplate through `podSpecPatch`, and emits the template alongside the Workflow as one multi-doc file. This is scheduler-level GPU→CPU fallback; the default remains the runtime environment-variable switch. A `firstAvailable` claim is **not** Kueue quota-counted, and the CPU leg needs a cluster running dra-driver-cpu — see `docs/07_installation_matrix.md`. |
+| `--dra-fallback` | `render-argo` | Wires the accelerator-fallback step to a DRA `firstAvailable` ResourceClaimTemplate through `podSpecPatch`, and emits the template alongside the Workflow as one multi-doc file. This is scheduler-level GPU→CPU fallback; the default remains the runtime environment-variable switch. Kueue does not admit a `firstAvailable` request whose alternatives map to different logical resources, as the GPU and CPU legs do, and the CPU leg needs a cluster running dra-driver-cpu; see `docs/07_installation_matrix.md`. |
+| `--argo-resource-claims` | `render-argo` | With `--dra-fallback`, declares the step's claim in the template's own `resourceClaims` field instead of `podSpecPatch`. Needs Argo Workflows v4.1.0 or later, for the controller, the CRD and the `argo` CLI that lints it: v4.0.x has no such field, and `argo lint` v4.0.1 rejects it as unknown. |
 
 `--priority-class` makes a plan's priority visible to Kueue's queue sorting. Whether an
 onboard executor acts on that priority is out of scope here, and preemption and cohort
 borrowing, which read the same field, are not exercised by this repository's live checks.
+
+### Output directory flags
+
+`render-argo` and `render-kueue` publish into `--output-dir` under a lock, so two renders into one directory do not overwrite each other. `--help` on either command gives the details.
+
+| Flag | Command | What it does |
+|---|---|---|
+| `--prune` | both | Deletes files an earlier render wrote and this one did not. Without it they are listed under `stale` and kept. Only files with this tool's labels are touched. |
+| `--prune-global` | `render-kueue` | With `--prune`, also removes a stale `WorkloadPriorityClass` file written under this `--priority-class-prefix`. Without it that file is listed and kept. |
+| `--lock-timeout` | both | Seconds to wait for the lock; default 150. A timeout exits 2. |
+| `--lock-dir` | both | Absolute directory for the lock file; default `/tmp`. A directory other users can write to is refused unless it has the sticky bit. |
+| `--lock-key` | both | Names the lock instead of the output path, for writers that mount one volume at different paths. |
+| `--staging-dir` | both | Absolute directory to assemble the render in, on the same filesystem as the output; default beside the output directory. |
+| `--service-account` | `render-argo` | Sets `spec.serviceAccountName` on the Workflow. |
+
+`render-kueue` defaults to `--queue orbital-demo-local` and `--namespace orbital-demo`. `inspect` prints the workflow intents without running the policy gate, so it shows intents for a plan that `compile` would deny.
 
 ## Project structure
 
@@ -138,7 +152,7 @@ docs/                           Architecture and research documents
 
 ## ORCHIDE alignment
 
-This project is grounded in the KubeCon EU 2026 presentation "Bringing Cloud-Native PaaS to Space" and ORCHIDE deliverables D2.2/D3.1. Every schema field, policy rule, and rendering decision traces back to a specific slide or document section. See [docs/00_transcript_grounding.md](docs/00_transcript_grounding.md) and [docs/13_market_positioning.md](docs/13_market_positioning.md).
+This project is grounded in the KubeCon EU 2026 presentation "Bringing Cloud-Native PaaS to Space" and ORCHIDE deliverables D2.2/D3.1. [docs/14_traceability_matrix.md](docs/14_traceability_matrix.md) maps 58 schema fields, enum values, policy rules and resource-hint keys to a slide or document section: 43 trace to ORCHIDE, and 15 are marked author-imposed. See [docs/00_transcript_grounding.md](docs/00_transcript_grounding.md) and [docs/13_market_positioning.md](docs/13_market_positioning.md).
 
 | This project (ground-side) | ORCHIDE (onboard) |
 |---|---|
