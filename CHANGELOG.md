@@ -3,6 +3,15 @@
 ## Unreleased
 
 ### Changed
+- `install_argo.sh` installs Argo Workflows v4.1.7 and `install_kueue.sh` Kueue
+  v0.21.1; both wait until the controller is available. They were v4.0.1 and
+  v0.17.0. Neither has been run on the dev host.
+- `install-dra-driver-cpu.sh` installs dra-driver-cpu v0.3.1, pinned by chart
+  digest, with `helm upgrade --install`. It sets the chart's `kubeletRootDir`
+  instead of patching the DaemonSet's hostPath, which v0.2.0 needed, and
+  `--reset-then-reuse-values` keeps values such as `reservedCPUs` on a rerun.
+  It ran `helm install` without a chart version, so a rerun failed and a new
+  run took whatever chart was latest.
 - The two `00-kueue-configuration-patch.yaml` files are gone. Each replaced
   the whole `kueue-manager-config` with a v0.17-era configuration, so applying
   one dropped every other setting, and applying the dra-paper-test file after
