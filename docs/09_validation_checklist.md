@@ -33,7 +33,7 @@ make eval                       # golden translation checks
 - [x] Policy tests cover all Rego deny rules (test_policy.py)
 - [x] Golden eval expansion: 6-field comparison (workflow_name, steps, resource_hints)
 - [x] Hera dead dependency removed from pyproject.toml
-- [x] Python version aligned to >=3.10
+- [x] Python version aligned to >=3.12
 - [x] Kueue workload renderer (render_kueue_job + CLI + 3 tests)
 - [x] Kueue cluster integration smoke (admission confirmed)
 - [x] Market positioning documented (docs/13_market_positioning.md)
@@ -100,7 +100,8 @@ make eval                       # golden translation checks
 - [x] Argo executor RBAC applied for `orbital-demo/orbital-workflow-runner` runtime SA
 - [x] OPA CLI installed and policy eval works
 - [x] Argo CLI installed and lint passes
-- [x] GPU execution path tested on a real accelerator node — Quadro K2200 via a DRA claim; captured in `manifests/k8s/kueue/dra-unified/results-v0.18.3-20260716/`
+- [x] DRA GPU claim allocated and quota-counted on a real accelerator node (Quadro K2200, Kueue v0.18.3); captured in `manifests/k8s/kueue/dra-unified/results-v0.18.3-20260716/`
+- [ ] GPU code run through that path (the captured containers only `sleep`)
 - [ ] MCP server runtime tested with a real MCP host
 - [ ] Cluster-level observability stack tested
 
@@ -122,7 +123,7 @@ Argo CLI stays an optional dependency, so a render without the flag emits
 artifacts no lint stage has seen. Treat CI, which sets it, as the boundary where
 this layer is actually enforced -- not every invocation of the compiler.
 
-- [x] Rendered Argo YAML lints clean (`argo lint --offline`, CI, pinned v4.0.1)
+- [x] Rendered Argo YAML lints clean (`argo lint --offline`, CI, pinned v4.1.7)
 - [x] A manifest the linter rejects is not published (CI negative case)
 - [ ] The lint gate is enforced on every entrypoint (it is not: the library
       writer and the MCP `render_argo` tool do not run it)

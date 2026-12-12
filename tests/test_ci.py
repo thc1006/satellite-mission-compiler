@@ -6,6 +6,8 @@ and that documentation stays in sync with source code.
 
 from pathlib import Path
 import re
+
+import pytest
 import yaml
 
 
@@ -70,3 +72,70 @@ def test_rego_rules_no_demo_language():
         "Rego rules should not reference 'local demo' — "
         "policy messages must be environment-neutral"
     )
+
+
+_CI = Path(".github/workflows/ci.yml")
+
+
+def _verify_steps() -> list[dict]:
+    return yaml.safe_load(_CI.read_text(encoding="utf-8"))["jobs"]["verify"]["steps"]
+
+
+def _step_text(step: dict) -> str:
+    return f"{step.get('uses', '')}\n{step.get('run', '')}\n{step.get('env', '')}"
+
+
+# Each check the verify job must keep, by a command only that check runs.
+_KEPT_CHECKS = {
+    "file structure": "scripts/verify.py",
+    "golden evals": "orbital_mission_compiler.eval_runner",
+    "coverage gate": "--cov-fail-under=",
+    "tests on the newest Python": ".venv-3.15/bin/python -m pytest",
+    "wheel ships the Rego bundle": "orbital_mission_compiler/policies/mission_plan.rego",
+    "wheel resolves the bundle outside the checkout": "/tmp/wheel-venv/bin/python -m orbital_mission_compiler.cli compile",
+    "OPA smoke": "bash scripts/opa_smoke.sh",
+    "Argo smoke": "bash scripts/argo_smoke.sh",
+    "Argo smoke fails without argo lint": "REQUIRE_ARGO_LINT",
+    "DRA multi-document bundle is linted": 'argo lint --offline "$dra_out"',
+    "lint gate refuses and leaves output alone": "simulated lint rejection",
+    "deny fixture produces no artifact": "render-argo refuses the deny fixture",
+    "MCP tests on both engines": "for engine in baseline opa",
+    "an MCP skip is a failure": "[0-9]+ (skipped|xfailed)",
+    "installed-wheel MCP smoke": 'pip install "$(echo dist/*.whl)[mcp]"',
+    "Rego check": "opa check --strict",
+    "Rego format": "opa fmt --diff --fail",
+    "manifest schemas": '"$TMP_DIR/kubeconform"',
+    "workflow lint": '"$TMP_DIR/actionlint"',
+}
+
+
+@pytest.mark.parametrize("needle", _KEPT_CHECKS.values(), ids=_KEPT_CHECKS.keys())
+def test_ci_keeps_check(needle):
+    assert any(needle in _step_text(s) for s in _verify_steps()), needle
+
+
+def test_ci_installs_opa_and_argo_before_the_tests():
+    """The real-CLI tests decide whether to run when they are imported."""
+    steps = [_step_text(s) for s in _verify_steps()]
+    first_test = next(i for i, s in enumerate(steps) if "-m pytest" in s)
+    for action in ("./.github/actions/setup-opa", "./.github/actions/setup-argo"):
+        assert next(i for i, s in enumerate(steps) if action in s) < first_test, action
+
+
+def test_ci_token_is_read_only_and_not_persisted():
+    data = yaml.safe_load(_CI.read_text(encoding="utf-8"))
+    assert data["permissions"] == {"contents": "read"}
+    for name, job in data["jobs"].items():
+        assert "permissions" not in job, name
+        assert "timeout-minutes" in job, name
+        checkouts = [s for s in job["steps"] if s.get("uses", "").startswith("actions/checkout@")]
+        assert checkouts and all(s["with"]["persist-credentials"] is False for s in checkouts), name
+
+
+def test_every_remote_action_is_pinned_to_a_commit():
+    files = [_CI, *Path(".github/actions").glob("*/action.yml")]
+    for path in files:
+        for ref in re.findall(r"^\s*(?:-\s+)?uses:\s*(\S+)", path.read_text(encoding="utf-8"), re.M):
+            if ref.startswith("./"):
+                continue
+            assert re.fullmatch(r"[\w.-]+/[\w./-]+@[0-9a-f]{40}", ref), f"{path}: {ref}"

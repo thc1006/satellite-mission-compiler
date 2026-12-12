@@ -27,6 +27,7 @@ PLAN_SIZES = _mod.PLAN_SIZES
 build_parser = _mod.build_parser
 main = _mod.main
 parse_sizes = _mod.parse_sizes
+run_benchmark = _mod.run_benchmark
 
 
 class TestParseSizes:
@@ -180,3 +181,49 @@ class TestCustomSizes:
         data = json.loads(out_file.read_text(encoding="utf-8"))
         assert len(data["results"]) == 1
         assert data["results"][0]["n_events"] == 10
+
+
+
+def test_render_and_total_are_per_iteration_sums(monkeypatch):
+    """Table V's Total includes OPA and its std is that of the per-iteration sums,
+    which no combination of the phases' own means and stds reproduces."""
+    import statistics
+
+    class _Plan:
+        def model_dump(self, mode):
+            return {}
+
+    times = {
+        "parse": iter([1.0, 2.0, 3.0]),
+        "policy": iter([10.0, 30.0, 20.0]),
+        "compile": iter([0.1, 0.2, 0.3]),
+        "argo": iter([1.0, 1.0, 4.0]),
+        "kueue": iter([2.0, 0.0, 0.0]),
+    }
+    monkeypatch.setattr(_mod, "_time_parse", lambda y: (_Plan(), next(times["parse"])))
+    monkeypatch.setattr(_mod, "_time_policy", lambda p: next(times["policy"]))
+    monkeypatch.setattr(_mod, "_time_compile", lambda p: ([], next(times["compile"])))
+    monkeypatch.setattr(_mod, "_time_argo_render", lambda i: next(times["argo"]))
+    monkeypatch.setattr(_mod, "_time_kueue_render", lambda i: next(times["kueue"]))
+
+    (row,) = run_benchmark(sizes=[1], iterations=3)
+    render = [3.0, 1.0, 4.0]
+    total = [14.1, 33.2, 27.3]
+    assert row["render_mean"] == pytest.approx(statistics.mean(render))
+    assert row["render_std"] == pytest.approx(statistics.stdev(render))
+    assert row["total_mean"] == pytest.approx(statistics.mean(total))
+    assert row["total_std"] == pytest.approx(statistics.stdev(total))
+
+
+def test_total_is_not_reported_without_the_policy_phase():
+    (row,) = run_benchmark(sizes=[5], iterations=2, skip_policy=True)
+    assert "total_mean" not in row and "policy_mean" not in row
+
+
+@pytest.mark.skipif(not opa_available(), reason="OPA CLI not installed")
+def test_the_benchmark_does_not_depend_on_the_working_directory(tmp_path, monkeypatch):
+    """The bundle was the relative path configs/policies, so the benchmark
+    failed when run from anywhere but the repository root."""
+    monkeypatch.chdir(tmp_path)
+    (row,) = run_benchmark(sizes=[5], iterations=1)
+    assert row["policy_mean"] > 0

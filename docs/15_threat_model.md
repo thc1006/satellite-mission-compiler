@@ -51,9 +51,9 @@ The compiler operates across four trust boundaries:
 | T4 | **Denial of Service** | OPA subprocess hang or resource exhaustion | Pathological Rego evaluation or extremely large input payload | CWE-400: 30-second timeout (`OPA_TIMEOUT_SECONDS`); subprocess killed on expiry | No memory limit on OPA process; no rate limiting on MCP tool invocations |
 | T5 | **Information Disclosure** | OPA stderr leaks internal filesystem paths | OPA debug/warning messages exposing server directory structure | CWE-209: stdout prioritized over stderr; stderr returned only as fallback when stdout is empty | Partial leak path remains when OPA produces no stdout (edge case) |
 | T6 | **Spoofing** | Rendered artifact substitution between compiler and deployment | Man-in-the-middle replaces output YAML before satellite uplink | None — out of compiler scope | **No artifact signing or integrity hash**; output YAML has no provenance chain; deployment interface (TB3) must verify independently |
-| T7 | **Repudiation** | Untraceable compilation decisions | Operator disputes which plan/policy version produced specific artifacts | Python `logging` module; rendered YAML includes `metadata.labels` for identity (`mission-id`, `service-id`, `priority`) and `metadata.annotations` for operational hints (`orbital/priority`, `orbital/execution-mode`, `orbital/requires-gpu`, `orbital/fallback-enabled`) | **No immutable audit trail**; no compilation receipt linking input hash → output hash → policy version |
+| T7 | **Repudiation** | Untraceable compilation decisions | Operator disputes which plan/policy version produced specific artifacts | Python `logging` module; rendered Workflows and Jobs carry labels for identity (`mission-id`, `service-id`, `priority`) and for what wrote them (`app.kubernetes.io/managed-by`, `orbital/renderer`, `orbital/mission-fingerprint`), the raw mission id in `orbital/raw-mission-id`, and annotations for operational hints (`orbital/priority`, `orbital/requires-gpu`, `orbital/fallback-enabled`; `orbital/execution-mode` on Workflows) | **No immutable audit trail**; no compilation receipt linking input hash → output hash → policy version |
 | T8 | **Elevation of Privilege** | MCP tool used to compile arbitrary plans | AI agent invokes tools with manipulated path arguments | CWE-22 path validation confines the agent to the configured plan root (`ORBITAL_MCP_PLAN_ROOT`, default `configs/mission_plans/`) | MCP stdio transport has no authentication; any connected client has full tool access; authorization depends on transport layer |
-| T9 | **Tampering** | OPA binary supply chain compromise | Attacker replaces `opa` binary on system PATH | `shutil.which("opa")` locates binary; CI pins OPA version (v1.15.1) with HTTPS download | **No runtime checksum verification** of OPA binary; local development relies on system PATH trust |
+| T9 | **Tampering** | OPA binary supply chain compromise | Attacker replaces `opa` binary on system PATH | `shutil.which("opa")` locates binary; CI pins OPA v1.15.1 and checks the download against the release `.sha256` file (`.github/actions/setup-opa`) | **No runtime checksum verification** of OPA binary; local development relies on system PATH trust |
 | T11 | **Tampering** | Argo CLI substitution on the lint gate | `render-argo --argo-lint` publishes only what the linter accepts, so whatever `--argo-bin` resolves to decides whether artifacts are emitted; an attacker who replaces `argo` on PATH, or a caller who points `--argo-bin` at their own script, gets an unconditional pass | CI installs a pinned v4.0.1 verified against the release checksum file; the gate separates a verdict (exit 1) from a gate that could not run (anything else) so a broken substitute cannot read as a pass | **No runtime checksum locally.** The lint semantics are whichever CLI version resolves, so a version skew changes what is accepted. Treat the local PATH as trusted input |
 | T10 | **Tampering** | Kubernetes YAML injection via unsanitized fields | Malicious values in mission plan string fields pass through to Argo/Kueue annotations | `sanitize_k8s_name()` applies RFC 1123 sanitization to names and labels | Annotation values and container args are not fully sanitized; K8s API server provides final validation layer |
 
@@ -66,11 +66,11 @@ The compiler implements hardening for the following CWEs. Test coverage is summa
 | CWE | Name | Mitigation | Location | Tests |
 |---|---|---|---|---|
 | CWE-22 | Path Traversal | Multi-layer validation: no `..`, no absolute, bare filenames, symlink-safe resolve | `src/orbital_mission_compiler/mcp/server.py `_is_within` / `_validate_plan_path`` | `test_mcp_security.py` (6 tests) |
-| CWE-209 | Error Message Info Disclosure | stdout prioritized over stderr for OPA output | `src/orbital_mission_compiler/policy.py:39-42` | `test_policy_security.py` (1 test) |
+| CWE-209 | Error Message Info Disclosure | stdout prioritized over stderr for OPA output | `src/orbital_mission_compiler/policy.py` `eval_policy` | `test_policy_security.py` (1 test) |
 | CWE-250 | Unnecessary Privileges | Non-root `USER appuser` in Dockerfile | `Dockerfile` (`USER appuser`) | CI runs as non-root |
 | CWE-377 | Insecure Temporary File | `mktemp` + `trap` cleanup; Python `tempfile.TemporaryDirectory` | `scripts/opa_smoke.sh:12-13`, `src/orbital_mission_compiler/mcp/server.py` | Scripts + context managers |
-| CWE-400 | Uncontrolled Resource Consumption | 30-second OPA subprocess timeout | `src/orbital_mission_compiler/policy.py:14,35` | `test_policy_security.py` (2 tests) |
-| CWE-502 | Deserialization of Untrusted Data | `yaml.safe_load` used consistently; Pydantic typed validation | `src/orbital_mission_compiler/compiler.py:45` | Schema + negative tests |
+| CWE-400 | Uncontrolled Resource Consumption | 30-second OPA subprocess timeout | `src/orbital_mission_compiler/policy.py` `OPA_TIMEOUT_SECONDS` | `test_policy_security.py` (2 tests) |
+| CWE-502 | Deserialization of Untrusted Data | plans load through `_StrictLoader`, a `yaml.SafeLoader` subclass; other YAML is read with `yaml.safe_load_all`; Pydantic typed validation | `src/orbital_mission_compiler/compiler.py` `_StrictLoader`, `load_mission_plan` | Schema + negative tests |
 
 ---
 
@@ -83,13 +83,13 @@ The compiler implements hardening for the following CWEs. Test coverage is summa
 | **T6: No artifact signing** | Rendered YAML can be tampered before deployment | Add SHA-256 digest in compilation receipt; sign with ed25519 key |
 | **T7: No audit trail** | Cannot prove which input + policy produced specific output | Emit structured compilation receipt (input_hash, policy_hash, output_hash, timestamp) |
 | **T11: No Argo checksum locally** | A substituted linter turns the publish gate into an unconditional pass | Pin and checksum the CLI in CI (done); treat a local `--argo-bin` as trusted input |
-| **T9: No OPA checksum** | Compromised OPA binary would silently pass all policies | Pin OPA binary hash in CI; verify at runtime via `hashlib` check |
+| **T9: No OPA checksum at runtime** | Compromised OPA binary would silently pass all policies | Pin and checksum OPA in CI (done); verify at runtime via `hashlib` check |
 
 ### Accepted risks (mitigated by external systems)
 
 | Risk | Rationale |
 |---|---|
-| **T3: Bundle path breadth** | Bundle paths restricted to `configs/policies/`; this narrow boundary is acceptable, and Kubernetes RBAC provides additional access control |
+| **T3: Bundle path breadth** | The MCP `explain_policy` tool restricts bundle paths to `configs/policies/`; this narrow boundary is acceptable, and Kubernetes RBAC provides additional access control. The CLI `--bundle` takes any directory |
 | **T8: MCP no auth** | MCP stdio transport is local-only; authentication is a transport-layer concern per MCP spec |
 | **T10: Annotation injection** | K8s API server validates all resources before admission; compiler is not the final trust boundary |
 

@@ -36,7 +36,7 @@
    A local lab passing tests is not evidence of flight readiness.
 
 6. **Monitoring stack divergence**
-   ORCHIDE uses Vector + OpenSearch + Prometheus + Grafana. This repo targets OpenTelemetry. Both are valid but different choices; document the rationale.
+   ORCHIDE uses Vector + OpenSearch + Prometheus + Grafana. This repo exports no telemetry; OpenTelemetry is its design target. Both are valid but different choices; document the rationale.
 
 7. **Live-cluster validation sensitivity**
    `make k8s-smoke` can fail on shared single-node clusters due to unrelated CPU pressure or pending workloads, even when compiler/rendering logic is correct.

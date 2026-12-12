@@ -23,7 +23,7 @@ Extended (define contracts only, not implementations):
 - simulation, packaging, platform service contracts (Storage, Monitor, Communication, Security Manager).
 
 Optional (serve the mainline, do not lead it):
-- MCP interface, Claude Code hooks/skills/subagents, structured logging.
+- MCP interface, Claude Code hooks/skills/subagents, structured logging (not implemented; the compiler uses plain `logging`).
 
 It intentionally does **not** build:
 - a full developer platform or SDK,
@@ -72,17 +72,19 @@ For live validation changes:
 
 This repo is developed against a host-resident kubeadm K8s cluster
 (NOT kind/minikube/k3s). The cluster runs as a systemd kubelet on the
-dev box (`<dev-host>`) and was set up with Cilium CNI, Multus
-secondary CNI, NVIDIA DRA driver, and DRA-aware feature gates.
+dev box (`<dev-host>`): Kubernetes v1.38.0-rc.1, Calico CNI, NVIDIA DRA
+driver 0.5.1, dra-driver-cpu 0.3.1, Kueue v0.21.1 and Argo Workflows
+v4.1.7. kubectl reads the default `~/.kube/config`. The host's umask is
+0002, so a directory made with plain `mkdir` is group-writable, and
+`--lock-dir` refuses one without the sticky bit.
 Reproduction recipe and known issues are documented in
 `docs/local-dev-troubleshooting.md`.
 
 ### Setup, commands, and cluster bootstrap
 
-Invoke the **dev-environment-setup** skill for: the kubeconfig copy + `.venv-verify`
+Invoke the **dev-environment-setup** skill for: the kubeconfig + uv-managed `.venv`
 Python venv + argo/opa CLI install; the canonical pytest / live-cluster-validation
-/ ablation / benchmark commands; the one-time Argo v4.0.1 + Kueue v0.17.0 bootstrap;
-and the multus `crypto/rsa: verification error` CrashLoop fix.
+/ ablation / benchmark commands; and the one-time Argo v4.1.7 + Kueue v0.21.1 bootstrap.
 
 ### Operator constraints
 
@@ -95,9 +97,7 @@ and the multus `crypto/rsa: verification error` CrashLoop fix.
   matter on this host: the operator's incoming SSH path **is** the
   Tailscale tunnel, so any change that drops the tunnel drops access.
 - Do NOT install kind, k3s, or minikube on this host. Port 6443 is
-  already owned by the host kubeadm cluster, and Multus shim is
-  configured for the host network namespace; sibling installs cause
-  cross-CNI conflicts.
+  already owned by the host kubeadm cluster.
 
 ## If asked to extend the system
 Prefer one of these directions:

@@ -26,7 +26,6 @@ make opa-smoke   # requires official OPA CLI in PATH
 
 If you have a cluster:
 ```bash
-bash scripts/install_k3s.sh
 bash scripts/install_argo.sh
 bash scripts/install_kueue.sh
 bash scripts/kueue_demo_apply.sh

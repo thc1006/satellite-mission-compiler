@@ -2,17 +2,18 @@
 # Demo 3 — the boundary: a firstAvailable claim UNDER a Kueue queue
 # =========================================================================
 # The same accel-first-available (firstAvailable) claim, but as a Kueue Job
-# (queue label present). This exists to DOCUMENT the limitation empirically
-# rather than assert it: Kueue's DRA quota counting supports only `exactly`
-# device requests — `firstAvailable` and `All` are unsupported
-# (https://kueue.sigs.k8s.io/docs/tasks/run/dra/).
+# (queue label present). It shows rather than asserts that Kueue does not admit
+# a firstAvailable request whose alternatives map to different logical resources
+# (https://kueue.sigs.k8s.io/docs/tasks/run/dra/); these map to two.
 #
 # OBSERVED (Kueue v0.17.3 on 2026-07-09 AND v0.18.3 on 2026-07-16, same result):
 # Kueue REJECTS this Job as Inadmissible — Workload condition QuotaReserved=False
 # reason=Inadmissible, message "ResourceClaimTemplate accel-first-available:
 # FirstAvailable device selection is not supported"; the Job stays Suspended and
 # nothing is quota-counted. (Earlier drafts predicted a soft "admit on cpu/memory
-# only" — that prediction never held on either version.) Re-capture with:
+# only" — that prediction never held on either version.)
+# OBSERVED (Kueue v0.21.1, 2026-12-12): QuotaReserved=False with reason
+# DRAResourcesUnresolved; the Job stays suspended. Re-capture with:
 #   kubectl -n dra-unified get workloads -o wide
 #   kubectl -n dra-unified describe job dra-unified-firstavailable-job | tail -30
 # Captured: results-v0.18.3-20260716/03-check3-firstavailable-under-kueue.txt
