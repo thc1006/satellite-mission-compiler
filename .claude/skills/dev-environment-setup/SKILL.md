@@ -69,7 +69,8 @@ ARGO_VERSION=v4.1.7 bash scripts/install_argo.sh
 # Kueue v0.21.1
 KUEUE_VERSION=v0.21.1 bash scripts/install_kueue.sh
 
-# Apply queue manifests FIRST (creates orbital-demo namespace), then RBAC
-kubectl apply -f manifests/k8s/kueue/
-kubectl apply -f manifests/k8s/argo/00-workflow-executor-rbac.yaml
+# Namespace, queues and the Argo executor RBAC, in that order. Not
+# `kubectl apply -f manifests/k8s/kueue/`: the two sample Jobs there use
+# generateName, which apply refuses.
+bash scripts/kueue_demo_apply.sh
 ```

@@ -28,9 +28,8 @@ kubectl apply --server-side -n argo \
 kubectl apply --server-side \
   -f https://github.com/kubernetes-sigs/kueue/releases/download/v0.21.1/manifests.yaml
 
-# 3. Apply queue and SA manifests (NOTE: namespace must exist first)
-kubectl apply -f manifests/k8s/kueue/        # creates orbital-demo namespace + queues
-kubectl apply -f manifests/k8s/argo/00-workflow-executor-rbac.yaml
+# 3. Namespace, queues and the Argo executor RBAC, in that order (see §C)
+bash scripts/kueue_demo_apply.sh
 
 # 4. Validate
 PYTHON_BIN=$PWD/.venv/bin/python \
@@ -45,9 +44,10 @@ bash scripts/validate_live_cluster.sh
 
 ### Symptom
 
-```bash
-sudo bash scripts/install_k3s.sh
-# fails: listen tcp :6443: bind: address already in use
+Installing k3s fails because the port is taken:
+
+```
+listen tcp :6443: bind: address already in use
 ```
 
 ### Root cause
@@ -122,13 +122,16 @@ account orbital-demo/orbital-workflow-runner: serviceaccount
 
 ### Fix
 
-Apply queue manifests **first** (they create the namespace), then apply
-the RBAC manifest:
+Apply the namespace and queue manifests **first**, then the RBAC manifest.
+`scripts/kueue_demo_apply.sh` does both in that order:
 
 ```bash
-kubectl apply -f manifests/k8s/kueue/      # creates orbital-demo + queues
-kubectl apply -f manifests/k8s/argo/00-workflow-executor-rbac.yaml
+bash scripts/kueue_demo_apply.sh
 ```
+
+`kubectl apply -f manifests/k8s/kueue/` is not a substitute: the two sample
+Jobs in that directory use `generateName`, which `kubectl apply` refuses
+(`cannot use generate name with apply`), so the command exits 1.
 
 Or run the full validation script which handles ordering:
 

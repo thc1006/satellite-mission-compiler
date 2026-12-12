@@ -74,14 +74,6 @@ make k8s-smoke
 
 Note: live-cluster checks are environment-coupled and can fail on shared or CPU-constrained single-node clusters even when compiler logic is correct.
 
-## Local development with Docker Compose
-
-```bash
-docker compose up    # Starts OPA server + runs compiler
-```
-
-See `docker-compose.yml` for service definitions. The OPA server provides policy evaluation; the compiler service runs a sample compilation.
-
 ## Architecture
 
 ```

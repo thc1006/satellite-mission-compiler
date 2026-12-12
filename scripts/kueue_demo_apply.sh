@@ -15,5 +15,5 @@ kubectl apply -f manifests/k8s/argo/00-workflow-executor-rbac.yaml
 
 echo "Applied demo Kueue queue objects."
 echo "Applied Argo executor RBAC for orbital-demo/orbital-workflow-runner service account."
-echo "Optional: kubectl apply -f manifests/k8s/kueue/05-sample-job-cpu.yaml"
-echo "Optional: kubectl apply -f manifests/k8s/kueue/06-sample-job-gpu.yaml"
+echo "Optional: kubectl create -f manifests/k8s/kueue/05-sample-job-cpu.yaml"
+echo "Optional: kubectl create -f manifests/k8s/kueue/06-sample-job-gpu.yaml"
