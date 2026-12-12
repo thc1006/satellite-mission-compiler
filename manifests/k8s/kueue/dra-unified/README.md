@@ -38,6 +38,15 @@ give a container: `nvidia-smi` in a `gpu.nvidia.com` claim lists the allocated
 GPU, and the `dra.cpu` arm of the compiler's fallback template and `single-cpu`
 each pin one CPU that the GPU Pod's CPU set no longer has. No Kueue is involved.
 
+`scripts/explore_kueue_merged_mapping.sh` submits demo 3's Job after mapping
+`gpu.nvidia.com` and `dra.cpu` to one logical resource, once with the GPU free
+and once with it held, and records the admission, the charge and the device the
+Pod gets. It rewrites `kueue-manager-config` and restarts the controller, so it
+runs only by name: `KUEUE_BACKUP_DIR=<empty dir> python3
+scripts/run_experiments.py --only kueue-merged-mapping`. It backs up the
+ConfigMap and the Deployment there first, restores both on exit, and fails
+unless the live ConfigMap data and Deployment spec equal the backups.
+
 ## 0. Prerequisites — install dra-driver-cpu (with the path-fix)
 
 The dra-driver-cpu v0.2.0 Helm chart hardcodes `/var/lib/kubelet` and has no
