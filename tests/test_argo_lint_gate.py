@@ -1224,16 +1224,17 @@ def test_an_explicit_lock_dir_excludes_where_the_default_would_not(tmp_path, mon
 
     counter = itertools.count()
 
+    # 0700: under umask 002 a plain mkdir is group-writable, which the lock refuses
     def unshared_default() -> str:
         private = tmp_path / f"private{next(counter)}"
-        private.mkdir()
+        private.mkdir(mode=0o700)
         return str(private)
 
     monkeypatch.setattr(cli, "_default_lock_dir", unshared_default)
     out = tmp_path / "out"
     out.mkdir()
     shared = tmp_path / "shared"
-    shared.mkdir()
+    shared.mkdir(mode=0o700)
 
     def second_holder_blocks(lock_dir: str | None) -> bool:
         entered = threading.Event()
@@ -1274,7 +1275,7 @@ def test_render_argo_locks_where_lock_dir_points(tmp_path, capsys):
     out = tmp_path / "out"
     out.mkdir()
     shared = tmp_path / "shared"
-    shared.mkdir()
+    shared.mkdir(mode=0o700)  # umask 002 would leave it group-writable, which the lock refuses
 
     def render_args(*extra: str):
         return build_parser().parse_args([
@@ -1368,6 +1369,8 @@ def test_a_lock_dir_that_cannot_hold_the_file_publishes_nothing(tmp_path, capsys
     out = tmp_path / "out"
     not_a_directory = tmp_path / "occupied"
     not_a_directory.write_text("")
+    # group-writable under umask 002, which is refused before the open under test
+    not_a_directory.chmod(0o600)
     args = build_parser().parse_args([
         "render-argo", "--input", VALID_PLAN, "--output-dir", str(out),
         "--policy-engine", "baseline", "--lock-dir", str(not_a_directory),

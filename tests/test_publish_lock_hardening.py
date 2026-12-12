@@ -131,7 +131,7 @@ def test_two_processes_with_different_tmpdirs_still_exclude(tmp_path):
     --lock-dir, and watches the second give up.
     """
     shared = tmp_path / "locks"
-    shared.mkdir()
+    shared.mkdir(mode=0o700)  # umask 002 would leave it group-writable, which the lock refuses
     out = tmp_path / "out"
     out.mkdir()
     holder_src = tmp_path / "holder.py"
