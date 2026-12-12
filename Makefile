@@ -1,8 +1,9 @@
 PYTHON ?= python3
+OPA ?= opa
 PACKAGE = orbital_mission_compiler
 export PYTHONPATH := src:.
 
-.PHONY: verify test lint fmt compile-sample render-samples argo-smoke opa-smoke demo-phase2 eval benchmark print-tree k8s-smoke ablation
+.PHONY: verify test lint fmt compile-sample render-samples argo-smoke opa-smoke rego-test demo-phase2 eval benchmark print-tree k8s-smoke ablation
 
 verify:
 	$(PYTHON) scripts/verify.py
@@ -27,6 +28,9 @@ argo-smoke:
 
 opa-smoke:
 	bash scripts/opa_smoke.sh configs/mission_plans/sample_gpu_cpu_fallback.yaml
+
+rego-test:
+	$(OPA) test --fail-on-empty -v src/orbital_mission_compiler/policies tests/rego
 
 demo-phase2:
 	bash scripts/demo_phase2.sh
