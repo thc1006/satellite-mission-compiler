@@ -138,13 +138,18 @@ probe() {
     -o jsonpath='{.items[0].status.admission.podSetAssignments[0].resourceUsage}' 2>/dev/null)"
   echo "  requested: $(kubectl get workloads -n "${NS}" -l "kueue.x-k8s.io/job-uid=${uid}" \
     -o jsonpath='{.items[0].status.resourceRequests}' 2>/dev/null)"
-  echo "  ClusterQueue usage: $(kubectl get clusterqueue "${CQ}" \
-    -o jsonpath='{range .status.flavorsUsage[*].resources[*]}{.name}={.total} {end}' 2>/dev/null)"
   if [ "${admitted}" = True ]; then
-    pod="$(kubectl get pods -n "${NS}" -l "batch.kubernetes.io/job-name=${job}" -o jsonpath='{.items[0].metadata.name}' 2>/dev/null)"
+    for _ in $(seq 1 30); do
+      pod="$(kubectl get pods -n "${NS}" -l "batch.kubernetes.io/job-name=${job}" -o jsonpath='{.items[0].metadata.name}' 2>/dev/null)"
+      [ -n "${pod}" ] && break
+      sleep 1
+    done
     kubectl wait --for=condition=Ready "pod/${pod}" -n "${NS}" --timeout=120s >/dev/null 2>&1 \
       || echo "  ${pod} not Ready: $(kubectl get pod "${pod}" -n "${NS}" -o jsonpath='{.status.conditions[?(@.type=="PodScheduled")].message}' 2>/dev/null)"
     echo "  pod ${pod}: $(pod_allocation "${pod}")"
+    # Read after the Pod is Ready: read at admission it showed 0 while the Workload held quota.
+    echo "  ClusterQueue usage: $(kubectl get clusterqueue "${CQ}" \
+      -o jsonpath='{range .status.flavorsUsage[*].resources[*]}{.name}={.total} {end}' 2>/dev/null)"
     report PASS "${label}: admitted; charge, usage and allocation recorded"
   elif conditions "${uid}" | grep -q '^QuotaReserved=False'; then
     report PASS "${label}: not admitted after 90s; conditions recorded"
