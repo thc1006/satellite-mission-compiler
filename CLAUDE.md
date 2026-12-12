@@ -23,7 +23,7 @@ Extended (define contracts only, not implementations):
 - simulation, packaging, platform service contracts (Storage, Monitor, Communication, Security Manager).
 
 Optional (serve the mainline, do not lead it):
-- MCP interface, Claude Code hooks/skills/subagents, structured logging.
+- MCP interface, Claude Code hooks/skills/subagents, structured logging (not implemented; the compiler uses plain `logging`).
 
 It intentionally does **not** build:
 - a full developer platform or SDK,

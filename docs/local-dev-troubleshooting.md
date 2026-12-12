@@ -133,11 +133,8 @@ bash scripts/kueue_demo_apply.sh
 Jobs in that directory use `generateName`, which `kubectl apply` refuses
 (`cannot use generate name with apply`), so the command exits 1.
 
-Or run the full validation script which handles ordering:
-
-```bash
-bash scripts/validate_live_cluster.sh
-```
+`scripts/validate_live_cluster.sh` does not apply the namespace, queues or
+RBAC; without them its submission checks report FAIL.
 
 ---
 
@@ -187,7 +184,7 @@ Specifically:
 
 The count was 13 when this section was first written on 2026-05-09. Rendering and
 linting are one step now that the render command carries the gate, so they report
-once instead of twice; nothing was dropped. A fourteenth check exists for applying
+once instead of twice; nothing was dropped. A thirteenth check exists for applying
 a `ResourceClaimTemplate` and does not fire here, because the plan this script uses
 renders a Job and nothing else.
 

@@ -96,7 +96,7 @@ Each deny rule in `configs/policies/mission_plan.rego` is mapped to its ORCHIDE 
 
 ### Policy Layering Note
 
-Rules 3, 7, 8, and 9 intentionally overlap with Pydantic schema validators for defense-in-depth. Schema catches structural errors at parse time; OPA catches semantic errors when data bypasses schema validation (e.g., raw JSON sent directly to OPA). See `docs/04_architecture.md` for the full validation layering table.
+Rules 1, 2, 7, 8, and 9 intentionally overlap with Pydantic schema validators for defense-in-depth; rule 3 is policy-only (the ablation in `docs/experiments/results/ablation.txt` lists the layers per category). Schema catches structural errors at parse time; OPA catches semantic errors when data bypasses schema validation (e.g., raw JSON sent directly to OPA). See `docs/04_architecture.md` for the full validation layering table.
 
 ---
 

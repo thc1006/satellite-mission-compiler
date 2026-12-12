@@ -135,7 +135,7 @@ docs/                           Architecture and research documents
 
 ## ORCHIDE alignment
 
-This project is grounded in the KubeCon EU 2026 presentation "Bringing Cloud-Native PaaS to Space" and ORCHIDE deliverables D2.2/D3.1. Every schema field, policy rule, and rendering decision traces back to a specific slide or document section. See [docs/00_transcript_grounding.md](docs/00_transcript_grounding.md) and [docs/13_market_positioning.md](docs/13_market_positioning.md).
+This project is grounded in the KubeCon EU 2026 presentation "Bringing Cloud-Native PaaS to Space" and ORCHIDE deliverables D2.2/D3.1. [docs/14_traceability_matrix.md](docs/14_traceability_matrix.md) maps 58 schema fields, enum values, policy rules and resource-hint keys to a slide or document section: 43 trace to ORCHIDE, and 15 are marked author-imposed. See [docs/00_transcript_grounding.md](docs/00_transcript_grounding.md) and [docs/13_market_positioning.md](docs/13_market_positioning.md).
 
 | This project (ground-side) | ORCHIDE (onboard) |
 |---|---|

@@ -145,7 +145,7 @@
   lints -- which is always, because the gate stages its own manifests
   alongside. So the exit status alone said "these manifests are valid" about a
   set containing one the linter never read, and `kubectl apply -f <dir>` would
-  choke on it. Measured on both v4.0.1 and v4.0.8.
+  choke on it. Measured on v4.0.1, v4.0.8 and v4.1.7.
 - A destination that cannot be listed is an error rather than an empty
   directory, and a lock file that cannot be opened is `publish-lock-unavailable`
   rather than a traceback. The lock lives at a derivable path in the shared temp
@@ -182,7 +182,8 @@
   the two reads was rendered under a verdict reached on the content it replaced.
 - Kubernetes quantity validation follows the documented `resource.Quantity`
   grammar rather than a character class, which accepted `.`, `1..2`, `1e`,
-  `1.2.3` and `1K`. Checked differentially against `resource.ParseQuantity`.
+  `1.2.3` and `1K`. Checked differentially against `resource.ParseQuantity`;
+  the harness is not in this repository.
 - The MCP `render_argo` tool now fails closed with `policy_engine_unavailable`
   like the other tools, instead of calling the renderer directly and surfacing a
   raw exception.

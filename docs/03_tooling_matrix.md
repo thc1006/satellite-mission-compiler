@@ -45,4 +45,4 @@ Final scaffold selection (ORCHIDE-aligned where applicable):
 - OPA (ground-side addition — not in ORCHIDE)
 - Pydantic
 - FastMCP (optional)
-- OpenTelemetry Collector (design target; ORCHIDE uses Vector instead)
+- OpenTelemetry Collector (design target, not implemented; ORCHIDE uses Vector instead)
