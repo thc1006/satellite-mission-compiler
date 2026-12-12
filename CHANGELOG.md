@@ -165,6 +165,17 @@
   because `argo submit` drops the ResourceClaimTemplate document.
 
 ### Fixed
+- `scripts/opa_smoke.sh` evaluates the plan the CLI evaluates: validated, with
+  defaults filled in. It sent the raw YAML, so it passed a quoted `priority: "0"`
+  and an accelerated step with no `resource_class`, which the CLI denies.
+- `scripts/kueue_integration_smoke.sh` checks the Workload of the Job it created,
+  found by job uid; any admitted Workload in the namespace used to pass it. It
+  also empties its output directory first: it found the Job file by pattern and
+  could submit the previous run's plan.
+- `orbital-demo-cq` covers `dra.gpu.nvidia.com`, which is what Kueue counts a
+  compiled GPU claim as, so the smoke's default GPU plan is admitted. It was not
+  before (`NoMatchingFlavor`).
+- `scripts/demo_phase2.sh` no longer ignores a failed OPA smoke.
 - The CPU leg of a `--dra-fallback` claim requests one CPU (`dra.cpu/cpu: 1`).
   Without a count it took every unreserved CPU of the NUMA-node device. On a
   node with one NUMA node that leaves no CPU for other containers, which

@@ -13,9 +13,13 @@ spec:
               nominalQuota: "8"
             - name: memory
               nominalQuota: 16Gi
-    - coveredResources: ["nvidia.com/gpu"]
+    # dra.gpu.nvidia.com is what Kueue counts a compiled gpu.nvidia.com claim as,
+    # once deviceClassMappings maps the class (see dra-unified/).
+    - coveredResources: ["nvidia.com/gpu", "dra.gpu.nvidia.com"]
       flavors:
         - name: gpu-flavor
           resources:
             - name: nvidia.com/gpu
+              nominalQuota: "2"
+            - name: dra.gpu.nvidia.com
               nominalQuota: "2"
