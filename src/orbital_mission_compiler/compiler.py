@@ -36,6 +36,13 @@ DRA_DEVICE_CLASS: dict[ResourceClass, str] = {
     ResourceClass.CPU: "dra.cpu",
 }
 
+# A dra.cpu request without a count takes a whole NUMA-node device, which on a
+# one-NUMA node dra-driver-cpu v0.3.0+ will not prepare: it leaves no CPU for other
+# containers. The plan has no CPU count; 1 matches render_kueue_job's cpu_request.
+DRA_CAPACITY_REQUESTS: dict[ResourceClass, dict[str, str]] = {
+    ResourceClass.CPU: {"dra.cpu/cpu": "1"},
+}
+
 
 def sanitize_k8s_name(name: str, max_len: int = 63) -> str:
     """Sanitize a string to be a valid RFC 1123 DNS label (K8s container/resource name)."""
@@ -708,6 +715,16 @@ def _dra_fallback_steps(intent: WorkflowIntent) -> list[WorkflowStep]:
     ]
 
 
+def _dra_sub_request(resource_class: ResourceClass) -> dict[str, Any]:
+    sub: dict[str, Any] = {
+        "name": resource_class.value,
+        "deviceClassName": DRA_DEVICE_CLASS[resource_class],
+    }
+    if resource_class in DRA_CAPACITY_REQUESTS:
+        sub["capacity"] = {"requests": dict(DRA_CAPACITY_REQUESTS[resource_class])}
+    return sub
+
+
 def _first_available_rct(
     intent: WorkflowIntent, namespace: str | None, renderer: str
 ) -> dict[str, Any] | None:
@@ -762,10 +779,7 @@ def _first_available_rct(
                     "requests": [
                         {
                             "name": "compute",
-                            "firstAvailable": [
-                                {"name": primary.value, "deviceClassName": DRA_DEVICE_CLASS[primary]},
-                                {"name": fallback.value, "deviceClassName": DRA_DEVICE_CLASS[fallback]},
-                            ],
+                            "firstAvailable": [_dra_sub_request(primary), _dra_sub_request(fallback)],
                         }
                     ],
                 },

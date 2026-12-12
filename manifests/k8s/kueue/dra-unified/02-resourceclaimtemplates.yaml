@@ -10,6 +10,7 @@
 #    documents what Kueue does with it under a queue.
 # 2. single-cpu: an `exactly` dra.cpu request — the Kueue-quota-countable CPU
 #    claim used by the cascade demo in 03 (mirrors dra-paper-test's single-gpu).
+# dra.cpu requests name a CPU count; see DRA_CAPACITY_REQUESTS in compiler.py.
 # =========================================================================
 apiVersion: resource.k8s.io/v1
 kind: ResourceClaimTemplate
@@ -26,6 +27,9 @@ spec:
           deviceClassName: gpu.nvidia.com
         - name: cpu
           deviceClassName: dra.cpu
+          capacity:
+            requests:
+              dra.cpu/cpu: "1"
 ---
 apiVersion: resource.k8s.io/v1
 kind: ResourceClaimTemplate
@@ -40,3 +44,6 @@ spec:
         exactly:
           deviceClassName: dra.cpu
           count: 1
+          capacity:
+            requests:
+              dra.cpu/cpu: "1"

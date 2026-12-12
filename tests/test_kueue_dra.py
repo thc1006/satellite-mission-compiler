@@ -453,6 +453,11 @@ class TestFirstAvailable:
         classes = [s["deviceClassName"] for s in req["firstAvailable"]]
         assert classes == ["gpu.nvidia.com", "dra.cpu"]
 
+    def test_cpu_leg_names_a_cpu_count_and_the_gpu_leg_does_not(self):
+        gpu, cpu = self._req(_gpu_intent(), dra_fallback=True)["firstAvailable"]
+        assert cpu["capacity"] == {"requests": {"dra.cpu/cpu": "1"}}
+        assert "capacity" not in gpu
+
     def test_fallback_subrequest_names_present_and_distinct(self):
         req = self._req(_gpu_intent(), dra_fallback=True)
         names = [s["name"] for s in req["firstAvailable"]]
