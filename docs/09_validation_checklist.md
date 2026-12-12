@@ -33,7 +33,7 @@ make eval                       # golden translation checks
 - [x] Policy tests cover all Rego deny rules (test_policy.py)
 - [x] Golden eval expansion: 6-field comparison (workflow_name, steps, resource_hints)
 - [x] Hera dead dependency removed from pyproject.toml
-- [x] Python version aligned to >=3.10
+- [x] Python version aligned to >=3.12
 - [x] Kueue workload renderer (render_kueue_job + CLI + 3 tests)
 - [x] Kueue cluster integration smoke (admission confirmed)
 - [x] Market positioning documented (docs/13_market_positioning.md)

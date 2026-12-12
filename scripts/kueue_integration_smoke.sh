@@ -11,6 +11,9 @@ QUEUE="orbital-demo-local"
 OUT_DIR="out/kueue-smoke"
 
 echo "[smoke] Rendering Kueue Job from ${MISSION_FILE} ..."
+# Emptied first: the Job file is found by name pattern, and a previous run's
+# file for another plan matches it too.
+rm -rf "${OUT_DIR}"
 mkdir -p "${OUT_DIR}"
 PYTHONPATH="${PYTHONPATH:-src}" ${PYTHON_BIN} -m orbital_mission_compiler.cli render-kueue \
   --input "${MISSION_FILE}" \
@@ -58,30 +61,37 @@ cleanup() {
 }
 trap cleanup EXIT
 
+# The Workload is found by this Job's uid. Any Workload in the namespace would
+# do for "something was admitted", which another run's Job can satisfy.
+JOB_UID="$(kubectl get job "${JOB_NAME}" -n "${NAMESPACE}" -o jsonpath='{.metadata.uid}')"
+workload() {
+  kubectl get workloads.kueue.x-k8s.io -n "${NAMESPACE}" \
+    -l "kueue.x-k8s.io/job-uid=${JOB_UID}" "$@" 2>/dev/null || true
+}
+
 echo "[smoke] Waiting for Kueue admission (up to 60s) ..."
-for i in $(seq 1 12); do
-  WORKLOADS="$(kubectl get workloads -n "${NAMESPACE}" -o jsonpath='{.items[*].metadata.name}' 2>/dev/null || true)"
-  if [ -n "${WORKLOADS}" ]; then
-    echo "[smoke] Workload detected: ${WORKLOADS}"
+ADMITTED=""
+for _ in $(seq 1 12); do
+  if [ "$(workload -o jsonpath='{.items[0].status.conditions[?(@.type=="Admitted")].status}')" = "True" ]; then
+    ADMITTED=1
     break
   fi
   sleep 5
 done
+if [ -z "${ADMITTED}" ]; then
+  echo "[smoke] FAIL: the Workload for Job ${JOB_NAME} was not admitted:" >&2
+  workload -o jsonpath='{range .items[*].status.conditions[*]}  {.type}={.status} {.reason}: {.message}{"\n"}{end}' >&2
+  exit 1
+fi
+echo "[smoke] Workload $(workload -o jsonpath='{.items[0].metadata.name}') admitted."
 
+# Admission is what this checks. The sample plans use placeholder images, so
+# their Jobs are not expected to complete.
 echo "[smoke] Waiting for Job completion (up to 120s) ..."
-if kubectl wait --for=condition=complete "job/${JOB_NAME}" -n "${NAMESPACE}" --timeout=120s 2>&1; then
-  echo "[smoke] Job ${JOB_NAME} completed successfully."
+if kubectl wait --for=condition=complete "job/${JOB_NAME}" -n "${NAMESPACE}" --timeout=120s >/dev/null 2>&1; then
+  echo "[smoke] Job ${JOB_NAME} completed."
 else
-  echo "[smoke] Job did not complete within timeout. Checking status ..."
-  kubectl describe "job/${JOB_NAME}" -n "${NAMESPACE}" 2>&1 | tail -20
-  # Still exit 0 if the job was admitted — admission is the primary check
-  ADMITTED="$(kubectl get workloads -n "${NAMESPACE}" -o jsonpath='{.items[*].status.conditions[?(@.type=="Admitted")].status}' 2>/dev/null || true)"
-  if echo "${ADMITTED}" | grep -q "True"; then
-    echo "[smoke] Job was admitted by Kueue (workload admission confirmed)."
-  else
-    echo "[smoke] FAIL: Job was not admitted by Kueue." >&2
-    exit 1
-  fi
+  echo "[smoke] Job ${JOB_NAME} did not complete within 120s."
 fi
 
 echo "[smoke] Kueue integration smoke test passed."
