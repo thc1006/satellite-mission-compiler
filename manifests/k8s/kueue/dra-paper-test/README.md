@@ -30,8 +30,6 @@ This artifact set corresponds to paper §V-E "DRA-Backed GPU Admission on a Live
 > Keep `my-kueue-manager-config-backup.yaml` safe; the "Rollback" section below restores to the author's snapshot, **not** to yours.
 
 ```bash
-export KUBECONFIG=/tmp/kubeconfig-host
-
 # 1. Configure Kueue with deviceClassMappings (applies + restart needed)
 kubectl apply -f 00-kueue-configuration-patch.yaml
 
