@@ -150,6 +150,25 @@ EXPERIMENTS = [
         ),
     ),
     Experiment(
+        # 03's Jobs and 01's quota of one GPU are the experiment; 00 is not applied.
+        name="dra-quota-cascade",
+        script=Path("scripts/validate_dra_quota_cascade.sh"),
+        inputs=("manifests/k8s/kueue/dra-paper-test/0[1-3]-*.yaml",),
+        result_path=Path(
+            "manifests/k8s/kueue/dra-paper-test/results/run-{date}-k8s-{k8s}-kueue-{kueue}.txt"
+        ),
+    ),
+    Experiment(
+        # No Kueue is involved, so the result path names only the Kubernetes version.
+        name="dra-drivers",
+        script=Path("scripts/validate_dra_drivers.sh"),
+        inputs=(
+            "configs/mission_plans/sample_gpu_cpu_fallback.yaml",
+            "manifests/k8s/kueue/dra-unified/02-resourceclaimtemplates.yaml",
+        ),
+        result_path=Path("docs/experiments/results/dra-drivers/run-{date}-k8s-{k8s}.txt"),
+    ),
+    Experiment(
         # No cluster, and no host either: this arm counts which plans each layer
         # rejects, not how fast. Its environment is the OPA build, because that is
         # the engine under test and it is resolved from PATH rather than pinned by
@@ -592,7 +611,7 @@ def main() -> int:
     if args.list:
         for exp in EXPERIMENTS:
             present = "present" if (REPO / exp.script).exists() else "absent on this branch"
-            print(f"{exp.name:16} {exp.script}  ({present})")
+            print(f"{exp.name:20} {exp.script}  ({present})")
         return 0
 
     wanted = set(args.only or ())

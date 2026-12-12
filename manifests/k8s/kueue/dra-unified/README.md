@@ -33,6 +33,11 @@ It checks the prerequisites of sections 0 and 1 and changes no cluster
 configuration. `python3 scripts/run_experiments.py --only dra-unified` files its
 transcript under `results/`.
 
+`scripts/validate_dra_drivers.sh` (`--only dra-drivers`) checks what the drivers
+give a container: `nvidia-smi` in a `gpu.nvidia.com` claim lists the allocated
+GPU, and the `dra.cpu` arm of the compiler's fallback template and `single-cpu`
+each pin one CPU that the GPU Pod's CPU set no longer has. No Kueue is involved.
+
 ## 0. Prerequisites — install dra-driver-cpu (with the path-fix)
 
 The dra-driver-cpu v0.2.0 Helm chart hardcodes `/var/lib/kubelet` and has no

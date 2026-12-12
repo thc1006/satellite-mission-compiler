@@ -8,6 +8,19 @@ Verified end-to-end on **2026-06-09** against:
 
 This artifact set corresponds to paper §V-E "DRA-Backed GPU Admission on a Live Cluster". The captured experimental output lives at `docs/experiments/2026-06-09-dra-quota-cascade-output.md`.
 
+## Run it as one experiment
+
+`scripts/validate_dra_quota_cascade.sh` applies 01-03 under run-specific names
+and runs the two Jobs `REPS` times (default 5), then once more with the GPU
+quota raised to 2 as a control. It passes when each round admits the Jobs one at
+a time, the second after the first completes, and the control admits both before
+the first completes. It records the API timestamps (whole seconds) and the times
+a watch saw each admission and completion. It needs Kueue's
+`dra.gpu.nvidia.com` mapping already in place and changes no cluster
+configuration; the 00 files below are not applied.
+`python3 scripts/run_experiments.py --only dra-quota-cascade` files its
+transcript under `results/`.
+
 ## Files
 
 | # | File | What it does |

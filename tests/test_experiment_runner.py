@@ -416,3 +416,10 @@ def test_every_registered_result_path_is_a_template_that_names_its_run():
     for exp in runner.EXPERIMENTS:
         assert exp.result_path is not None, exp.name
         assert "{date}" in str(exp.result_path), exp.name
+
+
+def test_every_registered_input_pattern_matches_a_file():
+    """A pattern that matches nothing is otherwise reported only after the run."""
+    for exp in runner.EXPERIMENTS:
+        for pattern in exp.inputs:
+            assert sorted(REPO.glob(pattern)), f"{exp.name}: {pattern}"
