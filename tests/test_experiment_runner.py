@@ -355,3 +355,64 @@ def test_a_rejected_run_does_not_leave_the_previous_result_in_place(tmp_path, mo
     monkeypatch.setattr(runner, "REPO", repo)
     runner.run(runner.Experiment(name="x", script=Path("scripts/x.sh")), results)
     assert not stale.exists(), "a rejected run must not leave the last good result behind"
+
+
+def test_a_result_is_named_after_the_stack_the_transcript_read():
+    exp = runner.Experiment(
+        name="x",
+        script=Path("scripts/x.sh"),
+        result_path=Path("r/run-{date}-k8s-{k8s}-kueue-{kueue}.txt"),
+    )
+    transcript = (
+        "  kube-apiserver : v1.38.0-rc.1\n"
+        "  kueue image    : registry.k8s.io/kueue/kueue:v0.21.1@sha256:abc\n"
+    )
+    assert runner.result_target(exp, transcript, "2026-12-12") == (
+        Path("r/run-2026-12-12-k8s-1.38.0-rc.1-kueue-0.21.1.txt"), ""
+    )
+
+    target, why = runner.result_target(exp, "  kube-apiserver : v1.38.0\n", "2026-12-12")
+    assert target is None and "kueue image" in why
+
+    unread = "  kube-apiserver : unknown\n  kueue image    : x:v0.21.1\n"
+    target, why = runner.result_target(exp, unread, "2026-12-12")
+    assert target is None and "kube-apiserver" in why
+
+
+def test_a_filed_result_is_never_overwritten(tmp_path, monkeypatch):
+    """The old transcripts are what the papers cite; a rerun must land beside them."""
+    repo = _tiny_repo(
+        tmp_path,
+        "#!/bin/sh\n"
+        "echo '  compiler commit: '$(git -C \"$(dirname \"$0\")/..\" rev-parse HEAD)\n"
+        "echo '  working tree   : clean'\n"
+        "echo '  harness sha256 : '$(sha256sum \"$0\" | cut -d' ' -f1)\n"
+        "echo \"  compiler module: $REPO_MARKER\"\n"
+        "echo '  kube-apiserver : v1.36.3'\n",
+    )
+    filed = repo / "docs" / "results" / "x-1.36.3.txt"
+    filed.parent.mkdir(parents=True)
+    filed.write_text("the cited run\n", encoding="utf-8")
+    subprocess.run(["git", "-C", str(repo), "add", "-A"], check=True)
+    subprocess.run(["git", "-C", str(repo), "commit", "-qm", "filed"], check=True)
+
+    monkeypatch.setattr(runner, "REPO", repo)
+    exp = runner.Experiment(
+        name="x",
+        script=Path("scripts/x.sh"),
+        env={"REPO_MARKER": str(repo / "src" / "orbital_mission_compiler" / "compiler.py")},
+        result_path=Path("docs/results/x-{k8s}.txt"),
+    )
+    pending: list = []
+    outcome, detail = runner.run(exp, repo / "out", set(), pending)
+
+    assert outcome == "not-citable" and "never overwritten" in detail
+    assert pending == []
+    assert filed.read_text(encoding="utf-8") == "the cited run\n"
+
+
+def test_every_registered_result_path_is_a_template_that_names_its_run():
+    """A fixed path is what let a rerun overwrite the transcript a paper cites."""
+    for exp in runner.EXPERIMENTS:
+        assert exp.result_path is not None, exp.name
+        assert "{date}" in str(exp.result_path), exp.name

@@ -29,10 +29,19 @@ def test_docs_09_mcp_testing_checkbox_checked():
 
 
 def test_ci_verifies_opa_sha256():
-    """CI must verify OPA binary integrity via SHA-256."""
-    text = (_REPO_ROOT / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8")
-    assert ".sha256" in text
-    assert "sha256sum -c" in text or "shasum -a 256 -c" in text
+    """CI installs OPA through setup-opa, which checks OPA's own .sha256 file.
+
+    Reading setup-opa itself: other checksum steps in ci.yml would satisfy a
+    search of the workflow.
+    """
+    ci = (_REPO_ROOT / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8")
+    assert "uses: ./.github/actions/setup-opa" in ci
+    action = yaml.safe_load(
+        (_REPO_ROOT / ".github" / "actions" / "setup-opa" / "action.yml").read_text(encoding="utf-8")
+    )
+    install = next(s for s in action["runs"]["steps"] if s.get("name") == "Install OPA")["run"]
+    assert "opa_linux_amd64_static.sha256" in install
+    assert "sha256sum -c" in install
 
 
 def test_live_validation_script_resolves_workload_from_job_uid_label():
