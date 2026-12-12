@@ -119,6 +119,22 @@ All of these are off by default, so the default render is unchanged by them.
 onboard executor acts on that priority is out of scope here, and preemption and cohort
 borrowing, which read the same field, are not exercised by this repository's live checks.
 
+### Output directory flags
+
+`render-argo` and `render-kueue` publish into `--output-dir` under a lock, so two renders into one directory do not overwrite each other. `--help` on either command gives the details.
+
+| Flag | Command | What it does |
+|---|---|---|
+| `--prune` | both | Deletes files an earlier render wrote and this one did not. Without it they are listed under `stale` and kept. Only files with this tool's labels are touched. |
+| `--prune-global` | `render-kueue` | With `--prune`, also removes a stale `WorkloadPriorityClass` file written under this `--priority-class-prefix`. Without it that file is listed and kept. |
+| `--lock-timeout` | both | Seconds to wait for the lock; default 150. A timeout exits 2. |
+| `--lock-dir` | both | Absolute directory for the lock file; default `/tmp`. A directory other users can write to is refused unless it has the sticky bit. |
+| `--lock-key` | both | Names the lock instead of the output path, for writers that mount one volume at different paths. |
+| `--staging-dir` | both | Absolute directory to assemble the render in, on the same filesystem as the output; default beside the output directory. |
+| `--service-account` | `render-argo` | Sets `spec.serviceAccountName` on the Workflow. |
+
+`render-kueue` defaults to `--queue orbital-demo-local` and `--namespace orbital-demo`. `inspect` prints the workflow intents without running the policy gate, so it shows intents for a plan that `compile` would deny.
+
 ## Project structure
 
 ```

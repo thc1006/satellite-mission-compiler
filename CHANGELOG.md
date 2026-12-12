@@ -195,6 +195,22 @@
   printed "argo CLI not found; skipped argo lint" and still passed, so its only
   real gate never ran.
 
+### Documentation
+- The dev-host docs and the dev-environment-setup skill describe the host as
+  rebuilt on 2026-12-12 (Kubernetes v1.38.0-rc.1, Calico, Kueue v0.21.1, Argo
+  v4.1.7). The Multus section is gone.
+- Commands that failed are fixed or removed: `kubectl apply -f
+  manifests/k8s/kueue/` (the sample Jobs use generateName), the Docker Compose
+  section (the compiler image has no opa binary), `scripts/install_k3s.sh`, and
+  the dra-paper-test rollback, which applied a stale backup.
+- Statements the code contradicts are corrected, among them the traceability
+  claim in the README, the threat model's T7 and T9 rows, and the golden case
+  count.
+- New: the MCP server's environment variables and start command
+  (`docs/10_agents_and_mcp.md`), and a README table of the output-directory and
+  lock flags. There is no console script; the CLI runs as
+  `python -m orbital_mission_compiler.cli`.
+
 ## v0.5.0 (2026-07-29)
 
 Unified GPU+CPU DRA and a scheduler-level accelerator fallback, re-validated on
