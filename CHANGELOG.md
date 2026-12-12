@@ -3,6 +3,10 @@
 ## Unreleased
 
 ### Changed
+- The two `00-kueue-configuration-patch.yaml` files are gone. Each replaced
+  the whole `kueue-manager-config` with a v0.17-era configuration, so applying
+  one dropped every other setting, and applying the dra-paper-test file after
+  the dra-unified one removed the `dra.cpu` mapping.
 - `scripts/run_experiments.py` files a result under a path named for the day it
   ran and, for cluster experiments, the Kubernetes and Kueue versions the
   transcript read, and refuses to overwrite one already filed. The paths were
@@ -119,6 +123,12 @@
   which class each one is checked against.
 
 ### Added
+- `scripts/kueue_device_class_mappings.py` adds `resources.deviceClassMappings`
+  entries to `kueue-manager-config` and keeps the rest; comments outside the
+  `resources` block survive whenever the edit parses back. It refuses a
+  DeviceClass already mapped to another name, which Kueue v0.21.1 rejects at
+  startup. `--apply` replaces the live ConfigMap and restarts the
+  controller only when the merge changed it; without it the merge runs offline.
 - `render-argo --argo-lint`, an opt-in gate that renders into a staging directory,
   lints the set the output directory will hold, and publishes only if the linter
   accepts. The set linted is what the directory holds afterwards: what is there

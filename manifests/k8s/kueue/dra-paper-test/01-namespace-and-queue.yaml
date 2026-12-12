@@ -2,7 +2,7 @@
 # Namespace + ResourceFlavor + ClusterQueue + LocalQueue for DRA quota test
 # =========================================================================
 # Verified working end-to-end 2026-06-09 with Kueue v0.17.3 + GT 1030 +
-# the Configuration patch in 00-kueue-configuration-patch.yaml.
+# the Configuration patch git history keeps as 00-kueue-configuration-patch.yaml.
 # =========================================================================
 apiVersion: v1
 kind: Namespace
