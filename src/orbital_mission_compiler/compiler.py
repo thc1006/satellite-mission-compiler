@@ -732,8 +732,9 @@ def _first_available_rct(
     driver-backed accelerator-with-fallback step, or ``None`` if no step qualifies.
 
     "prefer <primary>, else <fallback>" as a single scheduler-level decision. This
-    is the artifact the Argo/plain-Pod (non-Kueue) route consumes; Kueue admission
-    rejects ``firstAvailable`` and uses the ``exactly`` claim instead.
+    is the artifact the Argo/plain-Pod (non-Kueue) route consumes; Kueue does not
+    admit it (see ``render_resource_claim_templates``), so a Kueue Job uses the
+    ``exactly`` claim instead.
     """
     steps = _dra_fallback_steps(intent)
     if not steps:
@@ -828,15 +829,15 @@ def render_resource_claim_templates(
     step's fallback as a scheduler-level decision rather than the runtime env-var
     switch emitted by ``render_argo_workflow``.
 
-    Kueue admission does NOT accept a ``firstAvailable`` claim: it rejects such a
-    workload as Inadmissible ("FirstAvailable device selection is not supported",
-    verified live on Kueue v0.17.3 and v0.18.3) and quota-counts only ``exactly``
-    requests. The firstAvailable RCT is therefore a SCHEDULER-route artifact (a
-    plain Pod / non-Kueue consumer references it). So that ``render_kueue_job`` has
-    a Kueue-admissible template to reference, this function ALSO emits the
-    ``exactly`` GPU RCT for an accelerator step. A GPU accelerator step thus yields
-    TWO templates under ``dra_fallback``: the scheduler-route ``firstAvailable``
-    claim and the Kueue-route ``exactly`` claim.
+    Kueue does not admit a ``firstAvailable`` request whose alternatives map to
+    different logical resources in its ``deviceClassMappings`` (observed on v0.17.3,
+    v0.18.3 and v0.21.1), and the GPU and CPU alternatives map to two
+    (``manifests/k8s/kueue/dra-unified/00-*``). The firstAvailable RCT is therefore
+    a SCHEDULER-route artifact (a plain Pod / non-Kueue consumer references it). So
+    that ``render_kueue_job`` has a Kueue-admissible template to reference, this
+    function ALSO emits the ``exactly`` GPU RCT for an accelerator step. A GPU
+    accelerator step thus yields TWO templates under ``dra_fallback``: the
+    scheduler-route ``firstAvailable`` claim and the Kueue-route ``exactly`` claim.
     """
     _require_k8s_label(namespace, "namespace")
     templates: list[dict[str, Any]] = []
@@ -1104,18 +1105,18 @@ def render_kueue_job(
         pod_spec["affinity"] = preferred
 
     # ── GPU handling ──────────────────────────────────────────────────
-    # Kueue admission rejects `firstAvailable` device selection as Inadmissible
-    # ("FirstAvailable device selection is not supported", verified live on Kueue
-    # v0.17.3 and v0.18.3) and quota-counts only `exactly` requests. A Kueue Job for
-    # a DRA accelerator step therefore ALWAYS uses the `exactly` gpu.nvidia.com claim
-    # (which Kueue quota-counts). The scheduler-level firstAvailable GPU->CPU fallback
-    # is available only off the Kueue admission path: a plain Pod / scheduler route
+    # Kueue does not admit a `firstAvailable` request whose alternatives map to
+    # different logical resources, as GPU and CPU do (render_resource_claim_templates).
+    # A Kueue Job for a DRA accelerator step therefore ALWAYS uses the `exactly`
+    # gpu.nvidia.com claim. The scheduler-level firstAvailable GPU->CPU fallback is
+    # available only off the Kueue admission path: a plain Pod / scheduler route
     # consumes the firstAvailable RCT that render_resource_claim_templates emits.
     if dra_fallback and dra_enabled and requires_gpu and _dra_fallback_steps(intent):
         logger.warning(
-            "DRA firstAvailable fallback is not admissible under Kueue; the Kueue "
-            "Job uses an exactly gpu.nvidia.com claim. Use the scheduler route "
-            "(plain Pod / Argo) for the firstAvailable GPU->CPU fallback."
+            "Kueue does not admit a DRA firstAvailable claim whose alternatives map "
+            "to different logical resources, as GPU and CPU do; the Kueue Job uses an "
+            "exactly gpu.nvidia.com claim. Use the scheduler route (plain Pod / Argo) "
+            "for the firstAvailable GPU->CPU fallback."
         )
     if requires_gpu and dra_enabled:
         # DRA path: exactly gpu.nvidia.com ResourceClaim (Kueue quota-counts this).
