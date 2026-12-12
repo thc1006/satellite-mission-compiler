@@ -8,6 +8,10 @@
   3.15 wheel), fastmcp 4.2.7 and mypy 2.4.1. `uv.lock` records the full set, and
   `uv sync --locked --extra dev --extra mcp` installs it. The suite passes on
   3.12, 3.13, 3.14 and 3.15.
+- `scripts/run_experiments.py` files a result under a path named for the day it
+  ran and, for cluster experiments, the Kubernetes and Kueue versions the
+  transcript read, and refuses to overwrite one already filed. The paths were
+  fixed, so rerunning an experiment replaced the transcript a paper cites.
 - CI is one job. It installs `uv.lock` on Python 3.12 and 3.15, runs the suite
   on both with pytest-xdist (coverage on 3.12), and runs the MCP checks that had
   a job of their own. Actions are pinned to commits, the token is read-only and
@@ -127,6 +131,8 @@
 
 ### Added
 - pytest-xdist in the dev extra; `pytest -n 4` runs the suite in parallel.
+- `scripts/benchmark_scaling.py` also prints Table V: Render (argo + kueue),
+  Total (all phases summed per iteration) and parse share.
 - CI checks the Rego bundle with `opa check --strict` and `opa fmt`, rendered
   manifests and `manifests/k8s` with kubeconform, and the workflows with
   actionlint and zizmor. Dependabot proposes action and `uv.lock` updates once
@@ -181,6 +187,20 @@
   because `argo submit` drops the ResourceClaimTemplate document.
 
 ### Fixed
+- `scripts/ablation_study.py` and `scripts/benchmark_scaling.py` use the CLI's
+  default bundle. They passed OPA the relative path `configs/policies` and failed
+  when run from anywhere but the repository root.
+- `scripts/opa_smoke.sh` evaluates the plan the CLI evaluates: validated, with
+  defaults filled in. It sent the raw YAML, so it passed a quoted `priority: "0"`
+  and an accelerated step with no `resource_class`, which the CLI denies.
+- `scripts/kueue_integration_smoke.sh` checks the Workload of the Job it created,
+  found by job uid; any admitted Workload in the namespace used to pass it. It
+  also empties its output directory first: it found the Job file by pattern and
+  could submit the previous run's plan.
+- `orbital-demo-cq` covers `dra.gpu.nvidia.com`, which is what Kueue counts a
+  compiled GPU claim as, so the smoke's default GPU plan is admitted. It was not
+  before (`NoMatchingFlavor`).
+- `scripts/demo_phase2.sh` no longer ignores a failed OPA smoke.
 - The CPU leg of a `--dra-fallback` claim requests one CPU (`dra.cpu/cpu: 1`).
   Without a count it took every unreserved CPU of the NUMA-node device. On a
   node with one NUMA node that leaves no CPU for other containers, which
