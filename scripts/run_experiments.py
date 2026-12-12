@@ -153,7 +153,7 @@ EXPERIMENTS = [
         ),
     ),
     Experiment(
-        # 03's Jobs and 01's quota of one GPU are the experiment; 00 is not applied.
+        # 01's quota of one GPU and 03's two Jobs are the experiment.
         name="dra-quota-cascade",
         script=Path("scripts/validate_dra_quota_cascade.sh"),
         inputs=("manifests/k8s/kueue/dra-paper-test/0[1-3]-*.yaml",),
