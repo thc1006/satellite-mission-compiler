@@ -25,6 +25,14 @@ So "unified quota" means **each device class is independently quota-countable**
 (`dra.gpu.nvidia.com` + `dra.cpu`, via 00's `deviceClassMappings`), not that a
 single fallback claim is counted. The fallback claim is a scheduler construct.
 
+## Run it as one experiment
+
+`scripts/validate_dra_unified.sh` runs demos 1-3 and the compiler integration
+below, each with a pass condition, under run-specific names it deletes on exit.
+It checks the prerequisites of sections 0 and 1 and changes no cluster
+configuration. `python3 scripts/run_experiments.py --only dra-unified` files its
+transcript under `results/`.
+
 ## 0. Prerequisites — install dra-driver-cpu (with the path-fix)
 
 The dra-driver-cpu v0.2.0 Helm chart hardcodes `/var/lib/kubelet` and has no

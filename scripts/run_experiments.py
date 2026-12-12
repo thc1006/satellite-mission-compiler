@@ -137,12 +137,14 @@ EXPERIMENTS = [
         result_path=Path("docs/experiments/results/{date}/scaling.txt"),
     ),
     Experiment(
-        # Also on another branch. Its templates are declared: they carry the queue
-        # sizing and the two claim shapes, which is where this experiment's meaning
-        # lives -- the script only submits them.
+        # Its templates carry the queue sizing and the claim shapes, and the plan is
+        # what the compiler renders, so they are where the result's meaning lives.
         name="dra-unified",
         script=Path("scripts/validate_dra_unified.sh"),
-        inputs=("manifests/k8s/kueue/dra-unified/harness-*.yaml",),
+        inputs=(
+            "manifests/k8s/kueue/dra-unified/0[1-5]-*.yaml",
+            "configs/mission_plans/demo_gpu_fallback_fixed.yaml",
+        ),
         result_path=Path(
             "manifests/k8s/kueue/dra-unified/results/run-{date}-k8s-{k8s}-kueue-{kueue}.txt"
         ),
