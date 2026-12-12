@@ -357,8 +357,12 @@ spec:
     resourceClaimTemplateName: hold-gpu
 EOF
 kubectl wait --for=condition=Ready pod/gpu-holder -n "${NS}" --timeout=180s >/dev/null 2>&1
-echo "  gpu-holder: $(pod_allocation gpu-holder)"
-probe "probe B: GPU held by a Pod outside Kueue"
+HOLDER="$(pod_allocation gpu-holder)"
+echo "  gpu-holder: ${HOLDER}"
+case "${HOLDER}" in
+  gpu.nvidia.com\ *) probe "probe B: GPU held by a Pod outside Kueue" ;;
+  *) report FAIL "probe B: gpu-holder has no gpu.nvidia.com device; not run" ;;
+esac
 kubectl delete pod gpu-holder -n "${NS}" --wait=true --timeout=120s >/dev/null 2>&1
 echo
 
