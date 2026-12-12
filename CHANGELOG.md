@@ -138,6 +138,13 @@
   DeviceClass already mapped to another name, which Kueue v0.21.1 rejects at
   startup. `--apply` replaces the live ConfigMap and restarts the
   controller only when the merge changed it; without it the merge runs offline.
+- `.github/workflows/kind.yml` runs `validate_live_cluster.sh`,
+  `validate_kueue_priority.sh` (`REPS=2`), `validate_dra_unified.sh` and the 24
+  kubectl parity tests on a kind v1.37.0 node with Kueue v0.21.1, Argo v4.1.7
+  and dra-example-driver v0.5.0 serving `gpu.nvidia.com` and `dra.cpu`. It runs
+  nightly, on demand and on pull requests labelled `kind`, and is not a
+  required check. It cannot show NVIDIA driver behaviour, real CPU pinning or
+  timing.
 - `render-argo --argo-lint`, an opt-in gate that renders into a staging directory,
   lints the set the output directory will hold, and publishes only if the linter
   accepts. The set linted is what the directory holds afterwards: what is there
