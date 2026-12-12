@@ -4,10 +4,9 @@
 # 1. accel-first-available: a `firstAvailable` request (prefer GPU, else CPU).
 #    This is the same request structure the compiler emits for a
 #    GPU-primary/CPU-fallback step under `render-kueue --dra-fallback` (see the
-#    compiler's DRA_DEVICE_CLASS map; count defaults to 1 when omitted). It is a
-#    SCHEDULER-level construct — Kueue does NOT
-#    quota-count firstAvailable — so it is consumed by plain Pods in 04, and 05
-#    documents what Kueue does with it under a queue.
+#    compiler's DRA_DEVICE_CLASS map; count defaults to 1 when omitted). Kueue
+#    does not admit it, because its alternatives map to two logical resources,
+#    so plain Pods consume it in 04, and 05 shows Kueue refusing it.
 # 2. single-cpu: an `exactly` dra.cpu request — the Kueue-quota-countable CPU
 #    claim used by the cascade demo in 03 (mirrors dra-paper-test's single-gpu).
 # dra.cpu requests name a CPU count; see DRA_CAPACITY_REQUESTS in compiler.py.

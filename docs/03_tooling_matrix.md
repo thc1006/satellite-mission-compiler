@@ -14,7 +14,7 @@
 
 | Candidate | Official source | Latest stable version (verified) | Install style | Project fit | Why not selected / where used |
 |---|---|---|---|---|---|
-| K3s | https://docs.k3s.io/ ; https://github.com/k3s-io/k3s/releases | 1.35.3+k3s1 latest visible; baseline pin here: **1.34.5+k3s1** | install script | Edge-friendly, transcript-aligned, low overhead | **Selected** |
+| K3s | https://docs.k3s.io/ ; https://github.com/k3s-io/k3s/releases | 1.35.3+k3s1 latest visible | install script | Edge-friendly, transcript-aligned, low overhead | ORCHIDE's onboard substrate (slides 15, 19); not used here: the live checks ran on kubeadm clusters |
 | k0s | https://docs.k0sproject.io/ ; https://github.com/k0sproject/k0s/releases | 1.35.2+k0s.0 | binary / k0sctl | compelling minimal distro, but less transcript-aligned than K3s | not selected |
 | MicroK8s | https://microk8s.io/docs ; https://snapcraft.io/microk8s | 1.35/stable channel | snap | simple for Ubuntu, but snap dependency is less desirable for portable scripting | not selected |
 | Talos Linux | https://www.talos.dev/ ; https://github.com/siderolabs/talos/releases | 1.12.6 | dedicated OS | strong immutable ops story, but too opinionated for this scaffold | not selected |
@@ -40,10 +40,9 @@
 
 ## Selection summary
 Final scaffold selection (ORCHIDE-aligned where applicable):
-- K3s (ORCHIDE-aligned: slide 15, 19)
 - Argo Workflows (ORCHIDE-aligned: slide 15, 23)
 - Kueue (ground-side addition — not in ORCHIDE)
 - OPA (ground-side addition — not in ORCHIDE)
 - Pydantic
 - FastMCP (optional)
-- OpenTelemetry Collector (design target; ORCHIDE uses Vector instead)
+- OpenTelemetry Collector (design target, not implemented; ORCHIDE uses Vector instead)

@@ -434,8 +434,9 @@ def build_parser() -> argparse.ArgumentParser:
         help="Wire the accelerator-fallback step's Pod to a DRA firstAvailable "
         "ResourceClaimTemplate via podSpecPatch (scheduler-level GPU->CPU fallback), "
         "and emit that RCT alongside the Workflow as a self-contained multi-doc file. "
-        "Off by default (runtime env-var switch). The firstAvailable claim is a "
-        "scheduler-route artifact and is not Kueue quota-counted.",
+        "Off by default (runtime env-var switch). The firstAvailable claim is for "
+        "the scheduler route: Kueue does not admit a request whose alternatives map "
+        "to different logical resources, as GPU and CPU do.",
     )
     render_p.add_argument("--prune", action="store_true", help=_PRUNE_HELP)
     render_p.add_argument(
@@ -473,6 +474,14 @@ def build_parser() -> argparse.ArgumentParser:
         "'argo submit --serviceaccount' cannot be used on it (argo submit drops "
         "the ResourceClaimTemplate document).",
     )
+    render_p.add_argument(
+        "--argo-resource-claims",
+        action="store_true",
+        help="With --dra-fallback, declare the pod's claim in the step template's "
+        "resourceClaims field instead of podSpecPatch. Needs Argo Workflows v4.1.0 "
+        "or later: v4.0.x has no such field, and its 'argo lint' rejects it. Off by "
+        "default.",
+    )
     _add_lock_args(render_p)
     _add_staging_args(render_p)
     _add_policy_args(render_p)
@@ -494,10 +503,10 @@ def build_parser() -> argparse.ArgumentParser:
         help="Additionally emit the scheduler-route DRA firstAvailable claim "
         "(accelerator->CPU) for steps that declare a driver-backed "
         "fallback_resource_class. The Job itself still references the 'exactly' "
-        "GPU claim, because Kueue rejects a firstAvailable request as "
-        "inadmissible and quota-counts only 'exactly'. The firstAvailable "
-        "template is therefore for a non-Kueue consumer; 'render-argo "
-        "--dra-fallback' emits it wired to a Workflow that uses it.",
+        "GPU claim, because Kueue does not admit a firstAvailable request whose "
+        "alternatives map to different logical resources, as GPU and CPU do. The "
+        "firstAvailable template is therefore for a non-Kueue consumer; "
+        "'render-argo --dra-fallback' emits it wired to a Workflow that uses it.",
     )
     kueue_p.add_argument(
         "--priority-class",
@@ -559,6 +568,7 @@ def _render_argo(
         plan, output_dir, enforce_policy=not args.unsafe_skip_policy,
         policy_engine=args.policy_engine, bundle=args.bundle, decision=args.decision,
         dra_fallback=args.dra_fallback, namespace=args.namespace,
+        native_resource_claims=args.argo_resource_claims,
         service_account=args.service_account,
     )
 
@@ -1667,8 +1677,8 @@ def cmd_render_kueue(args: argparse.Namespace) -> None:
             dropped_total += len(projection["steps_not_in_job"])
             projections.append(projection)
         safe_name = sanitize_k8s_name(intent.workflow_name)
-        # Kueue admission rejects a firstAvailable claim, so the Job is admitted on
-        # the exactly claim and never references the firstAvailable one. Keeping
+        # Kueue does not admit the GPU-or-CPU firstAvailable claim, so the Job is
+        # admitted on the exactly claim and never references that one. Keeping
         # both in a single file invites the reading that the admitted Job falls
         # back, and applying that file creates a claim template nothing consumes.
         # The scheduler-route claim goes to its own file, for a plain Pod or an
@@ -1898,6 +1908,8 @@ def cmd_policy(args: argparse.Namespace) -> None:
 def main() -> None:
     parser = build_parser()
     args = parser.parse_args()
+    if getattr(args, "argo_resource_claims", False) and not args.dra_fallback:
+        parser.error("--argo-resource-claims needs --dra-fallback")
     try:
         args.func(args)
     except StagingUnavailable as exc:

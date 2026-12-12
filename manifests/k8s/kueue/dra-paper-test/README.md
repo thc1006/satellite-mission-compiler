@@ -12,7 +12,7 @@ This artifact set corresponds to paper §V-E "DRA-Backed GPU Admission on a Live
 
 | # | File | What it does |
 |---|------|--------------|
-| 00 | `00-original-kueue-manager-config-backup.yaml` | **Restore point** — the `kueue-manager-config` ConfigMap as it was BEFORE the experiment. Apply this to roll back. |
+| 00 | `00-original-kueue-manager-config-backup.yaml` | The author's `kueue-manager-config` ConfigMap before the 2026-06-09 run (Kueue v0.17.3). A record of that cluster; do not apply it to another one. |
 | 01 | `01-namespace-and-queue.yaml` | Namespace `dra-paper-test` + ResourceFlavor + ClusterQueue (covers cpu/memory/`dra.gpu.nvidia.com`) + LocalQueue. |
 | 02 | `02-resourceclaimtemplate.yaml` | `resource.k8s.io/v1` `ResourceClaimTemplate` requesting one device from the `gpu.nvidia.com` DeviceClass. |
 | 03 | `03-jobs.yaml` | Two Jobs each referencing the template via `spec.resourceClaims`. |
@@ -31,20 +31,18 @@ configuration.
 > kubectl get cm -n kueue-system kueue-manager-config -o yaml > my-kueue-manager-config-backup.yaml
 > ```
 >
-> Keep `my-kueue-manager-config-backup.yaml` safe; the "Rollback" section below restores to the author's snapshot, **not** to yours.
+> Keep `my-kueue-manager-config-backup.yaml` safe; the "Rollback" section below restores it.
 
 ```bash
-export KUBECONFIG=/tmp/kubeconfig-host
-
 # 1. Add the deviceClassMapping to the live Kueue configuration; the script
 #    restarts the controller only if it changed the ConfigMap
 python3 ../../../../scripts/kueue_device_class_mappings.py --apply \
   --map dra.gpu.nvidia.com=gpu.nvidia.com
 
-# 2. Patch controller-manager deployment to enable BOTH feature gates.
-#    NOTE: gates MUST be on CLI args, not in ConfigMap — Kueue refuses
-#    to start if both places specify them ("feature gates for CLI and
-#    configuration cannot both specified").
+# 2. Kueue v0.17.x only, the version this run used: enable BOTH feature gates
+#    on the CLI args, not in the ConfigMap (Kueue refuses to start if both set
+#    them). v0.18 renamed the gates and v0.19 and later need none: skip this
+#    step there.
 kubectl patch deployment kueue-controller-manager -n kueue-system \
   --type=json \
   -p='[{"op":"replace","path":"/spec/template/spec/containers/0/args",
@@ -68,10 +66,13 @@ kubectl get clusterqueue dra-paper-cq -o jsonpath='{.status.flavorsUsage}{"\npen
 
 ## Rollback
 
+Restore the ConfigMap saved in step 0. Its `resourceVersion` is stale once step 1
+has changed the ConfigMap, and `kubectl apply` refuses it with a Conflict, so drop
+that line. If you ran step 2, also remove the `--feature-gates` argument from the
+deployment.
+
 ```bash
-kubectl apply -f 00-original-kueue-manager-config-backup.yaml
-kubectl patch deployment kueue-controller-manager -n kueue-system --type=json \
-  -p='[{"op":"replace","path":"/spec/template/spec/containers/0/args","value":["--config=/controller_manager_config.yaml","--zap-log-level=2","--feature-gates=DRAExtendedResources=true"]}]'
+sed '/^  resourceVersion:/d' my-kueue-manager-config-backup.yaml | kubectl apply -f -
 kubectl rollout restart deployment/kueue-controller-manager -n kueue-system
 kubectl delete -f 03-jobs.yaml -f 02-resourceclaimtemplate.yaml -f 01-namespace-and-queue.yaml --ignore-not-found
 ```

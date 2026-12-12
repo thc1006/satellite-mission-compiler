@@ -26,7 +26,7 @@ Captured environment: `manifests/k8s/kueue/dra-unified/results-v0.18.3-20260716/
 | GPU admission cascade (`exactly` gpu.nvidia.com) | `dra-paper-test/00-03` | `04-vE-gpu-cascade.txt` |
 | Unified CPU quota cascade (`exactly` dra.cpu) | `dra-unified/00,01,03` | `01-check1-exactly-cpu.txt` |
 | Scheduler-level `firstAvailable` fallback (2 plain Pods) | `dra-unified/02,04` | `02-check2-firstavailable-fallback.txt` |
-| Boundary: `firstAvailable` under Kueue = Inadmissible | `dra-unified/05` | `03-check3-firstavailable-under-kueue.txt` |
+| Boundary: Kueue does not admit the `firstAvailable` Job | `dra-unified/05` | `03-check3-firstavailable-under-kueue.txt` |
 | Compiler `--dra-fallback` output is Kueue-admitted | rendered from `configs/mission_plans/sample_gpu_cpu_fallback.yaml` | `05-phaseA-compiler-output-admitted.txt` |
 
 ## Reproduce
@@ -34,9 +34,10 @@ Captured environment: `manifests/k8s/kueue/dra-unified/results-v0.18.3-20260716/
 1. Install dra-driver-cpu with the kubelet-root-dir fix:
    `bash manifests/k8s/kueue/dra-unified/install-dra-driver-cpu.sh`
    (auto-detects a relocated kubelet `--root-dir`).
-2. Upgrade Kueue to v0.18.3 and apply the unified Configuration
-   `dra-unified/00-kueue-configuration-patch.yaml` (`deviceClassMappings` for both
-   `gpu.nvidia.com` and `dra.cpu`); restart the controller.
+2. Add `deviceClassMappings` for both `gpu.nvidia.com` and `dra.cpu` to the Kueue
+   Configuration and restart the controller, as in step 1 of
+   `dra-unified/README.md`. The captures were taken on Kueue v0.18.3; installing that
+   release over a newer Kueue is a downgrade, so note the version you ran on instead.
 3. Apply `01-namespace-and-queue` + `02-resourceclaimtemplates`, then run `03`
    (CPU cascade), `04` (firstAvailable Pods), and `05` (firstAvailable under Kueue)
    one at a time; compare against the captured outputs above.
@@ -58,11 +59,13 @@ Captured environment: `manifests/k8s/kueue/dra-unified/results-v0.18.3-20260716/
   the kubelet does not watch. The install script applies a documented local
   workaround (repoint the `plugin-registry` hostPath). Upstream fix tracked at
   kubernetes-sigs/dra-driver-cpu#231 (open as of 2026-07).
-- **firstAvailable + Kueue boundary**: Kueue quota-counts only `exactly` device
-  requests; a `firstAvailable` claim submitted as a Kueue Job is rejected
-  Inadmissible ("FirstAvailable device selection is not supported"), observed
-  identically on Kueue v0.17.3 and v0.18.3 (captured here); the same rejection
-  persists on Kueue v0.19.0 and main per upstream source inspection. The scheduler-level
-  fallback (firstAvailable, plain Pod / Argo route) and Kueue quota (exactly) are
-  therefore disjoint capabilities today; the compiler renders the `exactly` claim
-  for the Kueue route.
+- **firstAvailable + Kueue boundary**: Kueue does not admit a `firstAvailable`
+  request whose alternatives map to different logical resources in its
+  `deviceClassMappings`, and the GPU and CPU alternatives here map to two. Kueue
+  v0.17.3 and v0.18.3 (captured here) and v0.19.0 (source) admit no
+  `firstAvailable` request at all; from v0.21.0 Kueue charges one whose
+  alternatives ask for the same count and map to one logical resource
+  ([Kueue DRA docs](https://kueue.sigs.k8s.io/docs/tasks/run/dra/)). The
+  scheduler-level fallback (firstAvailable, plain Pod / Argo route) and Kueue quota
+  (exactly) are therefore disjoint for this claim; the compiler renders the
+  `exactly` claim for the Kueue route.

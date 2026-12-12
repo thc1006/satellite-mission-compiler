@@ -100,7 +100,8 @@ make eval                       # golden translation checks
 - [x] Argo executor RBAC applied for `orbital-demo/orbital-workflow-runner` runtime SA
 - [x] OPA CLI installed and policy eval works
 - [x] Argo CLI installed and lint passes
-- [x] GPU execution path tested on a real accelerator node — Quadro K2200 via a DRA claim; captured in `manifests/k8s/kueue/dra-unified/results-v0.18.3-20260716/`
+- [x] DRA GPU claim allocated and quota-counted on a real accelerator node (Quadro K2200, Kueue v0.18.3); captured in `manifests/k8s/kueue/dra-unified/results-v0.18.3-20260716/`
+- [ ] GPU code run through that path (the captured containers only `sleep`)
 - [ ] MCP server runtime tested with a real MCP host
 - [ ] Cluster-level observability stack tested
 

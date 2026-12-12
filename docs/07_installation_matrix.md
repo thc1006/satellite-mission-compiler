@@ -41,6 +41,11 @@ of `none` (the driver replaces CPUManager and cannot coexist with `static`), and
 the driver's own CPU accounting contract. The default render, without the flag,
 keeps the portable runtime env-var path and needs none of this.
 
+Kueue does not admit a `firstAvailable` request whose alternatives map to
+different logical resources in its `deviceClassMappings`, as these two do, so
+the claim serves the scheduler route (Argo, plain Pods). The Job that
+`render-kueue --dra-fallback` writes uses an `exactly` GPU claim.
+
 
 ## Dependencies discussed but not included in default scaffold
 | Dependency | Reason not in default scaffold |
@@ -119,11 +124,11 @@ the linked KEPs in kubernetes/enhancements, checked 2026-07-30):
 | 5963 | DRA device compatibility groups | **Alpha** (feasibility) | future work; an additional scheduling predicate, independent of quota math |
 | 5517 | DRA node-allocatable | **Alpha** | intentionally **not** adopted — DRA CPU adds to PodSpec but does not drive QoS/cgroup, so the baseline CPU path is kept |
 
-**Kueue DRA quota caveat (unchanged at v0.19.0):** Kueue's DRA quota counting
-still supports only `exactly` device requests; `firstAvailable` and `all` remain
-unsupported. This is why `--dra-fallback` (a `firstAvailable` claim) is a
-**scheduler-level** fallback that is *not* Kueue-quota-counted, while the unified
-quota path uses `exactly` claims of each device class. See
+**Kueue DRA quota caveat:** Kueue charges a `firstAvailable` request only when
+every alternative asks for the same count and maps to one logical resource (on by
+default since v0.21.0; v0.19.0 admits none). The `--dra-fallback` claim's
+alternatives map to two, so it is a **scheduler-level** fallback, while the
+unified quota path uses `exactly` claims of each device class. See
 `manifests/k8s/kueue/dra-unified/README.md`.
 
 ## GPU note
