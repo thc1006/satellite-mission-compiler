@@ -85,6 +85,7 @@ def test_write_emits_rct_and_the_reference_resolves(tmp_path):
     assert "firstAvailable" in req and "exactly" not in req
     classes = [d["deviceClassName"] for d in req["firstAvailable"]]
     assert classes == ["gpu.nvidia.com", "dra.cpu"]
+    assert req["firstAvailable"][1]["capacity"] == {"requests": {"dra.cpu/cpu": "1"}}
 
     # The Workflow's podSpecPatch reference resolves to THIS RCT (no orphan).
     patched = [t for t in wfs[0]["spec"]["templates"] if "podSpecPatch" in t]

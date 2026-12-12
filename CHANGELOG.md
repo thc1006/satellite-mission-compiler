@@ -165,6 +165,12 @@
   because `argo submit` drops the ResourceClaimTemplate document.
 
 ### Fixed
+- The CPU leg of a `--dra-fallback` claim requests one CPU (`dra.cpu/cpu: 1`).
+  Without a count it took every unreserved CPU of the NUMA-node device. On a
+  node with one NUMA node that leaves no CPU for other containers, which
+  dra-driver-cpu v0.3.0 and later refuse to prepare, so the Pod stayed in
+  ContainerCreating. With `cpuDeviceMode: individual` the leg now matches no
+  device. The `dra-unified` templates had the same problem.
 - The MCP `render_argo` tool reads the plan once. It judged the file and then
   handed the path to the writer, which read it again, so a file replaced between
   the two reads was rendered under a verdict reached on the content it replaced.
