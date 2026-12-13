@@ -210,6 +210,8 @@ class _StrictLoader(yaml.SafeLoader):
     #: the id stays unique. Populated lazily because SafeLoader has no __init__
     #: of ours to hook.
     _scanned_mappings: dict[int, yaml.Node]
+    #: Merged pairs per mapping, by id, with the node for the same reason.
+    _resolved_mappings: dict[int, tuple[yaml.Node, list[tuple[yaml.Node, yaml.Node]]]]
 
     def construct_mapping(self, node: yaml.MappingNode, deep: bool = False) -> dict[Any, Any]:
         if not hasattr(self, "_scanned_mappings"):
@@ -242,16 +244,8 @@ class _StrictLoader(yaml.SafeLoader):
                 "while constructing a mapping", node.start_mark,
                 "found a merge key that refers to its own mapping", node.start_mark,
             )
-        # Each mapping is scanned once per document, the first time it is
-        # reached. `flatten_mapping` splices a merge source's pairs into the
-        # front of the mapping it merges into and leaves them there, so a
-        # mapping that legitimately overrides an inherited key really does hold
-        # that key twice once it has been flattened -- reading it a second time,
-        # as the merge source of some later mapping, would report an override as
-        # a duplicate. The first read is always before any flattening, because
-        # this scan runs ahead of SafeConstructor in every call and flattening
-        # only happens inside it. Scanning once also keeps a chain of merges
-        # linear instead of walking every path through it.
+        # Each mapping is scanned once per document, before it is flattened,
+        # which keeps a chain of merges linear.
         scanned = self._scanned_mappings
         if id(node) in scanned:
             return
@@ -264,9 +258,8 @@ class _StrictLoader(yaml.SafeLoader):
         for key_node, value_node in node.value:
             if key_node.tag == "tag:yaml.org,2002:merge":
                 if merged:
-                    # Two `<<` in one mapping is a repeated key, and the later
-                    # one wins -- the opposite of `<<: [a, b]`, where the
-                    # earlier does. Same document, two readings.
+                    # Two `<<` in one mapping is a repeated key; loaders
+                    # disagree on which one wins.
                     raise yaml.constructor.ConstructorError(
                         "while constructing a mapping", node.start_mark,
                         "found duplicate merge key '<<'", key_node.start_mark,
@@ -287,6 +280,69 @@ class _StrictLoader(yaml.SafeLoader):
                     f"found duplicate key {key!r}", key_node.start_mark,
                 )
             seen.add(key)
+
+    def flatten_mapping(self, node: yaml.MappingNode) -> None:
+        # PyYAML 6.0.4 matches merged keys by string identity; match them by value.
+        node.value = self._merged_pairs(node, set())
+
+    def _merged_pairs(
+        self, node: yaml.MappingNode, visiting: set[int]
+    ) -> list[tuple[yaml.Node, yaml.Node]]:
+        """The node's own pairs, after the pairs it inherits: for each other key,
+        from the first merge source that has it. Resolved once per mapping, so
+        an alias used many times costs no more than once."""
+        if not hasattr(self, "_resolved_mappings"):
+            self._resolved_mappings = {}
+        if id(node) in self._resolved_mappings:
+            return self._resolved_mappings[id(node)][1]
+        if id(node) in visiting:
+            raise yaml.constructor.ConstructorError(
+                "while constructing a mapping", node.start_mark,
+                "found a merge key that refers to its own mapping", node.start_mark,
+            )
+        own: list[tuple[yaml.Node, yaml.Node]] = []
+        sources: list[yaml.MappingNode] = []
+        for key_node, value_node in node.value:
+            if key_node.tag == "tag:yaml.org,2002:merge":
+                sources.extend(self._strict_merge_sources(node, value_node))
+                continue
+            if key_node.tag == "tag:yaml.org,2002:value":
+                key_node.tag = "tag:yaml.org,2002:str"
+            own.append((key_node, value_node))
+        taken = {self._merge_identity(key_node) for key_node, _ in own}
+        inherited = []
+        for source in sources:
+            for key_node, value_node in self._merged_pairs(source, visiting | {id(node)}):
+                identity = self._merge_identity(key_node)
+                if identity not in taken:
+                    taken.add(identity)
+                    inherited.append((key_node, value_node))
+        pairs = inherited + own
+        self._resolved_mappings[id(node)] = (node, pairs)
+        return pairs
+
+    def _merge_identity(self, key_node: yaml.Node) -> Any:
+        if isinstance(key_node, yaml.ScalarNode):
+            return ("scalar", self.construct_object(key_node))
+        return ("node", id(key_node))
+
+    @staticmethod
+    def _strict_merge_sources(node: yaml.Node, value_node: yaml.Node) -> list[yaml.MappingNode]:
+        if isinstance(value_node, yaml.MappingNode):
+            return [value_node]
+        if not isinstance(value_node, yaml.SequenceNode):
+            raise yaml.constructor.ConstructorError(
+                "while constructing a mapping", node.start_mark,
+                "expected a mapping or list of mappings for merging, but found scalar",
+                value_node.start_mark,
+            )
+        for subnode in value_node.value:
+            if not isinstance(subnode, yaml.MappingNode):
+                raise yaml.constructor.ConstructorError(
+                    "while constructing a mapping", node.start_mark,
+                    f"expected a mapping for merging, but found {subnode.id}", subnode.start_mark,
+                )
+        return list(value_node.value)
 
     @staticmethod
     def _merge_sources(value_node: yaml.Node) -> list[yaml.MappingNode]:

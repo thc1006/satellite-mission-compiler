@@ -171,6 +171,10 @@
   because `argo submit` drops the ResourceClaimTemplate document.
 
 ### Fixed
+- When two merge sources share a key, the first one wins, as YAML defines.
+  PyYAML 6.0.4 matches merged keys by string identity, which only one-character
+  strings share, so `<<: [*a, *b]` took a's `p` but b's `priority` and loaded
+  without a warning. The plan loader now resolves merges itself.
 - The CPU leg of a `--dra-fallback` claim requests one CPU (`dra.cpu/cpu: 1`).
   Without a count it took every unreserved CPU of the NUMA-node device. On a
   node with one NUMA node that leaves no CPU for other containers, which
