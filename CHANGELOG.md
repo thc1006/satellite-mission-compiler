@@ -218,6 +218,10 @@
   it.
 
 ### Fixed
+- The MCP server starts without FastMCP's banner. Before printing it, FastMCP
+  asks pypi.org for a newer release, at most every 12 hours, with a 2 s timeout:
+  where outbound traffic is dropped, `tools/list` answered after 2.5 s instead of
+  0.5 s.
 - `scripts/ablation_study.py` and `scripts/benchmark_scaling.py` use the CLI's
   default bundle. They passed OPA the relative path `configs/policies` and failed
   when run from anywhere but the repository root.
