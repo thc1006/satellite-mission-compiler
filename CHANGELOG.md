@@ -188,8 +188,9 @@
   also empties its output directory first: it found the Job file by pattern and
   could submit the previous run's plan.
 - `orbital-demo-cq` covers `dra.gpu.nvidia.com`, which is what Kueue counts a
-  compiled GPU claim as, so the smoke's default GPU plan is admitted. It was not
-  before (`NoMatchingFlavor`).
+  compiled GPU claim as once `deviceClassMappings` maps `gpu.nvidia.com` to it,
+  so the smoke's default GPU plan is admitted. It was not before
+  (`NoMatchingFlavor`).
 - `scripts/demo_phase2.sh` no longer ignores a failed OPA smoke.
 - The CPU leg of a `--dra-fallback` claim requests one CPU (`dra.cpu/cpu: 1`).
   Without a count it took every unreserved CPU of the NUMA-node device. On a

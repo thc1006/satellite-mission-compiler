@@ -161,8 +161,8 @@ def test_opa_smoke_script_gates_on_decision():
     ],
 )
 def test_opa_smoke_denies_what_the_cli_denies(tmp_path, change, rule):
-    """The smoke evaluated the raw YAML, where a quoted "0" is a string and an
-    omitted resource_class is absent, so it passed both of these plans."""
+    """In raw YAML a quoted "0" is a string and an omitted resource_class is
+    absent; the smoke must send the validated plan, as the CLI does."""
     import os
     import shutil
     import subprocess
