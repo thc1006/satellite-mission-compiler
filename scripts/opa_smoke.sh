@@ -12,11 +12,9 @@ fi
 TMPFILE="$(mktemp /tmp/orbital-plan.XXXXXX.json)"
 trap 'rm -f "$TMPFILE"' EXIT
 
-# The input the CLI sends: the validated plan with its defaults filled in. Raw
-# YAML is a different plan to the policy -- a quoted "0" priority is a string,
-# and an omitted resource_class is absent rather than cpu -- so the smoke passed
-# plans the CLI denies.
-"${PYTHON:-python3}" - "${MISSION_FILE}" > "$TMPFILE" <<'PYSMOKE'
+# The input the CLI sends: the validated plan with its defaults filled in. In raw
+# YAML a quoted "0" priority is a string and an omitted resource_class is absent.
+"${PYTHON:-${PYTHON_BIN:-python3}}" - "${MISSION_FILE}" > "$TMPFILE" <<'PYSMOKE'
 import json, sys
 from orbital_mission_compiler.compiler import load_mission_plan
 print(json.dumps(load_mission_plan(sys.argv[1]).model_dump(mode="json")))

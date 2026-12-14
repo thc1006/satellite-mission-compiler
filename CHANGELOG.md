@@ -7,7 +7,9 @@
   October 2026. PyYAML is 6.0.4, pydantic 2.14.4 (2.12.5's pydantic-core has no
   3.15 wheel), fastmcp 4.2.7 and mypy 2.4.1. `uv.lock` records the full set, and
   `uv sync --locked --extra dev --extra mcp` installs it. The suite passes on
-  3.12, 3.13, 3.14 and 3.15.
+  3.12, 3.13, 3.14 and 3.15. PyYAML 6.0.4 matches merged keys by string
+  identity, so `<<: [*a, *b]` would take a's `p` but b's `priority`; the plan
+  loader resolves merge keys itself and loads plans as 6.0.2 did.
 - `scripts/run_experiments.py` files a result under a path named for the day it
   ran and, for cluster experiments, the Kubernetes and Kueue versions the
   transcript read, and refuses to overwrite one already filed. The paths were
@@ -188,8 +190,9 @@
   also empties its output directory first: it found the Job file by pattern and
   could submit the previous run's plan.
 - `orbital-demo-cq` covers `dra.gpu.nvidia.com`, which is what Kueue counts a
-  compiled GPU claim as, so the smoke's default GPU plan is admitted. It was not
-  before (`NoMatchingFlavor`).
+  compiled GPU claim as once `deviceClassMappings` maps `gpu.nvidia.com` to it,
+  so the smoke's default GPU plan is admitted. It was not before
+  (`NoMatchingFlavor`).
 - `scripts/demo_phase2.sh` no longer ignores a failed OPA smoke.
 - The CPU leg of a `--dra-fallback` claim requests one CPU (`dra.cpu/cpu: 1`).
   Without a count it took every unreserved CPU of the NUMA-node device. On a
