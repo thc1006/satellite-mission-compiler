@@ -13,15 +13,19 @@ This artifact set corresponds to paper §V-E "DRA-Backed GPU Admission on a Live
 | # | File | What it does |
 |---|------|--------------|
 | 00 | `00-original-kueue-manager-config-backup.yaml` | The author's `kueue-manager-config` ConfigMap before the 2026-06-09 run (Kueue v0.17.3). A record of that cluster; do not apply it to another one. |
-| 00 | `00-kueue-configuration-patch.yaml` | New `kueue-manager-config` with `resources.deviceClassMappings` added. |
 | 01 | `01-namespace-and-queue.yaml` | Namespace `dra-paper-test` + ResourceFlavor + ClusterQueue (covers cpu/memory/`dra.gpu.nvidia.com`) + LocalQueue. |
 | 02 | `02-resourceclaimtemplate.yaml` | `resource.k8s.io/v1` `ResourceClaimTemplate` requesting one device from the `gpu.nvidia.com` DeviceClass. |
 | 03 | `03-jobs.yaml` | Two Jobs each referencing the template via `spec.resourceClaims`. |
 
+The 2026-06-09 run replaced the whole `kueue-manager-config` with a file that git
+history keeps as `00-kueue-configuration-patch.yaml`. Step 1 below adds the same
+mapping with `scripts/kueue_device_class_mappings.py` and keeps the rest of your
+configuration.
+
 ## Apply order
 
 > **Step 0 — back up YOUR existing Kueue Configuration BEFORE applying anything below.**
-> The committed `00-original-kueue-manager-config-backup.yaml` is the **author's** pre-experiment state on 2026-06-09 and may differ from yours. Step 1 will overwrite your existing `kueue-manager-config` ConfigMap. Capture yours first:
+> The committed `00-original-kueue-manager-config-backup.yaml` is the **author's** pre-experiment state on 2026-06-09 and may differ from yours. Step 1 adds one mapping to your `kueue-manager-config` and Step 2 changes the controller's arguments. Capture yours first:
 >
 > ```bash
 > kubectl get cm -n kueue-system kueue-manager-config -o yaml > my-kueue-manager-config-backup.yaml
@@ -30,8 +34,10 @@ This artifact set corresponds to paper §V-E "DRA-Backed GPU Admission on a Live
 > Keep `my-kueue-manager-config-backup.yaml` safe; the "Rollback" section below restores it.
 
 ```bash
-# 1. Configure Kueue with deviceClassMappings (applies + restart needed)
-kubectl apply -f 00-kueue-configuration-patch.yaml
+# 1. Add the deviceClassMapping to the live Kueue configuration; the script
+#    restarts the controller only if it changed the ConfigMap
+python3 ../../../../scripts/kueue_device_class_mappings.py --apply \
+  --map dra.gpu.nvidia.com=gpu.nvidia.com
 
 # 2. Kueue v0.17.x only, the version this run used: enable BOTH feature gates
 #    on the CLI args, not in the ConfigMap (Kueue refuses to start if both set

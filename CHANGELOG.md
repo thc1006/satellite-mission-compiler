@@ -3,6 +3,23 @@
 ## Unreleased
 
 ### Changed
+- `install_argo.sh` installs Argo Workflows v4.1.7 and `install_kueue.sh` Kueue
+  v0.21.1; both wait until the controller is available. They were v4.0.1 and
+  v0.17.0. Neither has been run on the dev host.
+- `install-dra-driver-cpu.sh` installs dra-driver-cpu v0.3.1, pinned by chart
+  digest, with `helm upgrade --install`. It sets the chart's `kubeletRootDir`
+  instead of patching the DaemonSet's hostPath, which v0.2.0 needed, and
+  `--reset-then-reuse-values` keeps values such as `reservedCPUs` on a rerun.
+  It ran `helm install` without a chart version, so a rerun failed and a new
+  run took whatever chart was latest.
+- The two `00-kueue-configuration-patch.yaml` files are gone. Each replaced
+  the whole `kueue-manager-config` with a v0.17-era configuration, so applying
+  one dropped every other setting, and applying the dra-paper-test file after
+  the dra-unified one removed the `dra.cpu` mapping.
+- `scripts/run_experiments.py` files a result under a path named for the day it
+  ran and, for cluster experiments, the Kubernetes and Kueue versions the
+  transcript read, and refuses to overwrite one already filed. The paths were
+  fixed, so rerunning an experiment replaced the transcript a paper cites.
 - Python 3.12 or newer is required; it was 3.10, which reached end of life in
   October 2026. PyYAML is 6.0.4, pydantic 2.14.4 (2.12.5's pydantic-core has no
   3.15 wheel), fastmcp 4.2.7 and mypy 2.4.1. `uv.lock` records the full set, and
@@ -10,10 +27,6 @@
   3.12, 3.13, 3.14 and 3.15. PyYAML 6.0.4 matches merged keys by string
   identity, so `<<: [*a, *b]` would take a's `p` but b's `priority`; the plan
   loader resolves merge keys itself and loads plans as 6.0.2 did.
-- `scripts/run_experiments.py` files a result under a path named for the day it
-  ran and, for cluster experiments, the Kubernetes and Kueue versions the
-  transcript read, and refuses to overwrite one already filed. The paths were
-  fixed, so rerunning an experiment replaced the transcript a paper cites.
 - CI is one job. It installs `uv.lock` on Python 3.12 and 3.15, runs the suite
   on both with pytest-xdist (coverage on 3.12), and runs the MCP checks that had
   a job of their own. Actions are pinned to commits, the token is read-only and
@@ -136,6 +149,19 @@
   compiler's `--dra-fallback` output as one run with a pass condition each, under
   run-specific names. A failed teardown ends it at exit 3 with
   `RESULT: PASS, CLEANUP FAILED`. `run_experiments.py --only dra-unified` runs it.
+- `scripts/kueue_device_class_mappings.py` adds `resources.deviceClassMappings`
+  entries to `kueue-manager-config` and keeps the rest; comments outside the
+  `resources` block survive whenever the edit parses back. It refuses a
+  DeviceClass already mapped to another name, which Kueue v0.21.1 rejects at
+  startup. `--apply` replaces the live ConfigMap and restarts the
+  controller only when the merge changed it; without it the merge runs offline.
+- `.github/workflows/kind.yml` runs `validate_live_cluster.sh`,
+  `validate_kueue_priority.sh` (`REPS=2`), `validate_dra_unified.sh` and the 24
+  kubectl parity tests on a kind v1.37.0 node with Kueue v0.21.1, Argo v4.1.7
+  and dra-example-driver v0.5.0 serving `gpu.nvidia.com` and `dra.cpu`. It runs
+  nightly, on demand and on pull requests labelled `kind`, and is not a
+  required check. It cannot show NVIDIA driver behaviour, real CPU pinning or
+  timing.
 - pytest-xdist in the dev extra; `pytest -n 4` runs the suite in parallel.
 - `scripts/benchmark_scaling.py` also prints Table V: Render (argo + kueue),
   Total (all phases summed per iteration) and parse share.
