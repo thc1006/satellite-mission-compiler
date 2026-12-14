@@ -14,6 +14,12 @@
   ran and, for cluster experiments, the Kubernetes and Kueue versions the
   transcript read, and refuses to overwrite one already filed. The paths were
   fixed, so rerunning an experiment replaced the transcript a paper cites.
+- CI is one job. It installs `uv.lock` on Python 3.12 and 3.15, runs the suite
+  on both with pytest-xdist (coverage on 3.12), and runs the MCP checks that had
+  a job of their own. Actions are pinned to commits, the token is read-only and
+  not kept in the checkout, and a new push to a pull request cancels its older
+  run. A weekly run adds 3.13, 3.14 and a run without xdist. The Argo CLI in CI
+  is v4.1.7 (was v4.0.1).
 - A YAML merge key followed by an explicit key is accepted again. Scanning for
   duplicates after the merge source was flattened in conflated an override with a
   key written twice, and rejected a document whose meaning YAML defines. The
@@ -129,6 +135,10 @@
 - pytest-xdist in the dev extra; `pytest -n 4` runs the suite in parallel.
 - `scripts/benchmark_scaling.py` also prints Table V: Render (argo + kueue),
   Total (all phases summed per iteration) and parse share.
+- CI checks the Rego bundle with `opa check --strict` and `opa fmt`, rendered
+  manifests and `manifests/k8s` with kubeconform, and the workflows with
+  actionlint and zizmor. Dependabot proposes action and `uv.lock` updates once
+  a release is 7 days old.
 - `render-argo --argo-lint`, an opt-in gate that renders into a staging directory,
   lints the set the output directory will hold, and publishes only if the linter
   accepts. The set linted is what the directory holds afterwards: what is there

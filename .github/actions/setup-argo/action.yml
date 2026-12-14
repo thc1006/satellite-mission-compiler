@@ -1,0 +1,57 @@
+name: Set up the Argo CLI
+description: >-
+  Install a pinned Argo CLI, checksum-verified on every run, and put it on PATH.
+  The Argo smoke's only real gate is `argo lint`.
+
+inputs:
+  version:
+    description: Argo Workflows release tag, e.g. v4.1.7
+    required: true
+
+runs:
+  using: composite
+  steps:
+    # The archive, not the unpacked binary: the published checksum is of the
+    # gzip, so caching that is what lets every run re-verify what it uses.
+    - name: Cache the Argo CLI archive
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      id: argo-cache
+      with:
+        path: ~/.cache/argo/argo-linux-amd64.gz
+        key: argo-${{ inputs.version }}-linux-amd64
+
+    - name: Download the Argo CLI
+      if: steps.argo-cache.outputs.cache-hit != 'true'
+      shell: bash
+      env:
+        ARGO_VERSION: ${{ inputs.version }}
+      run: |
+        set -euo pipefail
+        mkdir -p "$HOME/.cache/argo"
+        curl -fSL -o "$HOME/.cache/argo/argo-linux-amd64.gz" \
+          "https://github.com/argoproj/argo-workflows/releases/download/${ARGO_VERSION}/argo-linux-amd64.gz"
+
+    # Verified on every run, cache hit or miss. A cache entry that was poisoned
+    # or corrupted after it was written would otherwise become the binary that
+    # decides whether manifests are published, on the strength of a check that
+    # happened once.
+    - name: Verify the Argo checksum and install
+      shell: bash
+      env:
+        ARGO_VERSION: ${{ inputs.version }}
+      # PATH gets a fixed directory, not input.
+      run: | # zizmor: ignore[github-env]
+        set -euo pipefail
+        TMP_DIR="$(mktemp -d)"
+        trap 'rm -rf "$TMP_DIR"' EXIT
+        BASE="https://github.com/argoproj/argo-workflows/releases/download/${ARGO_VERSION}"
+        curl -fSL -o "$TMP_DIR/checksums.txt" "${BASE}/argo-workflows-cli-checksums.txt"
+        grep 'argo-linux-amd64.gz$' "$TMP_DIR/checksums.txt" > "$TMP_DIR/expected.sha256"
+        test -s "$TMP_DIR/expected.sha256"
+        cp "$HOME/.cache/argo/argo-linux-amd64.gz" "$TMP_DIR/"
+        (cd "$TMP_DIR" && sha256sum -c expected.sha256)
+        gunzip -f "$TMP_DIR/argo-linux-amd64.gz"
+        mkdir -p "$HOME/.local/bin"
+        install -m 0755 "$TMP_DIR/argo-linux-amd64" "$HOME/.local/bin/argo"
+        echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+        "$HOME/.local/bin/argo" version --short

@@ -9,43 +9,92 @@ name: CI
   # is exactly what a stacked PR should be tested as. `push` stays pinned to
   # main so a branch with an open PR is not built twice.
   pull_request:
+  # Weekly: the python-matrix job below.
+  schedule:
+    - cron: "23 4 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# A new push to a PR cancels the run it supersedes. Pushes to main get a group
+# of their own, so none of them is cancelled or dropped while pending.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+defaults:
+  run:
+    shell: bash --noprofile --norc -euo pipefail {0}
 
 env:
   PYTHONPATH: src:.
-  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
   OPA_VERSION: v1.15.1
   # Pinned in docs/07_installation_matrix.md alongside the live-cluster version.
-  ARGO_VERSION: v4.0.1
+  ARGO_VERSION: v4.1.7
+  UV_VERSION: "0.13.10"
+  # uv's own Python builds for every version; the runner has no 3.15.
+  UV_PYTHON_PREFERENCE: only-managed
+  KUBECONFORM_VERSION: v0.8.0
+  ACTIONLINT_VERSION: "1.7.12"
+  ZIZMOR_VERSION: "1.33.1"
+  # The CRD schemas kubeconform reads for Kueue and Argo objects.
+  CRDS_CATALOG: https://raw.githubusercontent.com/datreeio/CRDs-catalog/d2e317b7e8745be8edec578f8fab731be1a4a345
 
 jobs:
+  # One job, so a run waits in the queue once. The runner's 4 vCPUs go to the
+  # test suite through pytest-xdist.
   verify:
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v5
-
-      - name: Set up Python
-        uses: actions/setup-python@v6
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          python-version: "3.12"
-          cache: pip
+          persist-credentials: false
 
-      - name: Install dependencies
-        run: pip install -e ".[dev]"
+      - name: Set up uv
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: ${{ env.UV_VERSION }}
+          require-checksums: true
+
+      # 3.12 is the oldest supported Python and the one coverage is measured on;
+      # 3.15 is the newest. Both install exactly what uv.lock records.
+      - name: Install dependencies (Python 3.12 and 3.15)
+        run: |
+          uv sync --locked --extra dev --extra mcp --python 3.12
+          UV_PROJECT_ENVIRONMENT=.venv-3.15 uv sync --locked --extra dev --extra mcp --python 3.15
+          echo "$PWD/.venv/bin" >> "$GITHUB_PATH"
 
       - name: Verify file structure
         run: python3 scripts/verify.py
 
       - name: Lint
-        run: python3 -m ruff check .
+        run: python3 -m ruff check --output-format=github .
 
       - name: Type check
         run: python3 -m mypy src/orbital_mission_compiler
 
+      - name: Lint workflows (actionlint, zizmor)
+        run: |
+          TMP_DIR="$(mktemp -d)"
+          trap 'rm -rf "$TMP_DIR"' EXIT
+          BASE="https://github.com/rhysd/actionlint/releases/download/v${ACTIONLINT_VERSION}"
+          ARCHIVE="actionlint_${ACTIONLINT_VERSION}_linux_amd64.tar.gz"
+          curl -fsSL -o "$TMP_DIR/$ARCHIVE" "${BASE}/${ARCHIVE}"
+          curl -fsSL -o "$TMP_DIR/checksums.txt" "${BASE}/actionlint_${ACTIONLINT_VERSION}_checksums.txt"
+          (cd "$TMP_DIR" && grep " ${ARCHIVE}\$" checksums.txt | sha256sum -c)
+          tar -xzf "$TMP_DIR/$ARCHIVE" -C "$TMP_DIR" actionlint
+          "$TMP_DIR/actionlint" -color
+          # Findings are annotations, not a failure.
+          uvx "zizmor@${ZIZMOR_VERSION}" --offline --format github --no-exit-codes .github
+
       # OPA must be on PATH before the test suite: the pipeline is fail-closed on
       # the 'opa' engine by default, so the CLI tests exercise the real policy path
       # rather than skipping or erroring on a missing binary.
+      # zizmor suggests `$/` for local actions; actionlint 1.7.12 rejects it.
       - name: Set up OPA
-        uses: ./.github/actions/setup-opa
+        uses: ./.github/actions/setup-opa # zizmor: ignore[self-repository]
         with:
           version: ${{ env.OPA_VERSION }}
 
@@ -53,76 +102,68 @@ jobs:
       # run by looking for the binary at import time, so with the install later they
       # skipped themselves and the one that proves the linter actually rejects a bad
       # manifest never ran in CI.
-      # The Argo smoke's only real gate is `argo lint`. Without the CLI the script
-      # prints "skipped argo lint" and the step still passes, so a rendered
-      # manifest that Argo would reject reads as a green smoke.
-      - name: Cache the Argo CLI archive
-        uses: actions/cache@v5
-        id: argo-cache
+      - name: Set up the Argo CLI
+        uses: ./.github/actions/setup-argo # zizmor: ignore[self-repository]
         with:
-          # The archive, not the unpacked binary: the published checksum is of the
-          # gzip, so caching that is what lets every run re-verify what it uses.
-          path: ~/.cache/argo/argo-linux-amd64.gz
-          key: argo-${{ env.ARGO_VERSION }}-linux-amd64
+          version: ${{ env.ARGO_VERSION }}
 
-      - name: Download the Argo CLI
-        if: steps.argo-cache.outputs.cache-hit != 'true'
+      - name: Check the Rego policy (opa check, opa fmt)
         run: |
-          set -euo pipefail
-          mkdir -p "$HOME/.cache/argo"
-          curl -fSL -o "$HOME/.cache/argo/argo-linux-amd64.gz" \
-            "https://github.com/argoproj/argo-workflows/releases/download/${ARGO_VERSION}/argo-linux-amd64.gz"
+          opa check --strict src/orbital_mission_compiler/policies
+          opa fmt --diff --fail src/orbital_mission_compiler/policies
 
-      # Verified on every run, cache hit or miss. A cache entry that was poisoned
-      # or corrupted after it was written would otherwise become the binary that
-      # decides whether manifests are published, on the strength of a check that
-      # happened once.
-      - name: Verify the Argo checksum and install
+      # -rs lists why anything skipped, so a test quietly opting out of this job
+      # is visible in the log rather than folded into a count.
+      - name: Unit tests with coverage (Python 3.12)
+        env:
+          COVERAGE_CORE: sysmon
         run: |
-          set -euo pipefail
-          TMP_DIR="$(mktemp -d)"
-          trap 'rm -rf "$TMP_DIR"' EXIT
-          BASE="https://github.com/argoproj/argo-workflows/releases/download/${ARGO_VERSION}"
-          curl -fSL -o "$TMP_DIR/checksums.txt" "${BASE}/argo-workflows-cli-checksums.txt"
-          grep 'argo-linux-amd64.gz$' "$TMP_DIR/checksums.txt" > "$TMP_DIR/expected.sha256"
-          test -s "$TMP_DIR/expected.sha256"
-          cp "$HOME/.cache/argo/argo-linux-amd64.gz" "$TMP_DIR/"
-          (cd "$TMP_DIR" && sha256sum -c expected.sha256)
-          gunzip -f "$TMP_DIR/argo-linux-amd64.gz"
-          mkdir -p "$HOME/.local/bin"
-          install -m 0755 "$TMP_DIR/argo-linux-amd64" "$HOME/.local/bin/argo"
-          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
-          "$HOME/.local/bin/argo" version --short
+          python3 -m pytest -q -rs -n 4 --dist loadgroup \
+            --cov=orbital_mission_compiler --cov-report=term-missing --cov-report=xml --cov-fail-under=70
 
-      - name: Unit tests with coverage
-        run: |
-          # -rs lists why anything skipped, so a test quietly opting out of this
-          # job is visible in the log rather than folded into a count.
-          python3 -m pytest -q -rs --cov=orbital_mission_compiler --cov-report=term-missing --cov-report=xml --cov-fail-under=70
+      - name: Unit tests (Python 3.15)
+        run: .venv-3.15/bin/python -m pytest -q -rs -n 4 --dist loadgroup -p no:cacheprovider
 
       - name: Upload coverage to Codecov
-        uses: codecov/codecov-action@v6
+        uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
         with:
           files: coverage.xml
           token: ${{ secrets.CODECOV_TOKEN }}
           fail_ci_if_error: false
 
+      # The MCP server selects its engine from ORBITAL_MCP_POLICY_ENGINE and
+      # defaults to the in-process baseline, so the MCP tests run once per
+      # engine: checking the fail-closed gate against the mirror alone would say
+      # nothing about the Rego bundle an operator actually enforces with. The
+      # MCP modules skip themselves without FastMCP, so a skip here is a failure.
+      - name: MCP tests on both policy engines (a skip here is a failure)
+        run: |
+          set -euo pipefail
+          for engine in baseline opa; do
+            echo "== MCP tests with ORBITAL_MCP_POLICY_ENGINE=$engine =="
+            ORBITAL_MCP_POLICY_ENGINE="$engine" \
+              python3 -m pytest -q -rs tests/test_mcp.py tests/test_mcp_expansion.py \
+              | tee "/tmp/mcp-$engine.log"
+            if grep -qE '[0-9]+ (skipped|xfailed)' "/tmp/mcp-$engine.log"; then
+              echo "FAIL: an MCP test did not run under $engine" >&2
+              grep -E '^(SKIPPED|XFAIL)' "/tmp/mcp-$engine.log" >&2 || true
+              exit 1
+            fi
+          done
+
       # The default policy path uses the packaged Rego bundle, and an editable
       # install resolves it from the source tree either way. Build and install the
       # real artifact so a bundle missing from the wheel is caught here rather
-      # than by whoever pip-installs it.
+      # than by whoever pip-installs it. The venv is made with pip, from the wheel
+      # alone and without the mcp extra, as a user would.
       - name: Wheel install smoke (default policy path from a clean venv)
         env:
-          # The job-level PYTHONPATH puts src/ (and its egg-info) on the path, so
-          # pip would see the package as already satisfied and install only its
-          # dependencies, leaving nothing to import. Clearing it is also what
-          # makes this a clean-venv test rather than a source-tree one.
+          # The job-level PYTHONPATH puts src/ on the path, which would let the
+          # imports below succeed from the source tree instead of the wheel.
           PYTHONPATH: ""
         run: |
-          set -euo pipefail
-          python3 -m pip install --quiet build
           rm -rf dist
-          python3 -m build --wheel
+          uv build --wheel
           python3 - <<'PYCHK'
           import glob, zipfile
           wheel = glob.glob("dist/*.whl")[0]
@@ -139,6 +180,31 @@ jobs:
             --input "$plan" --output "$workdir/out.json"
           test -s "$workdir/out.json"
           echo "installed wheel resolved the default bundle from $workdir"
+
+      # The same wheel with the mcp extra: an installed package resolving its own
+      # policy bundle, with the plan root pointed somewhere real.
+      - name: Installed-wheel MCP smoke
+        env:
+          PYTHONPATH: ""
+        run: |
+          python3 -m venv /tmp/mcp-venv
+          /tmp/mcp-venv/bin/pip install "$(echo dist/*.whl)[mcp]"
+          plan_root="$(mktemp -d)"
+          cp configs/mission_plans/sample_gpu_cpu_fallback.yaml "$plan_root/"
+          cp configs/mission_plans/demo_gpu_no_fallback.yaml "$plan_root/"
+          ORBITAL_MCP_PLAN_ROOT="$plan_root" ORBITAL_MCP_POLICY_ENGINE=baseline \
+            /tmp/mcp-venv/bin/python - <<'PYMCP'
+          import asyncio, json
+          from orbital_mission_compiler.mcp.server import build_server
+          server = build_server()
+          def call(name, args):
+              return asyncio.run(server.call_tool(name, args)).structured_content
+          ok = call("render_argo", {"path": "sample_gpu_cpu_fallback.yaml"})
+          assert ok["status"] == "ok" and ok["count"] >= 1, ok
+          denied = call("render_argo", {"path": "demo_gpu_no_fallback.yaml"})
+          assert denied["status"] == "denied" and denied["violations"], denied
+          print(f"installed-wheel MCP smoke OK: rendered {ok['count']}, denied 1")
+          PYMCP
 
       - name: Golden evals
         run: python3 -m orbital_mission_compiler.eval_runner
@@ -176,7 +242,7 @@ jobs:
 
       - name: Argo smoke (valid plans render, deny fixtures produce no artifact)
         env:
-          # Fail rather than skip: see the cache step above.
+          # Without it, the smoke skips the lint when the CLI is missing.
           REQUIRE_ARGO_LINT: "1"
         run: |
           # render-argo is fail-closed now, so the deny fixture produces no
@@ -333,76 +399,92 @@ jobs:
             rm -rf "$out" "$err"
           done
 
-  # The MCP surface is a required check of its own. FastMCP lives in a separate
-  # extra, and the MCP test modules skip themselves when it is missing, so the
-  # main job's green run never exercised them -- it reported passes and skips
-  # without saying which. This job installs the extra and treats a skip as a
-  # failure, so the MCP fixes cannot silently stop being tested.
-  mcp:
+      # Schemas for Kubernetes 1.38 are not published yet, hence 1.37.3. The
+      # priority-ordering directory holds templates with placeholder names and
+      # mission plans, which are not Kubernetes objects.
+      - name: Validate manifests against their schemas (kubeconform)
+        run: |
+          TMP_DIR="$(mktemp -d)"
+          trap 'rm -rf "$TMP_DIR"' EXIT
+          BASE="https://github.com/yannh/kubeconform/releases/download/${KUBECONFORM_VERSION}"
+          curl -fsSL -o "$TMP_DIR/kubeconform-linux-amd64.tar.gz" "${BASE}/kubeconform-linux-amd64.tar.gz"
+          curl -fsSL -o "$TMP_DIR/CHECKSUMS" "${BASE}/CHECKSUMS"
+          (cd "$TMP_DIR" && grep ' kubeconform-linux-amd64.tar.gz$' CHECKSUMS | sha256sum -c)
+          tar -xzf "$TMP_DIR/kubeconform-linux-amd64.tar.gz" -C "$TMP_DIR" kubeconform
+          out="$TMP_DIR/rendered"
+          for plan in configs/mission_plans/*.yaml; do
+            base="$(basename "$plan" .yaml)"
+            [ "$base" = demo_gpu_no_fallback ] && continue
+            python3 -m orbital_mission_compiler.cli render-argo --input "$plan" --output-dir "$out/$base/argo" >/dev/null
+            python3 -m orbital_mission_compiler.cli render-kueue --input "$plan" --output-dir "$out/$base/kueue" >/dev/null
+          done
+          for kind in argo kueue; do
+            python3 -m orbital_mission_compiler.cli "render-$kind" --dra-fallback \
+              --input configs/mission_plans/sample_gpu_cpu_fallback.yaml --output-dir "$out/dra/$kind" >/dev/null
+          done
+          "$TMP_DIR/kubeconform" -strict -summary -kubernetes-version 1.37.3 \
+            -schema-location default \
+            -schema-location "${CRDS_CATALOG}/{{.Group}}/{{.ResourceKind}}_{{.ResourceAPIVersion}}.json" \
+            -ignore-filename-pattern priority-ordering \
+            "$out" manifests/k8s
+
+      # Diagnostic: tests/test_docker.py reports "docker daemon not available" on
+      # this runner, which has Docker installed. Remove once the cause is known.
+      - name: Docker on the runner (diagnostic)
+        run: |
+          id
+          ls -l /var/run/docker.sock || true
+          systemctl is-active docker || true
+          time docker info --format '{{.ServerVersion}}' || true
+
+  # Weekly: every supported Python, and one run without xdist to catch tests
+  # that pass only in a particular order or worker.
+  python-matrix:
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ["3.12", "3.13", "3.14", "3.15"]
+        mode: [parallel]
+        include:
+          - python: "3.12"
+            mode: serial
     steps:
-      - uses: actions/checkout@v5
-
-      - name: Set up Python
-        uses: actions/setup-python@v6
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          python-version: "3.12"
-          cache: pip
+          persist-credentials: false
 
-      - name: Install with the MCP extra
-        run: pip install -e ".[dev,mcp]"
+      - name: Set up uv
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: ${{ env.UV_VERSION }}
+          require-checksums: true
 
-      # The MCP server selects its engine from ORBITAL_MCP_POLICY_ENGINE and
-      # defaults to the in-process baseline, so the tests below run once per
-      # engine: checking the fail-closed gate against the mirror alone would say
-      # nothing about the Rego bundle an operator actually enforces with.
+      - name: Install dependencies
+        env:
+          PYTHON: ${{ matrix.python }}
+        run: |
+          uv sync --locked --extra dev --extra mcp --python "$PYTHON"
+          echo "$PWD/.venv/bin" >> "$GITHUB_PATH"
+
       - name: Set up OPA
-        uses: ./.github/actions/setup-opa
+        uses: ./.github/actions/setup-opa # zizmor: ignore[self-repository]
         with:
           version: ${{ env.OPA_VERSION }}
 
-      - name: Confirm FastMCP is importable
-        run: python3 -c "import fastmcp; print(fastmcp.__version__)"
+      - name: Set up the Argo CLI
+        uses: ./.github/actions/setup-argo # zizmor: ignore[self-repository]
+        with:
+          version: ${{ env.ARGO_VERSION }}
 
-      - name: MCP tests on both policy engines (a skip here is a failure)
-        run: |
-          set -euo pipefail
-          for engine in baseline opa; do
-            echo "== MCP tests with ORBITAL_MCP_POLICY_ENGINE=$engine =="
-            ORBITAL_MCP_POLICY_ENGINE="$engine" \
-              python3 -m pytest -q -rs tests/test_mcp.py tests/test_mcp_expansion.py \
-              | tee "/tmp/mcp-$engine.log"
-            if grep -qE '[0-9]+ (skipped|xfailed)' "/tmp/mcp-$engine.log"; then
-              echo "FAIL: an MCP test did not run under $engine" >&2
-              grep -E '^(SKIPPED|XFAIL)' "/tmp/mcp-$engine.log" >&2 || true
-              exit 1
-            fi
-          done
-
-      # The packaged path this PR exists to support: an installed wheel resolving
-      # its own policy bundle, with the plan root pointed somewhere real.
-      - name: Installed-wheel MCP smoke
+      - name: Unit tests
         env:
-          PYTHONPATH: ""
+          MODE: ${{ matrix.mode }}
         run: |
-          set -euo pipefail
-          python3 -m pip install --quiet build
-          rm -rf dist && python3 -m build --wheel
-          python3 -m venv /tmp/mcp-venv
-          /tmp/mcp-venv/bin/pip install "$(echo dist/*.whl)[mcp]"
-          plan_root="$(mktemp -d)"
-          cp configs/mission_plans/sample_gpu_cpu_fallback.yaml "$plan_root/"
-          cp configs/mission_plans/demo_gpu_no_fallback.yaml "$plan_root/"
-          ORBITAL_MCP_PLAN_ROOT="$plan_root" ORBITAL_MCP_POLICY_ENGINE=baseline \
-            /tmp/mcp-venv/bin/python - <<'PYMCP'
-          import asyncio, json
-          from orbital_mission_compiler.mcp.server import build_server
-          server = build_server()
-          def call(name, args):
-              return asyncio.run(server.call_tool(name, args)).structured_content
-          ok = call("render_argo", {"path": "sample_gpu_cpu_fallback.yaml"})
-          assert ok["status"] == "ok" and ok["count"] >= 1, ok
-          denied = call("render_argo", {"path": "demo_gpu_no_fallback.yaml"})
-          assert denied["status"] == "denied" and denied["violations"], denied
-          print(f"installed-wheel MCP smoke OK: rendered {ok['count']}, denied 1")
-          PYMCP
+          if [ "$MODE" = serial ]; then
+            python3 -m pytest -q -rs -p no:xdist
+          else
+            python3 -m pytest -q -rs -n 4 --dist loadgroup
+          fi
