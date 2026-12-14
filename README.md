@@ -4,7 +4,7 @@ A ground-side, cloud-native mission plan compiler for satellite operations. Vali
 
 [![CI](https://github.com/thc1006/satellite-mission-compiler/actions/workflows/ci.yml/badge.svg)](https://github.com/thc1006/satellite-mission-compiler/actions/workflows/ci.yml)
 [![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.19389694.svg)](https://doi.org/10.5281/zenodo.19389694)
-![Python](https://img.shields.io/badge/python-%3E%3D3.10-blue)
+![Python](https://img.shields.io/badge/python-%3E%3D3.12-blue)
 [![License: EUPL-1.2](https://img.shields.io/badge/license-EUPL--1.2-blue)](LICENSE)
 
 ---
@@ -34,12 +34,18 @@ This is not a flight-ready onboard satellite runtime. It does not implement radi
 ```bash
 git clone https://github.com/thc1006/satellite-mission-compiler.git
 cd satellite-mission-compiler
-pip install -e ".[dev]"
+uv sync --locked --extra dev --extra mcp
+. .venv/bin/activate  # the smoke scripts run python3 from PATH
 make test        # run the test suite
 make eval        # run golden translation checks
 make opa-smoke   # OPA policy evaluation (requires opa CLI)
 make argo-smoke  # Argo manifest lint (requires argo CLI)
 ```
+
+Python 3.12 or newer. `uv sync` installs the versions in `uv.lock`;
+`pip install -e ".[dev]"` in a virtual environment also works, with only the
+direct dependencies pinned. The policy, CLI and lint tests also need the `opa`
+and `argo` CLIs on `PATH`, at the versions in [docs/07](docs/07_installation_matrix.md).
 
 ## Live cluster validation (optional)
 
