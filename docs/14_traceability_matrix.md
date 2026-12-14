@@ -44,7 +44,7 @@ Each field in the Pydantic schema models is mapped to its ORCHIDE source (or mar
 | Field | ORCHIDE Source | Slide / D3.1 Ref | Implementation | Test Case | Author-Imposed? |
 |---|---|---|---|---|---|
 | `service_id` | Detector/service identifier (MS, FD, CD) | Slide 9, Slide 10 | `src/orbital_mission_compiler/schemas.py` &rarr; `AIService.service_id` | `test_schema.py`, `test_ir.py` | No |
-| `priority` | PRIORITY_D1-D4 columns | Slide 9 | `src/orbital_mission_compiler/schemas.py:53-57`, `src/orbital_mission_compiler/compiler.py:scale_priority_orchide` | `test_schema.py`, `test_policy.py`, `test_priority_mapping.py` | No (scale divergence: ORCHIDE 1-4 vs schema 0-100; `scale_priority_orchide()` converts in rendering layer) |
+| `priority` | PRIORITY_D1-D4 columns | Slide 9 | `src/orbital_mission_compiler/schemas.py` &rarr; `AIService.priority`, `src/orbital_mission_compiler/compiler.py:scale_priority_orchide` | `test_schema.py`, `test_policy.py`, `test_priority_mapping.py` | No (scale divergence: ORCHIDE 1-4 vs schema 0-100; `scale_priority_orchide()` converts in rendering layer) |
 | `landscape_type` | TYPE_D1-D4 columns (O=ocean, L=land) | Slide 9 | `src/orbital_mission_compiler/schemas.py` &rarr; `AIService.landscape_type` | `test_schema.py`, `test_ir.py`, `test_policy.py` | No |
 | `execution_mode` | "sequential or in parallel" | Slide 10 | `src/orbital_mission_compiler/schemas.py` &rarr; `AIService.execution_mode` | `test_schema.py`, `test_ir.py`, `test_parallel_rendering.py` | No |
 | `steps` | AI service pipeline stages | Slide 10 | `src/orbital_mission_compiler/schemas.py` &rarr; `AIService.steps` | `test_schema.py`, `test_rendering.py` | No |
@@ -96,7 +96,7 @@ Each deny rule in `configs/policies/mission_plan.rego` is mapped to its ORCHIDE 
 
 ### Policy Layering Note
 
-Rules 3, 7, 8, and 9 intentionally overlap with Pydantic schema validators for defense-in-depth. Schema catches structural errors at parse time; OPA catches semantic errors when data bypasses schema validation (e.g., raw JSON sent directly to OPA). See `docs/04_architecture.md` for the full validation layering table.
+Rules 1, 2, 7, 8, and 9 intentionally overlap with Pydantic schema validators for defense-in-depth; rule 3 is policy-only (the ablation in `docs/experiments/results/ablation.txt` lists the layers per category). Schema catches structural errors at parse time; OPA catches semantic errors when data bypasses schema validation (e.g., raw JSON sent directly to OPA). See `docs/04_architecture.md` for the full validation layering table.
 
 ---
 

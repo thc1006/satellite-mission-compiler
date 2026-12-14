@@ -163,7 +163,7 @@
   lints -- which is always, because the gate stages its own manifests
   alongside. So the exit status alone said "these manifests are valid" about a
   set containing one the linter never read, and `kubectl apply -f <dir>` would
-  choke on it. Measured on both v4.0.1 and v4.0.8.
+  choke on it. Measured on v4.0.1, v4.0.8 and v4.1.7.
 - A destination that cannot be listed is an error rather than an empty
   directory, and a lock file that cannot be opened is `publish-lock-unavailable`
   rather than a traceback. The lock lives at a derivable path in the shared temp
@@ -220,7 +220,8 @@
   the two reads was rendered under a verdict reached on the content it replaced.
 - Kubernetes quantity validation follows the documented `resource.Quantity`
   grammar rather than a character class, which accepted `.`, `1..2`, `1e`,
-  `1.2.3` and `1K`. Checked differentially against `resource.ParseQuantity`.
+  `1.2.3` and `1K`. Checked differentially against `resource.ParseQuantity`;
+  the harness is not in this repository.
 - The MCP `render_argo` tool now fails closed with `policy_engine_unavailable`
   like the other tools, instead of calling the renderer directly and surfacing a
   raw exception.
@@ -242,6 +243,22 @@
   a WorkloadPriorityClass that does not exist. On Kueue v0.21.1 the Job is
   created and stays suspended with no Workload; in three runs the Workload
   appeared 0.51 to 1.04 s after `kubectl create` of the class started.
+
+### Documentation
+- The dev-host docs and the dev-environment-setup skill describe the host as
+  rebuilt on 2026-12-12 (Kubernetes v1.38.0-rc.1, Calico, Kueue v0.21.1, Argo
+  v4.1.7). The Multus section is gone.
+- Commands that failed are fixed or removed: `kubectl apply -f
+  manifests/k8s/kueue/` (the sample Jobs use generateName), the Docker Compose
+  section (the compiler image has no opa binary), `scripts/install_k3s.sh`, and
+  the dra-paper-test rollback, which applied a stale backup.
+- Statements the code contradicts are corrected, among them the traceability
+  claim in the README, the threat model's T7 and T9 rows, and the golden case
+  count.
+- New: the MCP server's environment variables and start command
+  (`docs/10_agents_and_mcp.md`), and a README table of the output-directory and
+  lock flags. There is no console script; the CLI runs as
+  `python -m orbital_mission_compiler.cli`.
 
 ## v0.5.0 (2026-07-29)
 

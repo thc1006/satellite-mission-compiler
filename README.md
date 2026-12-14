@@ -75,14 +75,6 @@ make k8s-smoke
 
 Note: live-cluster checks are environment-coupled and can fail on shared or CPU-constrained single-node clusters even when compiler logic is correct.
 
-## Local development with Docker Compose
-
-```bash
-docker compose up    # Starts OPA server + runs compiler
-```
-
-See `docker-compose.yml` for service definitions. The OPA server provides policy evaluation; the compiler service runs a sample compilation.
-
 ## Architecture
 
 ```
@@ -129,6 +121,22 @@ All of these are off by default, so the default render is unchanged by them.
 onboard executor acts on that priority is out of scope here, and preemption and cohort
 borrowing, which read the same field, are not exercised by this repository's live checks.
 
+### Output directory flags
+
+`render-argo` and `render-kueue` publish into `--output-dir` under a lock, so two renders into one directory publish one at a time. `--help` on either command gives the details.
+
+| Flag | Command | What it does |
+|---|---|---|
+| `--prune` | both | Deletes files an earlier render wrote and this one did not. Without it they are listed under `stale` and kept. Only files with this tool's labels are touched. |
+| `--prune-global` | `render-kueue` | With `--prune`, also removes a stale `WorkloadPriorityClass` file written under this `--priority-class-prefix`. Without it that file is listed and kept. |
+| `--lock-timeout` | both | Seconds to wait for the lock; default 150. A timeout exits 2. |
+| `--lock-dir` | both | Absolute directory for the lock file; default `/tmp`. A directory other users can write to is refused unless it has the sticky bit. |
+| `--lock-key` | both | Names the lock instead of the output path, for writers that mount one volume at different paths. |
+| `--staging-dir` | both | Absolute directory to assemble the render in, on the same filesystem as the output; default beside the output directory. |
+| `--service-account` | `render-argo` | Sets `spec.serviceAccountName` on the Workflow. |
+
+`render-kueue` defaults to `--queue orbital-demo-local` and `--namespace orbital-demo`. `inspect` prints the workflow intents without running the policy gate, so it shows intents for a plan that `compile` would deny.
+
 ## Project structure
 
 ```
@@ -145,7 +153,7 @@ docs/                           Architecture and research documents
 
 ## ORCHIDE alignment
 
-This project is grounded in the KubeCon EU 2026 presentation "Bringing Cloud-Native PaaS to Space" and ORCHIDE deliverables D2.2/D3.1. Every schema field, policy rule, and rendering decision traces back to a specific slide or document section. See [docs/00_transcript_grounding.md](docs/00_transcript_grounding.md) and [docs/13_market_positioning.md](docs/13_market_positioning.md).
+This project is grounded in the KubeCon EU 2026 presentation "Bringing Cloud-Native PaaS to Space" and ORCHIDE deliverables D2.2/D3.1. [docs/14_traceability_matrix.md](docs/14_traceability_matrix.md) maps each schema field, enum value, policy rule and resource-hint key to an ORCHIDE slide or document section, or marks it author-imposed. See [docs/00_transcript_grounding.md](docs/00_transcript_grounding.md) and [docs/13_market_positioning.md](docs/13_market_positioning.md).
 
 | This project (ground-side) | ORCHIDE (onboard) |
 |---|---|

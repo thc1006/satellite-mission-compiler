@@ -34,9 +34,10 @@ Captured environment: `manifests/k8s/kueue/dra-unified/results-v0.18.3-20260716/
 1. Install dra-driver-cpu with the kubelet-root-dir fix:
    `bash manifests/k8s/kueue/dra-unified/install-dra-driver-cpu.sh`
    (auto-detects a relocated kubelet `--root-dir`).
-2. Upgrade Kueue to v0.18.3 and apply the unified Configuration
-   `dra-unified/00-kueue-configuration-patch.yaml` (`deviceClassMappings` for both
-   `gpu.nvidia.com` and `dra.cpu`); restart the controller.
+2. Add `deviceClassMappings` for both `gpu.nvidia.com` and `dra.cpu` to the Kueue
+   Configuration and restart the controller, as in step 1 of
+   `dra-unified/README.md`. The captures were taken on Kueue v0.18.3; installing that
+   release over a newer Kueue is a downgrade, so note the version you ran on instead.
 3. Apply `01-namespace-and-queue` + `02-resourceclaimtemplates`, then run `03`
    (CPU cascade), `04` (firstAvailable Pods), and `05` (firstAvailable under Kueue)
    one at a time; compare against the captured outputs above.
