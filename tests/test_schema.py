@@ -4,6 +4,8 @@ Each test targets a specific field from the ORCHIDE mission plan table (slide 9)
 Fields: DATESZ, ORBIT, EV, DT_EV, INST, TYPE, VISI, WORKFLOW, PRIORITY.
 """
 
+import pytest
+
 from orbital_mission_compiler.schemas import (
     MissionEvent,
     MissionEventType,
@@ -287,16 +289,80 @@ def test_yaml_merge_overrides_are_not_duplicate_keys():
         return _yaml.load(text, Loader=_StrictLoader)
 
     override = "d: &d {image: 'busybox:1.36', resource_class: cpu}\ns:\n  <<: *d\n  image: 'alpine:3.20'\n"
-    assert load(override)["s"] == _yaml.safe_load(override)["s"]
-    assert load(override)["s"]["image"] == "alpine:3.20", "the explicit key must win"
-
-    sequence = "a: &a {p: 1}\nb: &b {p: 2}\ns:\n  <<: [*a, *b]\n"
-    assert load(sequence)["s"] == _yaml.safe_load(sequence)["s"]
+    assert load(override)["s"] == {"image": "alpine:3.20", "resource_class": "cpu"}
 
     for genuinely_duplicated in ("a: 1\na: 2\n", "a:\n  b: 1\n  b: 2\n",
                                  "d: &d {p: 1}\ns:\n  <<: *d\n  q: 1\n  q: 2\n"):
         with _pytest.raises(_yaml.constructor.ConstructorError, match="duplicate key"):
             load(genuinely_duplicated)
+
+
+@pytest.mark.parametrize("key", ["p", "priority", "resource_class"])
+def test_the_first_merge_source_wins_whatever_the_key_length(key):
+    """PyYAML 6.0.4 matches merged keys by string identity, and only short
+    strings are shared objects, so `[*a, *b]` took a for `p` and b for
+    `priority`. YAML takes the first source."""
+    import yaml as _yaml
+
+    from orbital_mission_compiler.compiler import _StrictLoader
+
+    text = f"a: &a {{{key}: 1}}\nb: &b {{{key}: 2}}\ns:\n  <<: [*a, *b]\n"
+    assert _yaml.load(text, Loader=_StrictLoader)["s"] == {key: 1}
+    # A merge source that overrides what it merged keeps its override when reused.
+    text = f"t: &t {{{key}: 0}}\na: {{b: &s {{<<: *t, {key}: 1}}}}\nc: {{<<: *s}}\n"
+    assert _yaml.load(text, Loader=_StrictLoader)["c"] == {key: 1}
+
+
+def test_an_alias_merged_many_times_is_resolved_once(monkeypatch):
+    """Each level defines an anchor inside the next and merges it twice: 2**21
+    paths. Nothing is flattened before the top mapping is, so the duplicate scan
+    and the merge resolution must each visit a mapping once."""
+    import yaml as _yaml
+
+    from orbital_mission_compiler.compiler import _StrictLoader
+
+    text = "{k0: 0}"
+    for i in range(1, 22):
+        text = f"{{<<: [&l{i} {text}, *l{i}], k{i}: {i}}}"
+    calls = {"scan": 0, "resolve": 0}
+    scan, resolve = _StrictLoader._refuse_repeated_keys, _StrictLoader._merged_pairs
+
+    def counted(name, method):
+        def call(self, *a):
+            calls[name] += 1
+            return method(self, *a)
+        return call
+
+    monkeypatch.setattr(_StrictLoader, "_refuse_repeated_keys", counted("scan", scan))
+    monkeypatch.setattr(_StrictLoader, "_merged_pairs", counted("resolve", resolve))
+    assert len(_yaml.load("top: " + text + "\n", Loader=_StrictLoader)["top"]) == 22
+    assert calls["scan"] < 100 and calls["resolve"] < 100, calls
+
+
+def test_merged_keys_keep_the_order_pyyaml_6_0_2_gave_them():
+    """An override keeps the inherited key's place, and with `[*a, *b]` b's keys
+    come first; rendered manifests depend on that order."""
+    import yaml as _yaml
+
+    from orbital_mission_compiler.compiler import _StrictLoader
+
+    text = ("a: &a {x: 1, k: 1}\nb: &b {y: 2, k: 2}\n"
+            "s: {<<: [*a, *b], z: 3, x: 9}\n")
+    assert list(_yaml.load(text, Loader=_StrictLoader)["s"].items()) == [
+        ("y", 2), ("k", 1), ("x", 9), ("z", 3)]
+
+
+@pytest.mark.parametrize("text, problem", [
+    ("s: {<<: 5, k: 1}\n", "expected a mapping or list of mappings for merging"),
+    ("s: {<<: [{k: 1}, 5]}\n", "expected a mapping for merging, but found scalar"),
+])
+def test_a_merge_value_that_is_not_a_mapping_is_refused(text, problem):
+    import yaml as _yaml
+
+    from orbital_mission_compiler.compiler import _StrictLoader
+
+    with pytest.raises(_yaml.constructor.ConstructorError, match=problem):
+        _yaml.load(text, Loader=_StrictLoader)
 
 
 def test_a_key_written_twice_inside_a_merge_source_is_still_a_duplicate():
@@ -329,8 +395,7 @@ def test_a_key_written_twice_inside_a_merge_source_is_still_a_duplicate():
         with _pytest.raises(_yaml.constructor.ConstructorError, match="duplicate key"):
             load(text)
 
-    # `<<` twice is a repeated key too, and the later one wins -- the opposite
-    # of `<<: [a, b]`, where the earlier does. Same document, two readings.
+    # `<<` twice is a repeated key too; loaders disagree on which one wins.
     with _pytest.raises(_yaml.constructor.ConstructorError, match="duplicate merge key"):
         load("a: &a {k: 1}\nb: &b {k: 2}\ns:\n  <<: *a\n  <<: *b\n")
 
@@ -347,15 +412,8 @@ def test_a_key_written_twice_inside_a_merge_source_is_still_a_duplicate():
 
 
 def test_an_inherited_key_overridden_and_then_reused_is_not_a_duplicate():
-    """The scan reads each mapping once, and it has to.
-
-    `flatten_mapping` splices a merge source's pairs into the front of the
-    mapping that merges it and leaves them there, so a mapping that overrides an
-    inherited key really does hold that key twice afterwards. Reading it again
-    as some later mapping's merge source reports the override as a duplicate --
-    and the pattern that breaks is the one merge keys exist for: shared step
-    defaults, specialised once, used by more than one step.
-    """
+    """Shared step defaults, specialised once and reused by more than one
+    step: the pattern merge keys exist for."""
     import yaml as _yaml
 
     from orbital_mission_compiler.compiler import _StrictLoader
