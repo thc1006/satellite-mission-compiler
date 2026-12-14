@@ -841,7 +841,8 @@ def render_resource_claim_templates(
     Kueue does not admit a ``firstAvailable`` request whose alternatives map to
     different logical resources in its ``deviceClassMappings`` (observed on v0.17.3,
     v0.18.3 and v0.21.1), and the GPU and CPU alternatives map to two
-    (``manifests/k8s/kueue/dra-unified/00-*``). The firstAvailable RCT is therefore
+    (``scripts/kueue_device_class_mappings.py`` usage in the dra-unified README).
+    The firstAvailable RCT is therefore
     a SCHEDULER-route artifact (a plain Pod / non-Kueue consumer references it). So
     that ``render_kueue_job`` has a Kueue-admissible template to reference, this
     function ALSO emits the ``exactly`` GPU RCT for an accelerator step. A GPU

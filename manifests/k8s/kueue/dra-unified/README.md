@@ -46,7 +46,8 @@ bash install-dra-driver-cpu.sh --set driverConfig.reservedCPUs=18-19
 # or: KUBELET_ROOT_DIR=/custom/path bash install-dra-driver-cpu.sh
 ```
 
-Also required: Kubernetes 1.36 or newer; containerd ≥ 2.0 with NRI and CDI
+Also required: Kubernetes 1.36 or newer (1.34 with the `DRAConsumableCapacity`
+gate); containerd ≥ 2.0 with NRI and CDI
 enabled; kubelet CPUManager policy `none` (dra-driver-cpu is incompatible with
 the `static` policy).
 

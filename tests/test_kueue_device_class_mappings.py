@@ -149,7 +149,7 @@ def test_a_resources_key_the_edit_cannot_find_is_never_written_twice():
 @pytest.mark.parametrize("newline", ["\n", "\r\n"])
 @pytest.mark.parametrize("inside", ["#  quotaCheckStrategy: BlockAdmission", ""])
 def test_a_column_zero_line_inside_resources_does_not_split_the_block(newline, inside):
-    """The block used to end there, and the keys after it were written twice."""
+    """A column-0 comment or blank line inside resources does not end the block."""
     original = newline.join([
         "kind: Configuration", "resources:", "  excludeResourcePrefixes: []", inside,
         "  transformations:", "  - input: nvidia.com/mig-4g.5gb", "    strategy: Replace",
@@ -161,6 +161,14 @@ def test_a_column_zero_line_inside_resources_does_not_split_the_block(newline, i
     assert [k.value for k, _ in resources.value] == [
         "excludeResourcePrefixes", "transformations", "deviceClassMappings"]
     assert "# about the next key" in text
+
+
+def test_a_rewrite_that_would_repeat_a_key_is_dumped_whole():
+    """safe_load keeps the last of two equal keys; Kueue refuses the file."""
+    original = _default_text() + "namespace: a\nnamespace: b\n"
+    text, added = kdcm.merge_config_text(original, [("dra.cpu", "dra.cpu")])
+    assert added
+    yaml.load(text, Loader=kdcm._UniqueKeyLoader)  # noqa: S506
 
 
 def test_a_second_merge_is_a_no_op():
