@@ -82,7 +82,9 @@ def _verify_steps() -> list[dict]:
 
 
 def _step_text(step: dict) -> str:
-    return f"{step.get('uses', '')}\n{step.get('run', '')}\n{step.get('env', '')}"
+    """The step's action, commands and env, without shell comments."""
+    run = "\n".join(re.sub(r"(^|\s)#.*", "", line) for line in step.get("run", "").splitlines())
+    return f"{step.get('uses', '')}\n{run}\n{step.get('env', '')}"
 
 
 # Each check the verify job must keep, by a command only that check runs.
@@ -95,7 +97,6 @@ _KEPT_CHECKS = {
     "wheel resolves the bundle outside the checkout": "/tmp/wheel-venv/bin/python -m orbital_mission_compiler.cli compile",
     "OPA smoke": "bash scripts/opa_smoke.sh",
     "Argo smoke": "bash scripts/argo_smoke.sh",
-    "Argo smoke fails without argo lint": "'REQUIRE_ARGO_LINT': '1'",
     "DRA multi-document bundle is linted": 'argo lint --offline "$dra_out"',
     "lint gate refuses and leaves output alone": "simulated lint rejection",
     "deny fixture produces no artifact": "render-argo refuses the deny fixture",
@@ -115,7 +116,18 @@ _KEPT_CHECKS = {
 
 @pytest.mark.parametrize("needle", _KEPT_CHECKS.values(), ids=_KEPT_CHECKS.keys())
 def test_ci_keeps_check(needle):
-    assert any(needle in _step_text(s) for s in _verify_steps()), needle
+    steps = [s for s in _verify_steps() if needle in _step_text(s)]
+    assert steps, needle
+    for step in steps:
+        assert "if" not in step and "continue-on-error" not in step, step.get("name")
+        for line in _step_text(step).splitlines():
+            if needle in line:
+                assert "|| true" not in line and "--exit-zero" not in line, line
+
+
+def test_argo_smoke_fails_without_argo_lint():
+    step = next(s for s in _verify_steps() if "bash scripts/argo_smoke.sh" in _step_text(s))
+    assert step.get("env", {}).get("REQUIRE_ARGO_LINT") == "1"
 
 
 def test_ci_installs_opa_and_argo_before_the_tests():
