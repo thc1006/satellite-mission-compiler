@@ -187,6 +187,11 @@
 - `render-argo --service-account`, for the kubectl-apply path: `argo submit
   --serviceaccount` cannot be used on the multi-doc `--dra-fallback` bundle,
   because `argo submit` drops the ResourceClaimTemplate document.
+- `render-argo --dra-fallback --argo-resource-claims` declares the step's claim
+  in the template's `resourceClaims` field, which Argo Workflows added in v4.1.0,
+  instead of `podSpecPatch`. It is off by default because v4.0.x has no such
+  field: `argo lint --offline` v4.0.1 rejects it as unknown, and v4.1.7 accepts
+  it.
 
 ### Fixed
 - `scripts/ablation_study.py` and `scripts/benchmark_scaling.py` use the CLI's

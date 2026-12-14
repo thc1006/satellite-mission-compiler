@@ -474,6 +474,14 @@ def build_parser() -> argparse.ArgumentParser:
         "'argo submit --serviceaccount' cannot be used on it (argo submit drops "
         "the ResourceClaimTemplate document).",
     )
+    render_p.add_argument(
+        "--argo-resource-claims",
+        action="store_true",
+        help="With --dra-fallback, declare the pod's claim in the step template's "
+        "resourceClaims field instead of podSpecPatch. Needs Argo Workflows v4.1.0 "
+        "or later: v4.0.x has no such field, and its 'argo lint' rejects it. Off by "
+        "default.",
+    )
     _add_lock_args(render_p)
     _add_staging_args(render_p)
     _add_policy_args(render_p)
@@ -560,6 +568,7 @@ def _render_argo(
         plan, output_dir, enforce_policy=not args.unsafe_skip_policy,
         policy_engine=args.policy_engine, bundle=args.bundle, decision=args.decision,
         dra_fallback=args.dra_fallback, namespace=args.namespace,
+        native_resource_claims=args.argo_resource_claims,
         service_account=args.service_account,
     )
 
@@ -1899,6 +1908,8 @@ def cmd_policy(args: argparse.Namespace) -> None:
 def main() -> None:
     parser = build_parser()
     args = parser.parse_args()
+    if getattr(args, "argo_resource_claims", False) and not args.dra_fallback:
+        parser.error("--argo-resource-claims needs --dra-fallback")
     try:
         args.func(args)
     except StagingUnavailable as exc:

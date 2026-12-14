@@ -581,6 +581,7 @@ def render_argo_workflow(
     intent: WorkflowIntent,
     *,
     dra_fallback: bool = False,
+    native_resource_claims: bool = False,
     namespace: str | None = None,
     service_account: str | None = None,
 ) -> dict[str, Any]:
@@ -594,7 +595,9 @@ def render_argo_workflow(
     ``_argo_dra_pod_spec_patch``), so the GPU-or-CPU choice is made by the
     scheduler at allocation time rather than by the runtime env-var switch. Pair
     with ``_first_available_rct`` (emitted alongside by
-    ``write_individual_workflows``) so the reference resolves.
+    ``write_individual_workflows``) so the reference resolves. With
+    ``native_resource_claims`` the pod-level claim goes in the template's own
+    ``resourceClaims`` field instead, which Argo v4.1.0 added and v4.0.x lacks.
 
     This is DEVICE ALLOCATION fallback, not application fallback. The scheduler
     picks a device; it does not substitute the image, command or arguments, and
@@ -652,14 +655,19 @@ def render_argo_workflow(
         # DRA scheduler-level fallback: bind THIS step's Pod to the firstAvailable
         # ResourceClaimTemplate (emitted alongside), so GPU->CPU fallback is a
         # scheduler decision rather than the runtime env-var switch. Two halves:
-        # the container binding is a native CRD field (structural), the pod-level
-        # resourceClaims entry has no Template field so it goes via podSpecPatch.
+        # the container binding is a native CRD field (structural); the pod-level
+        # resourceClaims entry has a Template field only from Argo v4.1.0, so by
+        # default it goes via podSpecPatch.
         if id(step) in fallback_step_ids:
             claim = "compute"
+            rct_name = _rct_name_for_intent(intent, "accel")
             template["container"].setdefault("resources", {})["claims"] = [{"name": claim}]
-            template["podSpecPatch"] = _argo_dra_pod_spec_patch(
-                _rct_name_for_intent(intent, "accel"), claim
-            )
+            if native_resource_claims:
+                template["resourceClaims"] = [
+                    {"name": claim, "resourceClaimTemplateName": rct_name}
+                ]
+            else:
+                template["podSpecPatch"] = _argo_dra_pod_spec_patch(rct_name, claim)
         templates.append(template)
 
         dag_task: dict[str, Any] = {"name": template_name, "template": template_name}
@@ -847,10 +855,11 @@ def _argo_dra_pod_spec_patch(rct_name: str, claim_name: str = "compute") -> str:
 
     The split is deliberate and matches Argo's schema (>= v4.0, k8s api v0.33+):
     the container binding (``resources.claims``) is a native CRD field and is set
-    structurally on ``template.container`` by the renderer; but the Template has NO
-    structured pod-level ``resourceClaims`` field, so that half must go through
-    ``podSpecPatch`` (a strategic-merge patch the controller applies to the final
-    PodSpec before creating the Pod).
+    structurally on ``template.container`` by the renderer; but a v4.0.x Template
+    has NO structured pod-level ``resourceClaims`` field (v4.1.0 added one, used
+    under ``native_resource_claims``), so that half goes through ``podSpecPatch``
+    (a strategic-merge patch the controller applies to the final PodSpec before
+    creating the Pod).
 
     This requires Argo >= v4.0 on a Kubernetes that serves ``resource.k8s.io/v1``.
     Do not rely on an older Argo degrading gracefully: the container half is
@@ -1527,6 +1536,7 @@ def render_workflows_for_file(
     bundle: str = DEFAULT_POLICY_BUNDLE,
     decision: str = DEFAULT_POLICY_DECISION,
     dra_fallback: bool = False,
+    native_resource_claims: bool = False,
     namespace: str | None = None,
 ) -> list[dict[str, Any]]:
     """Render the Kubernetes objects for a plan file.
@@ -1548,7 +1558,12 @@ def render_workflows_for_file(
         if rct is not None:
             objects.append(rct)
         objects.append(
-            render_argo_workflow(intent, dra_fallback=dra_fallback, namespace=namespace)
+            render_argo_workflow(
+                intent,
+                dra_fallback=dra_fallback,
+                native_resource_claims=native_resource_claims,
+                namespace=namespace,
+            )
         )
     return objects
 
@@ -2161,6 +2176,7 @@ def write_individual_workflows(
     bundle: str = DEFAULT_POLICY_BUNDLE,
     decision: str = DEFAULT_POLICY_DECISION,
     dra_fallback: bool = False,
+    native_resource_claims: bool = False,
     namespace: str | None = None,
     service_account: str | None = None,
 ) -> list[Path]:
@@ -2169,7 +2185,8 @@ def write_individual_workflows(
     With ``dra_fallback``, an intent whose accelerator-fallback step is
     driver-backed produces a **self-contained multi-doc file**: the scheduler-route
     ``firstAvailable`` ResourceClaimTemplate followed by the DRA-wired Workflow that
-    references it (via ``podSpecPatch``), so the claim template is not an orphan.
+    references it (via ``podSpecPatch``, or the template's ``resourceClaims`` under
+    ``native_resource_claims``), so the claim template is not an orphan.
 
     Apply it with ``kubectl apply -f``, which creates both documents. ``argo
     submit`` will NOT work for this file: its parser keeps only ``Workflow``
@@ -2200,6 +2217,7 @@ def write_individual_workflows(
         workflow = render_argo_workflow(
             intent,
             dra_fallback=dra_fallback,
+            native_resource_claims=native_resource_claims,
             namespace=namespace,
             service_account=service_account,
         )
