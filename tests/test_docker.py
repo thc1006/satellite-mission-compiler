@@ -40,9 +40,10 @@ IMAGE_TAG = f"omc:test-{uuid.uuid4().hex[:8]}"
 @pytest.fixture(scope="module", autouse=True)
 def build_image():
     """Build the Docker image once for all tests in this module."""
+    # A CI build has run past 120 s.
     result = subprocess.run(
         ["docker", "build", "-t", IMAGE_TAG, "."],
-        capture_output=True, text=True, check=False, timeout=120,
+        capture_output=True, text=True, check=False, timeout=600,
         cwd=str(REPO_ROOT),
     )
     if result.returncode != 0:
