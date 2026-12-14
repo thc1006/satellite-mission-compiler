@@ -24,7 +24,9 @@
   October 2026. PyYAML is 6.0.4, pydantic 2.14.4 (2.12.5's pydantic-core has no
   3.15 wheel), fastmcp 4.2.7 and mypy 2.4.1. `uv.lock` records the full set, and
   `uv sync --locked --extra dev --extra mcp` installs it. The suite passes on
-  3.12, 3.13, 3.14 and 3.15.
+  3.12, 3.13, 3.14 and 3.15. PyYAML 6.0.4 matches merged keys by string
+  identity, so `<<: [*a, *b]` would take a's `p` but b's `priority`; the plan
+  loader resolves merge keys itself and loads plans as 6.0.2 did.
 - CI is one job. It installs `uv.lock` on Python 3.12 and 3.15, runs the suite
   on both with pytest-xdist (coverage on 3.12), and runs the MCP checks that had
   a job of their own. Actions are pinned to commits, the token is read-only and
@@ -143,6 +145,10 @@
   which class each one is checked against.
 
 ### Added
+- `scripts/validate_dra_unified.sh` runs the dra-unified demos 1-3 and the
+  compiler's `--dra-fallback` output as one run with a pass condition each, under
+  run-specific names. A failed teardown ends it at exit 3 with
+  `RESULT: PASS, CLEANUP FAILED`. `run_experiments.py --only dra-unified` runs it.
 - `scripts/kueue_device_class_mappings.py` adds `resources.deviceClassMappings`
   entries to `kueue-manager-config` and keeps the rest; comments outside the
   `resources` block survive whenever the edit parses back. It refuses a
@@ -229,8 +235,9 @@
   also empties its output directory first: it found the Job file by pattern and
   could submit the previous run's plan.
 - `orbital-demo-cq` covers `dra.gpu.nvidia.com`, which is what Kueue counts a
-  compiled GPU claim as, so the smoke's default GPU plan is admitted. It was not
-  before (`NoMatchingFlavor`).
+  compiled GPU claim as once `deviceClassMappings` maps `gpu.nvidia.com` to it,
+  so the smoke's default GPU plan is admitted. It was not before
+  (`NoMatchingFlavor`).
 - `scripts/demo_phase2.sh` no longer ignores a failed OPA smoke.
 - The CPU leg of a `--dra-fallback` claim requests one CPU (`dra.cpu/cpu: 1`).
   Without a count it took every unreserved CPU of the NUMA-node device. On a
@@ -259,8 +266,9 @@
   rule instead of quoting Kueue: Kueue does not admit a `firstAvailable` request
   whose alternatives map to different logical resources, as the GPU and CPU legs
   do. The quoted message was the one Kueue v0.17.3, v0.18.3 and v0.19.0 give for
-  any `firstAvailable` request. v0.21 counts one whose alternatives map to a
-  single resource and refuses this claim with a different message.
+  any `firstAvailable` request. v0.21 counts one whose alternatives ask for the
+  same count and map to a single resource, and refuses this claim with a
+  different message.
 - The README said Kueue rejects a Job whose `kueue.x-k8s.io/priority-class` names
   a WorkloadPriorityClass that does not exist. On Kueue v0.21.1 the Job is
   created and stays suspended with no Workload; in three runs the Workload

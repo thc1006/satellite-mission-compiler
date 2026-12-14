@@ -10,7 +10,6 @@ from __future__ import annotations
 
 import argparse
 import copy
-import re
 import subprocess
 import sys
 from typing import Any
@@ -19,8 +18,42 @@ import yaml
 
 KEY = "controller_manager_config.yaml"
 FIELD_MANAGER = "kueue-device-class-mappings"
-# A top-level `resources:` line and the indented or blank lines under it.
-_RESOURCES_BLOCK = re.compile(r"^resources:.*\n(?:[ \t].*\n|\n)*", re.MULTILINE)
+
+
+class _UniqueKeyLoader(yaml.SafeLoader):
+    """Refuses a repeated key, as Kueue's strict decoder does."""
+
+    def construct_mapping(self, node: yaml.MappingNode, deep: bool = False) -> dict[Any, Any]:
+        seen = set()
+        for key_node, _ in node.value:
+            key = self.construct_object(key_node, deep=deep)
+            if key in seen:
+                raise yaml.constructor.ConstructorError(
+                    None, None, f"found duplicate key {key!r}", key_node.start_mark
+                )
+            seen.add(key)
+        return super().construct_mapping(node, deep=deep)
+
+
+def _resources_span(body: str) -> tuple[int, int] | None:
+    """Offsets of the one top-level `resources:` block, or None.
+
+    The block runs to the next top-level key. Comment and blank lines in column
+    0 count as inside it, except the ones that end it, which belong to what
+    follows."""
+    lines = body.splitlines(keepends=True)
+    starts = [i for i, line in enumerate(lines) if line.startswith("resources:")]
+    if len(starts) != 1:
+        return None
+    first = last = starts[0]
+    for i in range(first + 1, len(lines)):
+        line = lines[i]
+        if line[:1] in (" ", "\t"):
+            last = i
+        elif line.strip() and not line.startswith("#"):
+            break
+    offset = sum(len(line) for line in lines[:first])
+    return offset, offset + sum(len(line) for line in lines[first : last + 1])
 
 
 class MergeError(Exception):
@@ -56,6 +89,8 @@ def merge_mappings(
                 raise MergeError(
                     f"DeviceClass {device_class} is mapped to {owner.get('name')}, not {name}"
                 )
+            if owner.get("sources"):
+                raise MergeError(f"{name} charges counter or capacity sources, not whole devices")
             continue
         if device_class in excluded:
             raise MergeError(f"DeviceClass {device_class} is listed in excludeDeviceClassNames")
@@ -87,15 +122,13 @@ def merge_config_text(text: str, wanted: list[tuple[str, str]]) -> tuple[str, li
         return text, added
     body = text if text.endswith("\n") else text + "\n"
     block = yaml.safe_dump({"resources": merged["resources"]}, sort_keys=False)
-    found = list(_RESOURCES_BLOCK.finditer(body))
-    # Appending beside a resources key the pattern missed would write it twice.
-    if len(found) == (1 if "resources" in config else 0):
-        if found:
-            edited = body[: found[0].start()] + block + body[found[0].end() :]
-        else:
-            edited = body + block
+    span = _resources_span(body)
+    # Appending beside a resources key the scan missed would write it twice.
+    if (span is not None) == ("resources" in config):
+        edited = body[: span[0]] + block + body[span[1] :] if span else body + block
         try:
-            if yaml.safe_load(edited) == merged:
+            # safe_load keeps the last of two equal keys; Kueue refuses to start.
+            if yaml.load(edited, Loader=_UniqueKeyLoader) == merged:  # noqa: S506
                 return edited, added
         except yaml.YAMLError:
             pass

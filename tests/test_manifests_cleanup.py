@@ -6,6 +6,7 @@ Verifies:
 3. README.md does not offer docker compose, whose compiler service cannot run
 """
 
+import re
 from pathlib import Path
 
 import yaml
@@ -88,10 +89,6 @@ def test_argo_example_has_orbital_annotations():
 
 
 def test_readme_does_not_point_at_docker_compose():
-    """The compose compiler service exits 2 with policy_engine_unavailable.
-
-    `compile` defaults to the opa engine, which runs the opa binary; the image
-    has none, and nothing queries the compose OPA server.
-    """
+    """Its compiler service exits 2: the image has no opa binary."""
     readme = (REPO_ROOT / "README.md").read_text(encoding="utf-8")
-    assert "docker compose up" not in readme
+    assert not re.search(r"docker[ -]compose", readme, re.IGNORECASE)

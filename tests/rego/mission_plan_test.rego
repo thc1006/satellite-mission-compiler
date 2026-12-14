@@ -6,7 +6,7 @@ import rego.v1
 # _plan is what the CLI sends OPA for configs/mission_plans/sample_download_only.yaml:
 # the plan's model_dump(mode="json"), with every optional field present.
 # Tests ending in _raw use input the CLI never sends (the schema rejects it or the dump
-# fills the field in); only raw-JSON callers such as scripts/opa_smoke.sh send it.
+# fills the field in); the policy-only arm of the ablation study sends raw plans.
 
 _step := {
 	"name": "generate-quicklook",
