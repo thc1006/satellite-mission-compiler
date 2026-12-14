@@ -111,4 +111,4 @@
 - 時間線衝突檢測已實作：`compiler.py` 的 `analyze_timeline_conflicts`，MCP 工具 `check_timeline_conflicts` 也用它。
 - 已做效能量測：`scripts/benchmark_scaling.py`、`scripts/benchmark_policy_engines.py`，結果在 `docs/experiments/`。
 - 「核心邏輯 ~670 行」是 2026-04-02 的數字，已不適用。
-- 名稱截斷：兩個 renderer 用同一個 `workflow_name`。Kueue Job 的 `generateName` 把它截到 62 字元再加 `-`，API server 再截到 58 字元並補 5 個隨機字元，所以超過 57 字元的名稱在 Job 名稱裡會被截短。
+- 名稱截斷：兩個 renderer 用同一個 `workflow_name`。Kueue Job 的 `generateName` 把它截到 62 字元再加 `-`，API server 再截到 58 字元並補 5 個隨機字元，所以超過 58 字元的名稱在 Job 名稱裡會被截短。
