@@ -319,7 +319,7 @@ def build_server() -> Any:
 def main() -> None:
     server = build_server()
     transport = os.environ.get("MCP_TRANSPORT", "stdio")
-    # The banner first asks pypi.org for a newer FastMCP; offline that adds 2 s to each start.
+    # The banner first asks pypi.org for a newer FastMCP; a dropped connection adds 2 s to each start.
     server.run(transport=transport, show_banner=False)
 
 
