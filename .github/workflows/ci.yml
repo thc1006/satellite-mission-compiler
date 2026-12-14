@@ -242,7 +242,7 @@ jobs:
 
       - name: Argo smoke (valid plans render, deny fixtures produce no artifact)
         env:
-          # Fail rather than skip: see the cache step above.
+          # Without it, the smoke skips the lint when the CLI is missing.
           REQUIRE_ARGO_LINT: "1"
         run: |
           # render-argo is fail-closed now, so the deny fixture produces no

@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # install-dra-driver-cpu.sh -- install or upgrade dra-driver-cpu; extra arguments go to helm.
-# Needs Kubernetes 1.36+, containerd 2.0+ with NRI and CDI, kubelet cpuManagerPolicy none.
+# Needs Kubernetes 1.36+ (1.34 with DRAConsumableCapacity), containerd 2.0+ with NRI and CDI,
+# kubelet cpuManagerPolicy none.
 # Setup notes: ../dra-paper-test/README.md and docs/local-dev-troubleshooting.md.
 set -euo pipefail
 

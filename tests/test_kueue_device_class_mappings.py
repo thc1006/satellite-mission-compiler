@@ -126,6 +126,8 @@ def test_a_class_joins_an_existing_mapping_of_the_same_name():
     ({"deviceClassMappings": [{"name": "dra.cpu", "deviceClassNames": ["other"],
                                "sources": [{"capacity": {"name": "cpu"}}]}]}, "sources"),
     ({"deviceClassMappings": {"name": "dra.cpu"}}, "not a list"),
+    ({"deviceClassMappings": [{"name": "dra.cpu", "deviceClassNames": ["dra.cpu"],
+                               "sources": [{"capacity": {"name": "cpu"}}]}]}, "sources"),
 ])
 def test_mappings_kueue_would_refuse_are_not_written(resources, message):
     with pytest.raises(kdcm.MergeError, match=message):
@@ -142,6 +144,31 @@ def test_a_resources_key_the_edit_cannot_find_is_never_written_twice():
     }
     keys = [n[0].value for n in yaml.compose(text).value]
     assert keys.count("resources") == 1
+
+
+@pytest.mark.parametrize("newline", ["\n", "\r\n"])
+@pytest.mark.parametrize("inside", ["#  quotaCheckStrategy: BlockAdmission", ""])
+def test_a_column_zero_line_inside_resources_does_not_split_the_block(newline, inside):
+    """A column-0 comment or blank line inside resources does not end the block."""
+    original = newline.join([
+        "kind: Configuration", "resources:", "  excludeResourcePrefixes: []", inside,
+        "  transformations:", "  - input: nvidia.com/mig-4g.5gb", "    strategy: Replace",
+        "# about the next key", "", "namespace: kueue-system", "",
+    ])
+    text, added = kdcm.merge_config_text(original, [("dra.cpu", "dra.cpu")])
+    assert added == ["dra.cpu=dra.cpu"]
+    resources = [n for n in yaml.compose(text).value if n[0].value == "resources"][0][1]
+    assert [k.value for k, _ in resources.value] == [
+        "excludeResourcePrefixes", "transformations", "deviceClassMappings"]
+    assert "# about the next key" in text
+
+
+def test_a_rewrite_that_would_repeat_a_key_is_dumped_whole():
+    """safe_load keeps the last of two equal keys; Kueue refuses the file."""
+    original = _default_text() + "namespace: a\nnamespace: b\n"
+    text, added = kdcm.merge_config_text(original, [("dra.cpu", "dra.cpu")])
+    assert added
+    yaml.load(text, Loader=kdcm._UniqueKeyLoader)  # noqa: S506
 
 
 def test_a_second_merge_is_a_no_op():
