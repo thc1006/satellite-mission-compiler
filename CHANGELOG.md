@@ -143,6 +143,20 @@
   which class each one is checked against.
 
 ### Added
+- Experiment harnesses for the compiler's output on a live cluster, each
+  registered in `scripts/run_experiments.py`: `validate_kueue_compiled_jobs.sh`
+  (every plan's `render-kueue` Jobs admitted and charged what they request),
+  `validate_argo_dra_fallback.sh` (the `--dra-fallback` Workflow on the GPU, and
+  on `dra.cpu` with the GPU held), `validate_server_dry_run.sh` (every rendered
+  document through `kubectl create --dry-run=server`), `validate_kueue_demo.sh`
+  (`kueue_demo_apply.sh`, the Kueue smoke and sample Jobs 05 and 06) and
+  `check_argo_lint_unparseable.sh` (offline). `validate_dra_quota_cascade.sh`
+  takes `JOB_SOURCE=compiler` for rendered GPU Jobs and `JOB_SOURCE=library` for
+  two 3-CPU Jobs under a CPU quota of 4. `scripts/experiment_env.py` prints the
+  stack lines these and `validate_live_cluster.sh` record: containerd, runc,
+  kernel, driver charts and values, GPU driver and Kueue's deviceClassMappings.
+- `validate_live_cluster.sh` passes the Argo step only when every DAG task has a
+  Succeeded Pod node, and prints the digest of its plan.
 - `scripts/kueue_device_class_mappings.py` adds `resources.deviceClassMappings`
   entries to `kueue-manager-config` and keeps the rest; comments outside the
   `resources` block survive whenever the edit parses back. It refuses a

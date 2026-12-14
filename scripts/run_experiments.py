@@ -103,10 +103,19 @@ class Experiment:
     only_by_name: bool = False
 
 
+# Prints the stack lines of the cluster harnesses' environment blocks.
+ENV_HELPER = "scripts/experiment_env.py"
+ARGO_DRA_INPUTS = (
+    "configs/mission_plans/validation_gpu_real.yaml",
+    "manifests/k8s/argo/00-workflow-executor-rbac.yaml",
+    ENV_HELPER,
+)
+
 EXPERIMENTS = [
     Experiment(
         name="live-cluster",
         script=Path("scripts/validate_live_cluster.sh"),
+        inputs=("configs/mission_plans/validation_live_cluster.yaml", ENV_HELPER),
         result_path=Path(
             "docs/experiments/results/live-cluster/run-{date}-k8s-{k8s}-kueue-{kueue}.txt"
         ),
@@ -156,10 +165,98 @@ EXPERIMENTS = [
         # 01's quota of one GPU and 03's two Jobs are the experiment.
         name="dra-quota-cascade",
         script=Path("scripts/validate_dra_quota_cascade.sh"),
-        inputs=("manifests/k8s/kueue/dra-paper-test/0[1-3]-*.yaml",),
+        inputs=("manifests/k8s/kueue/dra-paper-test/0[1-3]-*.yaml", ENV_HELPER),
+        env={"JOB_SOURCE": "manifest"},
         result_path=Path(
             "manifests/k8s/kueue/dra-paper-test/results/run-{date}-k8s-{k8s}-kueue-{kueue}.txt"
         ),
+    ),
+    Experiment(
+        # The cascade with the Job render-kueue writes for a real GPU plan, created twice,
+        # in place of the hand-written 03-jobs.yaml.
+        name="dra-quota-cascade-compiler",
+        script=Path("scripts/validate_dra_quota_cascade.sh"),
+        inputs=(
+            "manifests/k8s/kueue/dra-paper-test/01-namespace-and-queue.yaml",
+            "configs/mission_plans/validation_gpu_real.yaml",
+            ENV_HELPER,
+        ),
+        env={"JOB_SOURCE": "compiler"},
+        result_path=Path(
+            "manifests/k8s/kueue/dra-paper-test/results/"
+            "compiler-jobs-run-{date}-k8s-{k8s}-kueue-{kueue}.txt"
+        ),
+    ),
+    Experiment(
+        # Quota gating on CPU: 01's cpu quota of 4 against two library-rendered Jobs of 3
+        # CPUs each, with no WorkloadPriorityClass.
+        name="kueue-quota-gating",
+        script=Path("scripts/validate_dra_quota_cascade.sh"),
+        inputs=(
+            "manifests/k8s/kueue/dra-paper-test/01-namespace-and-queue.yaml",
+            "manifests/k8s/kueue/priority-ordering/plan-*.yaml",
+            ENV_HELPER,
+        ),
+        env={"JOB_SOURCE": "library"},
+        result_path=Path(
+            "docs/experiments/results/kueue-quota-gating/run-{date}-k8s-{k8s}-kueue-{kueue}.txt"
+        ),
+    ),
+    Experiment(
+        name="kueue-compiled-jobs",
+        script=Path("scripts/validate_kueue_compiled_jobs.sh"),
+        inputs=("configs/mission_plans/*.yaml", ENV_HELPER),
+        result_path=Path(
+            "docs/experiments/results/kueue-compiled-jobs/run-{date}-k8s-{k8s}-kueue-{kueue}.txt"
+        ),
+    ),
+    Experiment(
+        # The GPU-free arm of argo-dra-fallback on its own. No Kueue is involved.
+        name="argo-gpu-real",
+        script=Path("scripts/validate_argo_dra_fallback.sh"),
+        inputs=ARGO_DRA_INPUTS,
+        env={"ARMS": "free"},
+        result_path=Path("docs/experiments/results/argo-dra-fallback/gpu-real-{date}-k8s-{k8s}.txt"),
+    ),
+    Experiment(
+        name="argo-dra-fallback",
+        script=Path("scripts/validate_argo_dra_fallback.sh"),
+        inputs=ARGO_DRA_INPUTS,
+        env={"ARMS": "free held"},
+        result_path=Path("docs/experiments/results/argo-dra-fallback/run-{date}-k8s-{k8s}.txt"),
+    ),
+    Experiment(
+        # Kueue's Job webhook takes part in the dry run, so the path names its version.
+        name="server-dry-run",
+        script=Path("scripts/validate_server_dry_run.sh"),
+        inputs=("configs/mission_plans/*.yaml", ENV_HELPER),
+        result_path=Path(
+            "docs/experiments/results/server-dry-run/run-{date}-k8s-{k8s}-kueue-{kueue}.txt"
+        ),
+    ),
+    Experiment(
+        name="kueue-demo",
+        script=Path("scripts/validate_kueue_demo.sh"),
+        inputs=(
+            "manifests/k8s/kueue/0[0-6]-*.yaml",
+            "manifests/k8s/argo/00-workflow-executor-rbac.yaml",
+            "scripts/kueue_demo_apply.sh",
+            "scripts/kueue_integration_smoke.sh",
+            "configs/mission_plans/sample_gpu_cpu_fallback.yaml",
+            ENV_HELPER,
+        ),
+        result_path=Path(
+            "docs/experiments/results/kueue-demo/run-{date}-k8s-{k8s}-kueue-{kueue}.txt"
+        ),
+    ),
+    Experiment(
+        # No cluster: its environment is the argo CLI whose lint behaviour it records.
+        name="argo-lint-unparseable",
+        script=Path("scripts/check_argo_lint_unparseable.sh"),
+        inputs=("configs/mission_plans/validation_live_cluster.yaml",),
+        environment_marker=r"^[^\S\n]*argo CLI[^\S\n]*:[^\S\n]*(?:argo:[^\S\n]*)?v\d",
+        environment_description="the argo CLI version it ran",
+        result_path=Path("docs/experiments/results/{date}/argo-lint-unparseable.txt"),
     ),
     Experiment(
         # No Kueue is involved, so the result path names only the Kubernetes version.

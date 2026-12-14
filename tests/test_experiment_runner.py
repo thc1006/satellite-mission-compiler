@@ -439,3 +439,22 @@ def test_every_registered_input_pattern_matches_a_file():
     for exp in runner.EXPERIMENTS:
         for pattern in exp.inputs:
             assert sorted(REPO.glob(pattern)), f"{exp.name}: {pattern}"
+
+
+def test_experiments_sharing_a_script_differ_in_how_they_run_it():
+    """The cascade harness runs three experiments; an unset JOB_SOURCE would merge two."""
+    by_script: dict = {}
+    for exp in runner.EXPERIMENTS:
+        by_script.setdefault(exp.script, []).append(exp)
+    for script, exps in by_script.items():
+        if len(exps) > 1:
+            envs = [tuple(sorted(e.env.items())) for e in exps]
+            assert all(envs) and len(set(envs)) == len(envs), script
+
+
+def test_the_argo_lint_experiment_reads_the_cli_version():
+    (exp,) = [e for e in runner.EXPERIMENTS if e.name == "argo-lint-unparseable"]
+    import re
+
+    assert re.search(exp.environment_marker, "  argo CLI       : argo: v4.1.7\n", re.M)
+    assert not re.search(exp.environment_marker, "  argo CLI       : unknown\n", re.M)
