@@ -39,10 +39,15 @@ summary() {
   return 1
 }
 
+request_deletes() {
+  kubectl delete clusterqueue "${CQ}" --ignore-not-found --wait=false >/dev/null 2>&1
+  kubectl delete resourceflavor "${FLAVOR}" --ignore-not-found --wait=false >/dev/null 2>&1
+  kubectl delete namespace "${NS}" --ignore-not-found --wait=false >/dev/null 2>&1
+}
+
 delete_test_objects() {
-  kubectl delete namespace "${NS}" --ignore-not-found --wait=true --timeout=180s >/dev/null 2>&1
-  kubectl delete clusterqueue "${CQ}" --ignore-not-found >/dev/null 2>&1
-  kubectl delete resourceflavor "${FLAVOR}" --ignore-not-found >/dev/null 2>&1
+  request_deletes
+  kubectl wait --for=delete "namespace/${NS}" --timeout=180s >/dev/null 2>&1
 }
 
 # Ready means the rollout finished and the webhook answers a server-side dry run.
@@ -69,6 +74,8 @@ restore() {
     --patch-file "${BACKUP}/restore-configmap.json" >/dev/null 2>&1 || cm_patched=0
   kubectl -n "${KNS}" patch deployment "${DEPLOY}" --type=json \
     --patch-file "${BACKUP}/restore-deployment.json" >/dev/null 2>&1 || deploy_patched=0
+  # Before the rollout wait, which a SIGKILL from the runner's timeout may cut.
+  request_deletes
   echo "=== restore ==="
   [ "${cm_patched}" -eq 1 ] || echo "  ConfigMap patch failed"
   [ "${deploy_patched}" -eq 1 ] || echo "  Deployment patch failed"
