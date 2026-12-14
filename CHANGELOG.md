@@ -218,6 +218,9 @@
   it.
 
 ### Fixed
+- `manifests/k8s/kueue/06-sample-job-gpu.yaml` sets the `nvidia.com/gpu` limit.
+  Without it the API server refused the Job ("Limit must be set for non
+  overcommitable resources").
 - `scripts/ablation_study.py` and `scripts/benchmark_scaling.py` use the CLI's
   default bundle. They passed OPA the relative path `configs/policies` and failed
   when run from anywhere but the repository root.
