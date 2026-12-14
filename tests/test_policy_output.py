@@ -189,8 +189,9 @@ def test_opa_smoke_denies_what_the_cli_denies(tmp_path, change, rule):
     assert smoke.returncode != 0 and rule in smoke.stdout + smoke.stderr
 
 
+@pytest.mark.skipif(not opa_available(), reason="OPA CLI not installed")
 def test_opa_smoke_uses_python_bin_when_python_is_unset(tmp_path):
-    """demo_phase2.sh and the scripts it runs before opa_smoke.sh read PYTHON_BIN."""
+    """The scripts demo_phase2.sh runs before opa_smoke.sh read PYTHON_BIN."""
     import os
     import shutil
     import subprocess
