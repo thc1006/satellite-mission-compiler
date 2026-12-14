@@ -29,18 +29,20 @@ stop_watchers() {
   WATCH_PIDS=""
 }
 
+# Signals are ignored from here on, and the cluster-scoped deletes go out before
+# the namespace wait, so a later signal or the runner's SIGKILL cannot skip them.
 cleanup() {
+  trap '' INT TERM HUP
   stop_watchers
+  kubectl delete clusterqueue "${CQ}" --ignore-not-found --wait=false >/dev/null 2>&1
+  kubectl delete resourceflavor "${FLAVOR}" --ignore-not-found --wait=false >/dev/null 2>&1
   kubectl delete namespace "${NS}" --ignore-not-found --wait=true --timeout=180s >/dev/null 2>&1
-  kubectl delete clusterqueue "${CQ}" --ignore-not-found >/dev/null 2>&1
-  kubectl delete resourceflavor "${FLAVOR}" --ignore-not-found >/dev/null 2>&1
   rm -rf "${WORK}"
 }
 trap cleanup EXIT
-# Signals end the run through the EXIT trap; repeats cannot cut its cleanup short.
-trap 'trap "" INT TERM HUP; exit 130' INT
-trap 'trap "" INT TERM HUP; exit 143' TERM
-trap 'trap "" INT TERM HUP; exit 129' HUP
+trap 'exit 130' INT
+trap 'exit 143' TERM
+trap 'exit 129' HUP
 
 render() {
   sed -E \
