@@ -127,6 +127,8 @@
 
 ### Added
 - pytest-xdist in the dev extra; `pytest -n 4` runs the suite in parallel.
+- `scripts/benchmark_scaling.py` also prints Table V: Render (argo + kueue),
+  Total (all phases summed per iteration) and parse share.
 - `render-argo --argo-lint`, an opt-in gate that renders into a staging directory,
   lints the set the output directory will hold, and publishes only if the linter
   accepts. The set linted is what the directory holds afterwards: what is there
@@ -177,6 +179,9 @@
   because `argo submit` drops the ResourceClaimTemplate document.
 
 ### Fixed
+- `scripts/ablation_study.py` and `scripts/benchmark_scaling.py` use the CLI's
+  default bundle. They passed OPA the relative path `configs/policies` and failed
+  when run from anywhere but the repository root.
 - The CPU leg of a `--dra-fallback` claim requests one CPU (`dra.cpu/cpu: 1`).
   Without a count it took every unreserved CPU of the NUMA-node device. On a
   node with one NUMA node that leaves no CPU for other containers, which
