@@ -143,6 +143,9 @@ jobs:
       - name: Golden evals
         run: python3 -m orbital_mission_compiler.eval_runner
 
+      - name: Rego unit tests
+        run: opa test --fail-on-empty -v src/orbital_mission_compiler/policies tests/rego
+
       - name: OPA smoke (valid plans pass, deny fixtures are rejected)
         run: |
           # opa_smoke.sh now gates on the decision, so a plan that the policy
