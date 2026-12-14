@@ -122,7 +122,7 @@ borrowing, which read the same field, are not exercised by this repository's liv
 
 ### Output directory flags
 
-`render-argo` and `render-kueue` publish into `--output-dir` under a lock, so two renders into one directory do not overwrite each other. `--help` on either command gives the details.
+`render-argo` and `render-kueue` publish into `--output-dir` under a lock, so two renders into one directory publish one at a time. `--help` on either command gives the details.
 
 | Flag | Command | What it does |
 |---|---|---|
@@ -152,7 +152,7 @@ docs/                           Architecture and research documents
 
 ## ORCHIDE alignment
 
-This project is grounded in the KubeCon EU 2026 presentation "Bringing Cloud-Native PaaS to Space" and ORCHIDE deliverables D2.2/D3.1. [docs/14_traceability_matrix.md](docs/14_traceability_matrix.md) maps 58 schema fields, enum values, policy rules and resource-hint keys to a slide or document section: 43 trace to ORCHIDE, and 15 are marked author-imposed. See [docs/00_transcript_grounding.md](docs/00_transcript_grounding.md) and [docs/13_market_positioning.md](docs/13_market_positioning.md).
+This project is grounded in the KubeCon EU 2026 presentation "Bringing Cloud-Native PaaS to Space" and ORCHIDE deliverables D2.2/D3.1. [docs/14_traceability_matrix.md](docs/14_traceability_matrix.md) maps each schema field, enum value, policy rule and resource-hint key to an ORCHIDE slide or document section, or marks it author-imposed. See [docs/00_transcript_grounding.md](docs/00_transcript_grounding.md) and [docs/13_market_positioning.md](docs/13_market_positioning.md).
 
 | This project (ground-side) | ORCHIDE (onboard) |
 |---|---|

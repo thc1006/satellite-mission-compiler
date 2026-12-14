@@ -110,5 +110,5 @@
 ### 更新 (2026-12-12)
 - 時間線衝突檢測已實作：`compiler.py` 的 `analyze_timeline_conflicts`，MCP 工具 `check_timeline_conflicts` 也用它。
 - 已做效能量測：`scripts/benchmark_scaling.py`、`scripts/benchmark_policy_engines.py`，結果在 `docs/experiments/`。
-- 「核心邏輯 ~670 行」是 2026-04-02 的數字；現在 `compiler.py` 2283 行、`cli.py` 1988 行。
-- 名稱截斷的差異已不存在：兩個 renderer 用同一個 `workflow_name`，Kueue Job 的 `generateName` 是它截到 62 字元再加 `-`。
+- 「核心邏輯 ~670 行」是 2026-04-02 的數字，已不適用。
+- 名稱截斷：兩個 renderer 用同一個 `workflow_name`；Kueue Job 的 `generateName` 把它截到 62 字元再加 `-`，所以 63 字元的名稱會少掉最後一個字元。
