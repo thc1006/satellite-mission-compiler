@@ -15,11 +15,11 @@ dependencies = [
 
 [project.optional-dependencies]
 dev = [
-  "build==1.2.2.post1",
-  "pytest==9.0.2",
-  "pytest-cov==6.0.0",
+  "build==1.6.1",
+  "pytest==9.2.0",
+  "pytest-cov==7.1.0",
   "pytest-xdist==3.9.0",
-  "ruff==0.15.8",
+  "ruff==0.17.6",
   "mypy==2.4.1",
   "types-PyYAML==6.0.12.20250915",
 ]
