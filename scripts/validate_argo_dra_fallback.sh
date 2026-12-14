@@ -19,6 +19,8 @@ WORK="$(mktemp -d)"
 WATCH_PID=""
 PASS=0
 FAIL=0
+CLEANED=0
+CLEANUP_FAILED=0
 
 report() {
   if [ "$1" = PASS ]; then PASS=$((PASS + 1)); else FAIL=$((FAIL + 1)); fi
@@ -30,12 +32,27 @@ stop_watch() {
   WATCH_PID=""
 }
 
+# Signals are ignored from here on, so a later one cannot cut the namespace delete short.
 cleanup() {
+  trap '' INT TERM HUP
+  [ "${CLEANED}" -eq 0 ] || return 0
+  CLEANED=1
   stop_watch
   kubectl delete namespace "${NS}" --ignore-not-found --wait=true --timeout=180s >/dev/null 2>&1
   rm -rf "${WORK}"
+  local left
+  if ! left="$(kubectl get "namespace/${NS}" --ignore-not-found -o name 2>/dev/null)"; then
+    CLEANUP_FAILED=1
+    echo "cleanup: could not check what run ${RUN_ID} left behind" >&2
+  elif [ -n "${left}" ]; then
+    CLEANUP_FAILED=1
+    echo "cleanup: still present: $(printf '%s' "${left}" | tr '\n' ' ')" >&2
+  fi
 }
 trap cleanup EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
+trap 'exit 129' HUP
 
 # Driver, device and consumed capacity of the claim, as last seen allocated. A claim
 # generated for a step Pod can be gone by the time the Workflow finishes, so the
@@ -252,8 +269,12 @@ for a in ${ARMS}; do
   arm "${a}"
 done
 
+cleanup
 echo
 echo "PASS: ${PASS}  FAIL: ${FAIL}"
-if [ "${FAIL}" -eq 0 ]; then echo "RESULT: PASS"; exit 0; fi
-echo "RESULT: FAIL"
-exit 1
+if [ "${FAIL}" -ne 0 ]; then echo "RESULT: FAIL"; exit 1; fi
+if [ "${CLEANUP_FAILED}" -ne 0 ]; then
+  echo "RESULT: PASS, CLEANUP FAILED -- objects from this run may remain"; exit 3
+fi
+echo "RESULT: PASS"
+exit 0

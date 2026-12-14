@@ -12,8 +12,11 @@ NS=orbital-demo
 DEMO_FILES=("${KUEUE}"/0[0-4]-*.yaml "${HERE}/manifests/k8s/argo/00-workflow-executor-rbac.yaml")
 WORK="$(mktemp -d)"
 JOBS=""
+LAST_APPLIED='{.metadata.annotations.kubectl\.kubernetes\.io/last-applied-configuration}'
 PASS=0
 FAIL=0
+CLEANED=0
+CLEANUP_FAILED=0
 
 report() {
   if [ "$1" = PASS ]; then PASS=$((PASS + 1)); else FAIL=$((FAIL + 1)); fi
@@ -21,28 +24,41 @@ report() {
 }
 
 # Deletes the sample Jobs, then the demo objects this run created, in reverse order, and
-# leaves the ones that existed as they were.
+# leaves the ones that existed as they were. Signals are ignored from here on.
 cleanup() {
-  local obj
+  trap '' INT TERM HUP
+  [ "${CLEANED}" -eq 0 ] || return 0
+  CLEANED=1
+  local obj left=""
   for obj in ${JOBS}; do
     kubectl delete job "${obj}" -n "${NS}" --cascade=foreground --wait=true --timeout=120s >/dev/null 2>&1
+    left="${left}$(kubectl get job "${obj}" -n "${NS}" --ignore-not-found -o name 2>/dev/null) "
   done
   # kubectl apply adds its last-applied annotation to an object that lacks it.
   while read -r obj; do
     # shellcheck disable=SC2086  # "kind/name" and, if namespaced, "-n ns"
     kubectl annotate ${obj} kubectl.kubernetes.io/last-applied-configuration- >/dev/null 2>&1 \
       && echo "  removed the last-applied annotation kubectl apply added to ${obj}"
-  done <"${WORK}/unannotated"
-  if [ -s "${WORK}/created" ]; then
-    tac "${WORK}/created" | while read -r obj; do
-      # shellcheck disable=SC2086  # "kind/name" and, if namespaced, "-n ns"
-      kubectl delete ${obj} --ignore-not-found --wait=true --timeout=120s >/dev/null 2>&1 \
-        && echo "  deleted ${obj}, which this run created"
-    done
-  fi
+    # shellcheck disable=SC2086
+    [ -z "$(kubectl get ${obj} -o "jsonpath=${LAST_APPLIED}" 2>/dev/null)" ] || left="${left}${obj}(annotation) "
+  done < <(cat "${WORK}/unannotated" 2>/dev/null)
+  while read -r obj; do
+    # shellcheck disable=SC2086  # "kind/name" and, if namespaced, "-n ns"
+    kubectl delete ${obj} --ignore-not-found --wait=true --timeout=120s >/dev/null 2>&1 \
+      && echo "  deleted ${obj}, which this run created"
+    # shellcheck disable=SC2086
+    left="${left}$(kubectl get ${obj} --ignore-not-found -o name 2>/dev/null) "
+  done < <(tac "${WORK}/created" 2>/dev/null)
   rm -rf "${WORK}"
+  if [ -n "${left// /}" ]; then
+    CLEANUP_FAILED=1
+    echo "cleanup: still present: ${left}" >&2
+  fi
 }
 trap cleanup EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
+trap 'exit 129' HUP
 
 # $1 a Job name: the Workload's Admitted status and resource usage, by job UID.
 admission() {
@@ -103,7 +119,6 @@ echo
 echo "=== kueue_demo_apply.sh ==="
 : >"${WORK}/created"
 : >"${WORK}/unannotated"
-LAST_APPLIED='{.metadata.annotations.kubectl\.kubernetes\.io/last-applied-configuration}'
 for f in "${DEMO_FILES[@]}"; do
   "${PYTHON_BIN}" - "${f}" <<'PY' | while read -r obj ns; do
 import sys, yaml
@@ -185,8 +200,12 @@ for sample in 05-sample-job-cpu 06-sample-job-gpu; do
   kubectl delete job "${job}" -n "${NS}" --cascade=foreground --wait=true --timeout=120s >/dev/null 2>&1
 done
 
+cleanup
 echo
 echo "PASS: ${PASS}  FAIL: ${FAIL}"
-if [ "${FAIL}" -eq 0 ]; then echo "RESULT: PASS"; exit 0; fi
-echo "RESULT: FAIL"
-exit 1
+if [ "${FAIL}" -ne 0 ]; then echo "RESULT: FAIL"; exit 1; fi
+if [ "${CLEANUP_FAILED}" -ne 0 ]; then
+  echo "RESULT: PASS, CLEANUP FAILED -- objects from this run may remain"; exit 3
+fi
+echo "RESULT: PASS"
+exit 0
