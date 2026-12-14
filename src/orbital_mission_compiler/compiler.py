@@ -222,13 +222,9 @@ class _StrictLoader(yaml.SafeLoader):
     def _refuse_repeated_keys(self, node: yaml.MappingNode, deep: bool, visiting: set[int]) -> None:
         """Raise if this mapping, or a mapping it merges in, repeats a key.
 
-        Scanned before any merge source is flattened in. Flattening first
-        conflates two different things: a key written twice, which is the
-        ambiguity worth refusing, and a merge override, which is how YAML says
-        "take these defaults and change this one". `<<: *defaults` followed by
-        an explicit `priority:` leaves two `priority` entries in the flattened
-        node, and rejecting that would refuse a document whose meaning YAML
-        defines precisely.
+        Only keys written in one mapping count. `<<: *defaults` followed by an
+        explicit `priority:` is a merge override, which YAML defines, not a
+        repeated key.
 
         A merge source is a mapping the author wrote too, so it is scanned in
         its own right. `flatten_mapping` splices its pairs in without ever
@@ -288,9 +284,10 @@ class _StrictLoader(yaml.SafeLoader):
     def _merged_pairs(
         self, node: yaml.MappingNode, visiting: set[int]
     ) -> list[tuple[yaml.Node, yaml.Node]]:
-        """The node's own pairs, after the pairs it inherits: for each other key,
-        from the first merge source that has it. Resolved once per mapping, so
-        an alias used many times costs no more than once."""
+        """The node's pairs with its merges resolved: an inherited key takes the
+        value of the first source that has it and its own value over that. Keys
+        keep the order PyYAML 6.0.2 gave them. Resolved once per mapping, so an
+        alias used many times costs no more than once."""
         if not hasattr(self, "_resolved_mappings"):
             self._resolved_mappings = {}
         if id(node) in self._resolved_mappings:
@@ -309,15 +306,14 @@ class _StrictLoader(yaml.SafeLoader):
             if key_node.tag == "tag:yaml.org,2002:value":
                 key_node.tag = "tag:yaml.org,2002:str"
             own.append((key_node, value_node))
-        taken = {self._merge_identity(key_node) for key_node, _ in own}
-        inherited = []
-        for source in sources:
+        # A later write keeps the key's place and replaces its value.
+        resolved: dict[Any, tuple[yaml.Node, yaml.Node]] = {}
+        for source in reversed(sources):
             for key_node, value_node in self._merged_pairs(source, visiting | {id(node)}):
-                identity = self._merge_identity(key_node)
-                if identity not in taken:
-                    taken.add(identity)
-                    inherited.append((key_node, value_node))
-        pairs = inherited + own
+                resolved[self._merge_identity(key_node)] = (key_node, value_node)
+        for key_node, value_node in own:
+            resolved[self._merge_identity(key_node)] = (key_node, value_node)
+        pairs = list(resolved.values())
         self._resolved_mappings[id(node)] = (node, pairs)
         return pairs
 

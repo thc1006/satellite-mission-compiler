@@ -313,16 +313,36 @@ def test_the_first_merge_source_wins_whatever_the_key_length(key):
     assert _yaml.load(text, Loader=_StrictLoader)["c"] == {key: 1}
 
 
-def test_an_alias_merged_many_times_is_resolved_once():
-    """Each level merges the previous one twice: 2**29 paths, 30 keys."""
+def test_an_alias_merged_many_times_is_resolved_once(monkeypatch):
+    """Each level defines an anchor inside the next and merges it twice: 2**21
+    paths. Nothing is flattened before the top mapping is, so only resolving
+    each mapping once keeps this linear."""
     import yaml as _yaml
 
     from orbital_mission_compiler.compiler import _StrictLoader
 
-    text = "l0: &l0 {k0: 0}\n" + "".join(
-        f"l{i}: &l{i} {{<<: [*l{i - 1}, *l{i - 1}], k{i}: {i}}}\n" for i in range(1, 30)
-    )
-    assert len(_yaml.load(text, Loader=_StrictLoader)["l29"]) == 30
+    text = "{k0: 0}"
+    for i in range(1, 22):
+        text = f"{{<<: [&l{i} {text}, *l{i}], k{i}: {i}}}"
+    calls = []
+    resolve = _StrictLoader._merged_pairs
+    monkeypatch.setattr(_StrictLoader, "_merged_pairs",
+                        lambda self, *a: calls.append(1) or resolve(self, *a))
+    assert len(_yaml.load("top: " + text + "\n", Loader=_StrictLoader)["top"]) == 22
+    assert len(calls) < 100
+
+
+@pytest.mark.parametrize("text, problem", [
+    ("s: {<<: 5, k: 1}\n", "expected a mapping or list of mappings for merging"),
+    ("s: {<<: [{k: 1}, 5]}\n", "expected a mapping for merging, but found scalar"),
+])
+def test_a_merge_value_that_is_not_a_mapping_is_refused(text, problem):
+    import yaml as _yaml
+
+    from orbital_mission_compiler.compiler import _StrictLoader
+
+    with pytest.raises(_yaml.constructor.ConstructorError, match=problem):
+        _yaml.load(text, Loader=_StrictLoader)
 
 
 def test_a_key_written_twice_inside_a_merge_source_is_still_a_duplicate():
@@ -372,15 +392,8 @@ def test_a_key_written_twice_inside_a_merge_source_is_still_a_duplicate():
 
 
 def test_an_inherited_key_overridden_and_then_reused_is_not_a_duplicate():
-    """The scan reads each mapping once, and it has to.
-
-    `flatten_mapping` splices a merge source's pairs into the front of the
-    mapping that merges it and leaves them there, so a mapping that overrides an
-    inherited key really does hold that key twice afterwards. Reading it again
-    as some later mapping's merge source reports the override as a duplicate --
-    and the pattern that breaks is the one merge keys exist for: shared step
-    defaults, specialised once, used by more than one step.
-    """
+    """Shared step defaults, specialised once and reused by more than one
+    step: the pattern merge keys exist for."""
     import yaml as _yaml
 
     from orbital_mission_compiler.compiler import _StrictLoader

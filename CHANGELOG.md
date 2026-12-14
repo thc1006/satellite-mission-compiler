@@ -7,7 +7,9 @@
   October 2026. PyYAML is 6.0.4, pydantic 2.14.4 (2.12.5's pydantic-core has no
   3.15 wheel), fastmcp 4.2.7 and mypy 2.4.1. `uv.lock` records the full set, and
   `uv sync --locked --extra dev --extra mcp` installs it. The suite passes on
-  3.12, 3.13, 3.14 and 3.15.
+  3.12, 3.13, 3.14 and 3.15. PyYAML 6.0.4 matches merged keys by string
+  identity, so `<<: [*a, *b]` would take a's `p` but b's `priority`; the plan
+  loader resolves merge keys itself and loads plans as 6.0.2 did.
 - A YAML merge key followed by an explicit key is accepted again. Scanning for
   duplicates after the merge source was flattened in conflated an override with a
   key written twice, and rejected a document whose meaning YAML defines. The
@@ -171,10 +173,6 @@
   because `argo submit` drops the ResourceClaimTemplate document.
 
 ### Fixed
-- When two merge sources share a key, the first one wins, as YAML defines.
-  PyYAML 6.0.4 matches merged keys by string identity, which only one-character
-  strings share, so `<<: [*a, *b]` took a's `p` but b's `priority` and loaded
-  without a warning. The plan loader now resolves merges itself.
 - The CPU leg of a `--dra-fallback` claim requests one CPU (`dra.cpu/cpu: 1`).
   Without a count it took every unreserved CPU of the NUMA-node device. On a
   node with one NUMA node that leaves no CPU for other containers, which
