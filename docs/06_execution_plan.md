@@ -14,7 +14,7 @@ Build the ground-side ORCHIDE-aligned mission plan compiler: schema validation â
 | 3A | Policy negative tests (12 tests, 10 deny rules) | Done |
 | 3B | Golden eval expansion (6-field comparison) | Done |
 | 3C | Hera dead dependency removed | Done |
-| 3D | Python version alignment (>=3.10) | Done |
+| 3D | Python version alignment (>=3.12) | Done |
 | 4A | Kueue workload renderer + CLI + 3 tests | Done |
 | 4B | Kueue cluster integration smoke (admission confirmed) | Done |
 
