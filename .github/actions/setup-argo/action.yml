@@ -1,8 +1,7 @@
 name: Set up the Argo CLI
 description: >-
   Install a pinned Argo CLI, checksum-verified on every run, and put it on PATH.
-  The Argo smoke's only real gate is `argo lint`; without the CLI it would skip
-  the lint and still pass.
+  The Argo smoke's only real gate is `argo lint`.
 
 inputs:
   version:
