@@ -130,6 +130,10 @@
   which class each one is checked against.
 
 ### Added
+- `scripts/validate_dra_unified.sh` runs the dra-unified demos 1-3 and the
+  compiler's `--dra-fallback` output as one run with a pass condition each, under
+  run-specific names. A failed teardown ends it at exit 3 with
+  `RESULT: PASS, CLEANUP FAILED`. `run_experiments.py --only dra-unified` runs it.
 - pytest-xdist in the dev extra; `pytest -n 4` runs the suite in parallel.
 - `scripts/benchmark_scaling.py` also prints Table V: Render (argo + kueue),
   Total (all phases summed per iteration) and parse share.
