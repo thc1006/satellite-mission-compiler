@@ -315,8 +315,8 @@ def test_the_first_merge_source_wins_whatever_the_key_length(key):
 
 def test_an_alias_merged_many_times_is_resolved_once(monkeypatch):
     """Each level defines an anchor inside the next and merges it twice: 2**21
-    paths. Nothing is flattened before the top mapping is, so only resolving
-    each mapping once keeps this linear."""
+    paths. Nothing is flattened before the top mapping is, so the duplicate scan
+    and the merge resolution must each visit a mapping once."""
     import yaml as _yaml
 
     from orbital_mission_compiler.compiler import _StrictLoader
@@ -324,12 +324,32 @@ def test_an_alias_merged_many_times_is_resolved_once(monkeypatch):
     text = "{k0: 0}"
     for i in range(1, 22):
         text = f"{{<<: [&l{i} {text}, *l{i}], k{i}: {i}}}"
-    calls = []
-    resolve = _StrictLoader._merged_pairs
-    monkeypatch.setattr(_StrictLoader, "_merged_pairs",
-                        lambda self, *a: calls.append(1) or resolve(self, *a))
+    calls = {"scan": 0, "resolve": 0}
+    scan, resolve = _StrictLoader._refuse_repeated_keys, _StrictLoader._merged_pairs
+
+    def counted(name, method):
+        def call(self, *a):
+            calls[name] += 1
+            return method(self, *a)
+        return call
+
+    monkeypatch.setattr(_StrictLoader, "_refuse_repeated_keys", counted("scan", scan))
+    monkeypatch.setattr(_StrictLoader, "_merged_pairs", counted("resolve", resolve))
     assert len(_yaml.load("top: " + text + "\n", Loader=_StrictLoader)["top"]) == 22
-    assert len(calls) < 100
+    assert calls["scan"] < 100 and calls["resolve"] < 100, calls
+
+
+def test_merged_keys_keep_the_order_pyyaml_6_0_2_gave_them():
+    """An override keeps the inherited key's place, and with `[*a, *b]` b's keys
+    come first; rendered manifests depend on that order."""
+    import yaml as _yaml
+
+    from orbital_mission_compiler.compiler import _StrictLoader
+
+    text = ("a: &a {x: 1, k: 1}\nb: &b {y: 2, k: 2}\n"
+            "s: {<<: [*a, *b], z: 3, x: 9}\n")
+    assert list(_yaml.load(text, Loader=_StrictLoader)["s"].items()) == [
+        ("y", 2), ("k", 1), ("x", 9), ("z", 3)]
 
 
 @pytest.mark.parametrize("text, problem", [
