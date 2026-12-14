@@ -226,6 +226,17 @@
 - CI installs the pinned Argo CLI and lints with it. The Argo smoke previously
   printed "argo CLI not found; skipped argo lint" and still passed, so its only
   real gate never ran.
+- The `--dra-fallback` help and warning, the README and the DRA docs state the
+  rule instead of quoting Kueue: Kueue does not admit a `firstAvailable` request
+  whose alternatives map to different logical resources, as the GPU and CPU legs
+  do. The quoted message was the one Kueue v0.17.3, v0.18.3 and v0.19.0 give for
+  any `firstAvailable` request. v0.21 counts one whose alternatives ask for the
+  same count and map to a single resource, and refuses this claim with a
+  different message.
+- The README said Kueue rejects a Job whose `kueue.x-k8s.io/priority-class` names
+  a WorkloadPriorityClass that does not exist. On Kueue v0.21.1 the Job is
+  created and stays suspended with no Workload; in three runs the Workload
+  appeared 0.51 to 1.04 s after `kubectl create` of the class started.
 
 ## v0.5.0 (2026-07-29)
 

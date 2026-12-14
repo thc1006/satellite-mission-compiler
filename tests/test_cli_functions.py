@@ -91,8 +91,8 @@ def test_cmd_render_kueue(tmp_path, capsys):
 
 def test_cmd_render_kueue_dra_fallback_job_uses_exactly_not_first_available(tmp_path, capsys):
     """End-to-end: render-kueue --dra-fallback emits the scheduler-route
-    firstAvailable RCT, but the Kueue Job references the exactly RCT. Kueue rejects
-    firstAvailable as Inadmissible, so the Job must never reference it.
+    firstAvailable RCT, but the Kueue Job references the exactly RCT. Kueue does not
+    admit the GPU-or-CPU firstAvailable claim, so the Job must never reference it.
 
     The two claims also go to separate files. A single file holding both reads as
     though the admitted Job falls back, and applying it creates a claim template
