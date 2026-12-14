@@ -187,3 +187,23 @@ def test_opa_smoke_denies_what_the_cli_denies(tmp_path, change, rule):
     )
     assert cli.returncode != 0 and rule in cli.stdout
     assert smoke.returncode != 0 and rule in smoke.stdout + smoke.stderr
+
+
+def test_opa_smoke_uses_python_bin_when_python_is_unset(tmp_path):
+    """demo_phase2.sh and the scripts it runs before opa_smoke.sh read PYTHON_BIN."""
+    import os
+    import shutil
+    import subprocess
+
+    fake = tmp_path / "bin"
+    fake.mkdir()
+    (fake / "python3").write_text("#!/bin/sh\nexit 97\n")
+    (fake / "python3").chmod(0o755)
+    env = {k: v for k, v in os.environ.items() if k != "PYTHON"}
+    env["PATH"] = os.pathsep.join([str(fake), os.path.dirname(shutil.which("opa") or ""), "/usr/bin", "/bin"])
+    env["PYTHON_BIN"] = sys.executable
+    smoke = subprocess.run(
+        ["bash", "scripts/opa_smoke.sh", "configs/mission_plans/sample_minimal_cpu.yaml"],
+        env=env, capture_output=True, text=True,
+    )
+    assert smoke.returncode == 0, smoke.stdout + smoke.stderr
