@@ -416,3 +416,26 @@ def test_every_registered_result_path_is_a_template_that_names_its_run():
     for exp in runner.EXPERIMENTS:
         assert exp.result_path is not None, exp.name
         assert "{date}" in str(exp.result_path), exp.name
+
+
+def test_a_bare_run_leaves_out_what_runs_only_by_name(monkeypatch):
+    """kueue-merged-mapping rewrites Kueue's configuration; running everything must not."""
+    plain = runner.Experiment(name="plain", script=Path("scripts/x.sh"))
+    named = runner.Experiment(name="named", script=Path("scripts/y.sh"), only_by_name=True)
+    monkeypatch.setattr(runner, "EXPERIMENTS", [plain, named])
+
+    assert runner.select(set()) == [plain]
+    assert runner.select({"named"}) == [named]
+    assert runner.select({"plain", "named"}) == [plain, named]
+
+
+def test_the_merged_mapping_experiment_runs_only_by_name():
+    assert "kueue-merged-mapping" in {e.name for e in runner.EXPERIMENTS}
+    assert "kueue-merged-mapping" not in {e.name for e in runner.select(set())}
+
+
+def test_every_registered_input_pattern_matches_a_file():
+    """A pattern that matches nothing is otherwise reported only after the run."""
+    for exp in runner.EXPERIMENTS:
+        for pattern in exp.inputs:
+            assert sorted(REPO.glob(pattern)), f"{exp.name}: {pattern}"
