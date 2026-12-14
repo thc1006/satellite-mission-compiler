@@ -39,10 +39,15 @@ summary() {
   return 1
 }
 
+request_deletes() {
+  kubectl delete clusterqueue "${CQ}" --ignore-not-found --wait=false >/dev/null 2>&1
+  kubectl delete resourceflavor "${FLAVOR}" --ignore-not-found --wait=false >/dev/null 2>&1
+  kubectl delete namespace "${NS}" --ignore-not-found --wait=false >/dev/null 2>&1
+}
+
 delete_test_objects() {
-  kubectl delete namespace "${NS}" --ignore-not-found --wait=true --timeout=180s >/dev/null 2>&1
-  kubectl delete clusterqueue "${CQ}" --ignore-not-found >/dev/null 2>&1
-  kubectl delete resourceflavor "${FLAVOR}" --ignore-not-found >/dev/null 2>&1
+  request_deletes
+  kubectl wait --for=delete "namespace/${NS}" --timeout=180s >/dev/null 2>&1
 }
 
 # Ready means the rollout finished and the webhook answers a server-side dry run.
@@ -63,11 +68,17 @@ EOF
 restore() {
   [ "${CHANGED}" -eq 1 ] && [ "${RESTORED}" -eq 0 ] || return 0
   RESTORED=1
-  echo "=== restore ==="
+  local cm_patched=1 deploy_patched=1
+  # Both patches go out before anything is printed.
   kubectl -n "${KNS}" patch configmap "${CM}" --type=json \
-    --patch-file "${BACKUP}/restore-configmap.json" >/dev/null || echo "  ConfigMap patch failed"
+    --patch-file "${BACKUP}/restore-configmap.json" >/dev/null 2>&1 || cm_patched=0
   kubectl -n "${KNS}" patch deployment "${DEPLOY}" --type=json \
-    --patch-file "${BACKUP}/restore-deployment.json" >/dev/null || echo "  Deployment patch failed"
+    --patch-file "${BACKUP}/restore-deployment.json" >/dev/null 2>&1 || deploy_patched=0
+  # Before the rollout wait, which a SIGKILL from the runner's timeout may cut.
+  request_deletes
+  echo "=== restore ==="
+  [ "${cm_patched}" -eq 1 ] || echo "  ConfigMap patch failed"
+  [ "${deploy_patched}" -eq 1 ] || echo "  Deployment patch failed"
   if wait_ready; then
     report PASS "restore: controller Ready ($(kubectl -n "${KNS}" get pods -l control-plane=controller-manager -o jsonpath='{.items[*].metadata.name}'))"
   else
@@ -91,15 +102,21 @@ PY2
   done
 }
 
+# Restoring Kueue comes first and must finish: a second signal, or a stdout
+# whose reader has gone, would otherwise stop it.
 on_exit() {
-  delete_test_objects
+  local status=$?
+  trap '' PIPE INT TERM HUP
+  case "${status}" in 129|130|141|143) report FAIL "interrupted (exit ${status})" ;; esac
   restore
+  delete_test_objects
   [ "${FINISHED}" -eq 1 ] || summary
   rm -rf "${WORK}"
 }
 trap on_exit EXIT
 trap 'exit 129' HUP
 trap 'exit 130' INT
+trap 'exit 141' PIPE
 trap 'exit 143' TERM
 
 render() {
@@ -123,7 +140,7 @@ pod_allocation() {
 
 # Submit the dra-unified firstAvailable Job and record what Kueue and the scheduler do.
 probe() {
-  local label="$1" job uid admitted="" pod
+  local label="$1" job uid admitted="" pod="" charged allocation usage
   echo "=== ${label} ==="
   job="$(render 05-firstavailable-job-kueue.yaml | kubectl create -f - -o jsonpath='{.metadata.name}')"
   uid="$(kubectl get job "${job}" -n "${NS}" -o jsonpath='{.metadata.uid}')"
@@ -134,8 +151,9 @@ probe() {
     sleep 2
   done
   conditions "${uid}" | sed 's/^/  /'
-  echo "  charged: $(kubectl get workloads -n "${NS}" -l "kueue.x-k8s.io/job-uid=${uid}" \
+  charged="$(kubectl get workloads -n "${NS}" -l "kueue.x-k8s.io/job-uid=${uid}" \
     -o jsonpath='{.items[0].status.admission.podSetAssignments[0].resourceUsage}' 2>/dev/null)"
+  echo "  charged: ${charged}"
   echo "  requested: $(kubectl get workloads -n "${NS}" -l "kueue.x-k8s.io/job-uid=${uid}" \
     -o jsonpath='{.items[0].status.resourceRequests}' 2>/dev/null)"
   if [ "${admitted}" = True ]; then
@@ -146,11 +164,18 @@ probe() {
     done
     kubectl wait --for=condition=Ready "pod/${pod}" -n "${NS}" --timeout=120s >/dev/null 2>&1 \
       || echo "  ${pod} not Ready: $(kubectl get pod "${pod}" -n "${NS}" -o jsonpath='{.status.conditions[?(@.type=="PodScheduled")].message}' 2>/dev/null)"
-    echo "  pod ${pod}: $(pod_allocation "${pod}")"
+    allocation="$(pod_allocation "${pod}")"
+    echo "  pod ${pod}: ${allocation}"
     # Read after the Pod is Ready: read at admission it showed 0 while the Workload held quota.
-    echo "  ClusterQueue usage: $(kubectl get clusterqueue "${CQ}" \
+    usage="$(kubectl get clusterqueue "${CQ}" \
       -o jsonpath='{range .status.flavorsUsage[*].resources[*]}{.name}={.total} {end}' 2>/dev/null)"
-    report PASS "${label}: admitted; charge, usage and allocation recorded"
+    echo "  ClusterQueue usage: ${usage}"
+    if [ -n "${pod}" ] && [ -n "${allocation}" ] && [ -n "${charged}" ] \
+        && [[ "${usage}" == *"${MERGED}=1"* ]]; then
+      report PASS "${label}: admitted; charge, usage and allocation recorded"
+    else
+      report FAIL "${label}: admitted, but the Pod, its device, the charge or the usage is missing"
+    fi
   elif conditions "${uid}" | grep -q '^QuotaReserved=False'; then
     report PASS "${label}: not admitted after 90s; conditions recorded"
   else

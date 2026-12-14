@@ -22,10 +22,14 @@ report() {
 }
 
 cleanup() {
+  trap '' INT TERM HUP
   kubectl delete namespace "${NS}" --ignore-not-found --wait=true --timeout=180s >/dev/null 2>&1
   rm -rf "${WORK}"
 }
 trap cleanup EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
+trap 'exit 129' HUP
 
 # $1 pod, $2 image, $3 claim template, $4 shell command. Waits for Ready.
 make_pod() {

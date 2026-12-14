@@ -17,19 +17,40 @@ FLAVOR="dra-unified-flavor-${RUN_ID}"
 WORK="$(mktemp -d)"
 PASS=0
 FAIL=0
+CLEANED=0
+CLEANUP_FAILED=0
 
 report() {
   if [ "$1" = PASS ]; then PASS=$((PASS + 1)); else FAIL=$((FAIL + 1)); fi
   printf '%s: %s\n' "$1" "$2"
 }
 
+# Signals are ignored from here on, and every delete is sent before any wait, so
+# neither a second Ctrl-C nor the runner's SIGKILL can leave an object unrequested.
+# Kueue keeps the ClusterQueue until no Workload in it holds quota.
 cleanup() {
-  kubectl delete namespace "${NS}" --ignore-not-found --wait=true --timeout=180s >/dev/null 2>&1
-  kubectl delete clusterqueue "${CQ}" --ignore-not-found >/dev/null 2>&1
-  kubectl delete resourceflavor "${FLAVOR}" --ignore-not-found >/dev/null 2>&1
+  trap '' INT TERM HUP
+  [ "${CLEANED}" -eq 0 ] || return 0
+  CLEANED=1
+  kubectl delete clusterqueue "${CQ}" --ignore-not-found --wait=false >/dev/null 2>&1
+  kubectl delete resourceflavor "${FLAVOR}" --ignore-not-found --wait=false >/dev/null 2>&1
+  kubectl delete namespace "${NS}" --ignore-not-found --timeout=180s >/dev/null 2>&1
+  kubectl wait --for=delete "clusterqueue/${CQ}" "resourceflavor/${FLAVOR}" --timeout=60s >/dev/null 2>&1
   rm -rf "${WORK}"
+  local left
+  if ! left="$(kubectl get "namespace/${NS}" "clusterqueue/${CQ}" "resourceflavor/${FLAVOR}" \
+      --ignore-not-found -o name 2>/dev/null)"; then
+    CLEANUP_FAILED=1
+    echo "cleanup: could not check what run ${RUN_ID} left behind" >&2
+  elif [ -n "${left}" ]; then
+    CLEANUP_FAILED=1
+    echo "cleanup: still present: $(printf '%s' "${left}" | tr '\n' ' ')" >&2
+  fi
 }
 trap cleanup EXIT
+trap 'cleanup; exit 130' INT
+trap 'cleanup; exit 143' TERM
+trap 'cleanup; exit 129' HUP
 
 # The manifests with this run's names. Only whole values are replaced, so the
 # Job and template names that merely start with "dra-unified" keep theirs.
@@ -99,7 +120,7 @@ EOF
   kubectl delete pod "${a}" "${b}" -n "${NS}" --wait=true --timeout=120s >/dev/null 2>&1
 }
 
-INPUTS=("${SRC}"/0[1-5]-*.yaml "${PLAN}")
+INPUTS=("${SRC}"/0[1235]-*.yaml "${PLAN}")
 echo "=== run ${RUN_ID} ==="
 echo "  namespace=${NS} clusterQueue=${CQ}"
 echo "  compiler commit: $(git -C "$HERE" rev-parse HEAD 2>/dev/null || echo unknown)"
@@ -188,14 +209,16 @@ echo "=== demo 2: firstAvailable under the scheduler ==="
 fallback_pair "demo 2" accel-first-available accel-demo-1 accel-demo-2
 
 echo "=== demo 3: firstAvailable under a Kueue queue ==="
-render 05-firstavailable-job-kueue.yaml | kubectl create -f - >/dev/null
+D3_UID="$(render 05-firstavailable-job-kueue.yaml | kubectl create -f - -o jsonpath='{.metadata.uid}')"
 sleep 30
-D3="$(kubectl get workloads -n "${NS}" -o jsonpath='{range .items[*].status.conditions[*]}{.type}={.status} {.reason}: {.message}{"\n"}{end}' 2>/dev/null)"
+D3="$(kubectl get workloads -n "${NS}" -l "kueue.x-k8s.io/job-uid=${D3_UID}" -o jsonpath='{range .items[*].status.conditions[*]}{.type}={.status} {.reason}: {.message}{"\n"}{end}' 2>/dev/null)"
 printf '%s\n' "${D3}" | sed 's/^/  /'
-if printf '%s\n' "${D3}" | grep -q '^QuotaReserved=False' && ! printf '%s\n' "${D3}" | grep -q '^Admitted=True'; then
+# With KueueDRAIntegrationPrioritizedList Kueue names the alternative; without, "FirstAvailable".
+if printf '%s\n' "${D3}" | grep -Eq '^QuotaReserved=False .*(alternative|FirstAvailable)' \
+    && ! printf '%s\n' "${D3}" | grep -q '^Admitted=True'; then
   report PASS "demo 3: Kueue did not admit the firstAvailable Job after 30s"
 else
-  report FAIL "demo 3: expected QuotaReserved=False and no admission"
+  report FAIL "demo 3: expected QuotaReserved=False over the firstAvailable claim, and no admission"
 fi
 kubectl delete job dra-unified-firstavailable-job -n "${NS}" --cascade=foreground --wait=true --timeout=120s >/dev/null 2>&1
 
@@ -233,8 +256,12 @@ else
   report FAIL "compiler: render-kueue failed"
 fi
 
+cleanup
 echo
 echo "PASS: ${PASS}  FAIL: ${FAIL}"
-if [ "${FAIL}" -eq 0 ]; then echo "RESULT: PASS"; exit 0; fi
-echo "RESULT: FAIL"
-exit 1
+if [ "${FAIL}" -ne 0 ]; then echo "RESULT: FAIL"; exit 1; fi
+if [ "${CLEANUP_FAILED}" -ne 0 ]; then
+  echo "RESULT: PASS, CLEANUP FAILED -- objects from this run may remain"; exit 3
+fi
+echo "RESULT: PASS"
+exit 0

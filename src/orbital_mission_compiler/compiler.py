@@ -210,6 +210,8 @@ class _StrictLoader(yaml.SafeLoader):
     #: the id stays unique. Populated lazily because SafeLoader has no __init__
     #: of ours to hook.
     _scanned_mappings: dict[int, yaml.Node]
+    #: Merged pairs per mapping, by id, with the node for the same reason.
+    _resolved_mappings: dict[int, tuple[yaml.Node, list[tuple[yaml.Node, yaml.Node]]]]
 
     def construct_mapping(self, node: yaml.MappingNode, deep: bool = False) -> dict[Any, Any]:
         if not hasattr(self, "_scanned_mappings"):
@@ -220,13 +222,9 @@ class _StrictLoader(yaml.SafeLoader):
     def _refuse_repeated_keys(self, node: yaml.MappingNode, deep: bool, visiting: set[int]) -> None:
         """Raise if this mapping, or a mapping it merges in, repeats a key.
 
-        Scanned before any merge source is flattened in. Flattening first
-        conflates two different things: a key written twice, which is the
-        ambiguity worth refusing, and a merge override, which is how YAML says
-        "take these defaults and change this one". `<<: *defaults` followed by
-        an explicit `priority:` leaves two `priority` entries in the flattened
-        node, and rejecting that would refuse a document whose meaning YAML
-        defines precisely.
+        Only keys written in one mapping count. `<<: *defaults` followed by an
+        explicit `priority:` is a merge override, which YAML defines, not a
+        repeated key.
 
         A merge source is a mapping the author wrote too, so it is scanned in
         its own right. `flatten_mapping` splices its pairs in without ever
@@ -242,16 +240,8 @@ class _StrictLoader(yaml.SafeLoader):
                 "while constructing a mapping", node.start_mark,
                 "found a merge key that refers to its own mapping", node.start_mark,
             )
-        # Each mapping is scanned once per document, the first time it is
-        # reached. `flatten_mapping` splices a merge source's pairs into the
-        # front of the mapping it merges into and leaves them there, so a
-        # mapping that legitimately overrides an inherited key really does hold
-        # that key twice once it has been flattened -- reading it a second time,
-        # as the merge source of some later mapping, would report an override as
-        # a duplicate. The first read is always before any flattening, because
-        # this scan runs ahead of SafeConstructor in every call and flattening
-        # only happens inside it. Scanning once also keeps a chain of merges
-        # linear instead of walking every path through it.
+        # Each mapping is scanned once per document, before it is flattened,
+        # which keeps a chain of merges linear.
         scanned = self._scanned_mappings
         if id(node) in scanned:
             return
@@ -264,9 +254,8 @@ class _StrictLoader(yaml.SafeLoader):
         for key_node, value_node in node.value:
             if key_node.tag == "tag:yaml.org,2002:merge":
                 if merged:
-                    # Two `<<` in one mapping is a repeated key, and the later
-                    # one wins -- the opposite of `<<: [a, b]`, where the
-                    # earlier does. Same document, two readings.
+                    # Two `<<` in one mapping is a repeated key; loaders
+                    # disagree on which one wins.
                     raise yaml.constructor.ConstructorError(
                         "while constructing a mapping", node.start_mark,
                         "found duplicate merge key '<<'", key_node.start_mark,
@@ -287,6 +276,69 @@ class _StrictLoader(yaml.SafeLoader):
                     f"found duplicate key {key!r}", key_node.start_mark,
                 )
             seen.add(key)
+
+    def flatten_mapping(self, node: yaml.MappingNode) -> None:
+        # PyYAML 6.0.4 matches merged keys by string identity; match them by value.
+        node.value = self._merged_pairs(node, set())
+
+    def _merged_pairs(
+        self, node: yaml.MappingNode, visiting: set[int]
+    ) -> list[tuple[yaml.Node, yaml.Node]]:
+        """The node's pairs with its merges resolved: an inherited key takes the
+        value of the first source that has it and its own value over that. Keys
+        keep the order PyYAML 6.0.2 gave them. Resolved once per mapping, so an
+        alias used many times costs no more than once."""
+        if not hasattr(self, "_resolved_mappings"):
+            self._resolved_mappings = {}
+        if id(node) in self._resolved_mappings:
+            return self._resolved_mappings[id(node)][1]
+        if id(node) in visiting:
+            raise yaml.constructor.ConstructorError(
+                "while constructing a mapping", node.start_mark,
+                "found a merge key that refers to its own mapping", node.start_mark,
+            )
+        own: list[tuple[yaml.Node, yaml.Node]] = []
+        sources: list[yaml.MappingNode] = []
+        for key_node, value_node in node.value:
+            if key_node.tag == "tag:yaml.org,2002:merge":
+                sources.extend(self._strict_merge_sources(node, value_node))
+                continue
+            if key_node.tag == "tag:yaml.org,2002:value":
+                key_node.tag = "tag:yaml.org,2002:str"
+            own.append((key_node, value_node))
+        # A later write keeps the key's place and replaces its value.
+        resolved: dict[Any, tuple[yaml.Node, yaml.Node]] = {}
+        for source in reversed(sources):
+            for key_node, value_node in self._merged_pairs(source, visiting | {id(node)}):
+                resolved[self._merge_identity(key_node)] = (key_node, value_node)
+        for key_node, value_node in own:
+            resolved[self._merge_identity(key_node)] = (key_node, value_node)
+        pairs = list(resolved.values())
+        self._resolved_mappings[id(node)] = (node, pairs)
+        return pairs
+
+    def _merge_identity(self, key_node: yaml.Node) -> Any:
+        if isinstance(key_node, yaml.ScalarNode):
+            return ("scalar", self.construct_object(key_node))
+        return ("node", id(key_node))
+
+    @staticmethod
+    def _strict_merge_sources(node: yaml.Node, value_node: yaml.Node) -> list[yaml.MappingNode]:
+        if isinstance(value_node, yaml.MappingNode):
+            return [value_node]
+        if not isinstance(value_node, yaml.SequenceNode):
+            raise yaml.constructor.ConstructorError(
+                "while constructing a mapping", node.start_mark,
+                "expected a mapping or list of mappings for merging, but found scalar",
+                value_node.start_mark,
+            )
+        for subnode in value_node.value:
+            if not isinstance(subnode, yaml.MappingNode):
+                raise yaml.constructor.ConstructorError(
+                    "while constructing a mapping", node.start_mark,
+                    f"expected a mapping for merging, but found {subnode.id}", subnode.start_mark,
+                )
+        return list(value_node.value)
 
     @staticmethod
     def _merge_sources(value_node: yaml.Node) -> list[yaml.MappingNode]:
@@ -841,7 +893,8 @@ def render_resource_claim_templates(
     Kueue does not admit a ``firstAvailable`` request whose alternatives map to
     different logical resources in its ``deviceClassMappings`` (observed on v0.17.3,
     v0.18.3 and v0.21.1), and the GPU and CPU alternatives map to two
-    (``manifests/k8s/kueue/dra-unified/00-*``). The firstAvailable RCT is therefore
+    (``scripts/kueue_device_class_mappings.py`` usage in the dra-unified README).
+    The firstAvailable RCT is therefore
     a SCHEDULER-route artifact (a plain Pod / non-Kueue consumer references it). So
     that ``render_kueue_job`` has a Kueue-admissible template to reference, this
     function ALSO emits the ``exactly`` GPU RCT for an accelerator step. A GPU

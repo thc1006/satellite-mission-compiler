@@ -17,6 +17,8 @@ WORK="$(mktemp -d)"
 WATCH_PIDS=""
 PASS=0
 FAIL=0
+CLEANED=0
+CLEANUP_FAILED=0
 
 report() {
   if [ "$1" = PASS ]; then PASS=$((PASS + 1)); else FAIL=$((FAIL + 1)); fi
@@ -29,14 +31,32 @@ stop_watchers() {
   WATCH_PIDS=""
 }
 
+# Signals are ignored from here on, and the cluster-scoped deletes go out before
+# the namespace wait, so a later signal or the runner's SIGKILL cannot skip them.
 cleanup() {
+  trap '' INT TERM HUP
+  [ "${CLEANED}" -eq 0 ] || return 0
+  CLEANED=1
   stop_watchers
+  kubectl delete clusterqueue "${CQ}" --ignore-not-found --wait=false >/dev/null 2>&1
+  kubectl delete resourceflavor "${FLAVOR}" --ignore-not-found --wait=false >/dev/null 2>&1
   kubectl delete namespace "${NS}" --ignore-not-found --wait=true --timeout=180s >/dev/null 2>&1
-  kubectl delete clusterqueue "${CQ}" --ignore-not-found >/dev/null 2>&1
-  kubectl delete resourceflavor "${FLAVOR}" --ignore-not-found >/dev/null 2>&1
+  kubectl wait --for=delete "clusterqueue/${CQ}" "resourceflavor/${FLAVOR}" --timeout=60s >/dev/null 2>&1
   rm -rf "${WORK}"
+  local left
+  if ! left="$(kubectl get "namespace/${NS}" "clusterqueue/${CQ}" "resourceflavor/${FLAVOR}" \
+      --ignore-not-found -o name 2>/dev/null)"; then
+    CLEANUP_FAILED=1
+    echo "cleanup: could not check what run ${RUN_ID} left behind" >&2
+  elif [ -n "${left}" ]; then
+    CLEANUP_FAILED=1
+    echo "cleanup: still present: $(printf '%s' "${left}" | tr '\n' ' ')" >&2
+  fi
 }
 trap cleanup EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
+trap 'exit 129' HUP
 
 render() {
   sed -E \
@@ -257,8 +277,12 @@ else
   echo "  none recorded"
 fi
 
+cleanup
 echo
 echo "PASS: ${PASS}  FAIL: ${FAIL}"
-if [ "${FAIL}" -eq 0 ]; then echo "RESULT: PASS"; exit 0; fi
-echo "RESULT: FAIL"
-exit 1
+if [ "${FAIL}" -ne 0 ]; then echo "RESULT: FAIL"; exit 1; fi
+if [ "${CLEANUP_FAILED}" -ne 0 ]; then
+  echo "RESULT: PASS, CLEANUP FAILED -- objects from this run may remain"; exit 3
+fi
+echo "RESULT: PASS"
+exit 0
