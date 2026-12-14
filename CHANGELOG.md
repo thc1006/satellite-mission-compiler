@@ -10,6 +10,10 @@
   3.12, 3.13, 3.14 and 3.15. PyYAML 6.0.4 matches merged keys by string
   identity, so `<<: [*a, *b]` would take a's `p` but b's `priority`; the plan
   loader resolves merge keys itself and loads plans as 6.0.2 did.
+- `scripts/run_experiments.py` files a result under a path named for the day it
+  ran and, for cluster experiments, the Kubernetes and Kueue versions the
+  transcript read, and refuses to overwrite one already filed. The paths were
+  fixed, so rerunning an experiment replaced the transcript a paper cites.
 - A YAML merge key followed by an explicit key is accepted again. Scanning for
   duplicates after the merge source was flattened in conflated an override with a
   key written twice, and rejected a document whose meaning YAML defines. The
