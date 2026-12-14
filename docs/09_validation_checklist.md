@@ -102,6 +102,7 @@ make eval                       # golden translation checks
 - [x] Argo CLI installed and lint passes
 - [x] DRA GPU claim allocated and quota-counted on a real accelerator node (Quadro K2200, Kueue v0.18.3); captured in `manifests/k8s/kueue/dra-unified/results-v0.18.3-20260716/`
 - [ ] GPU code run through that path (the captured containers only `sleep`)
+- [x] dra-unified demos 1-3 and the compiler's `--dra-fallback` output pass `scripts/validate_dra_unified.sh` (Kueue v0.21.1, k8s v1.38.0-rc.1)
 - [ ] MCP server runtime tested with a real MCP host
 - [ ] Cluster-level observability stack tested
 

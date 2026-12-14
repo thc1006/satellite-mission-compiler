@@ -18,7 +18,7 @@ of one hard boundary that this set makes explicit.
 | | `exactly` claim | `firstAvailable` claim |
 |---|---|---|
 | Expresses | one specific device class | prefer-A-else-B, scheduler chooses |
-| Kueue quota-counted? | **Yes** | Only if every alternative maps to one logical resource ([Kueue DRA docs](https://kueue.sigs.k8s.io/docs/tasks/run/dra/)); **no** for GPU-or-CPU |
+| Kueue quota-counted? | **Yes** | Only if every alternative asks for the same count and maps to one logical resource ([Kueue DRA docs](https://kueue.sigs.k8s.io/docs/tasks/run/dra/)); **no** for GPU-or-CPU |
 | Here | `single-cpu`, `single-gpu` → admission cascade (demo 1) | `accel-first-available` → scheduler fallback (demo 2) |
 
 So "unified quota" means **each device class is independently quota-countable**
@@ -29,8 +29,9 @@ not that a single fallback claim is counted. The fallback claim is a scheduler c
 
 `scripts/validate_dra_unified.sh` runs demos 1-3 and the compiler integration
 below, each with a pass condition, under run-specific names it deletes on exit.
-It checks the prerequisites of sections 0 and 1 and changes no cluster
-configuration. `python3 scripts/run_experiments.py --only dra-unified` files its
+Before it starts it checks the two DeviceClasses, Kueue's
+`deviceClassMappings`, that no GPU claim is allocated and that `opa` is on PATH;
+it changes no cluster configuration. `python3 scripts/run_experiments.py --only dra-unified` files its
 transcript under `results/`.
 
 ## 0. Prerequisites: install dra-driver-cpu

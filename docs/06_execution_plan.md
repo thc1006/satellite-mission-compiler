@@ -9,12 +9,12 @@ Build the ground-side ORCHIDE-aligned mission plan compiler: schema validation â
 |---|---|---|
 | M0 | Transcript-grounded schema + compiler skeleton | Done |
 | M1 | Policy validation + golden evals | Done |
-| M2 | Argo rendering + K3s lab scripts + Kueue manifests + OPA/Argo smoke | Done |
+| M2 | Argo rendering + K3s lab scripts + Kueue manifests + OPA/Argo smoke | Done (K3s script removed 2026-12-12) |
 | M2.5 | Agent workflow hardening (settings.json, PostToolUse hook) | Done |
 | 3A | Policy negative tests (12 tests, 10 deny rules) | Done |
 | 3B | Golden eval expansion (6-field comparison) | Done |
 | 3C | Hera dead dependency removed | Done |
-| 3D | Python version alignment (>=3.10) | Done |
+| 3D | Python version alignment (>=3.12) | Done |
 | 4A | Kueue workload renderer + CLI + 3 tests | Done |
 | 4B | Kueue cluster integration smoke (admission confirmed) | Done |
 
