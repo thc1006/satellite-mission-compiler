@@ -5,6 +5,8 @@ H-3: sanitize_k8s_name should be public.
 """
 
 import subprocess
+import sys
+from pathlib import Path
 from unittest.mock import patch
 
 import pytest
@@ -138,8 +140,71 @@ def test_opa_smoke_script_gates_on_decision():
 
     opa_bin = shutil.which("opa")
     assert opa_bin
-    env = {**os.environ, "PATH": os.path.dirname(opa_bin) + os.pathsep + os.environ["PATH"]}
+    env = {
+        **os.environ,
+        "PATH": os.path.dirname(opa_bin) + os.pathsep + os.environ["PATH"],
+        "PYTHON": sys.executable,
+    }
     ok = subprocess.run(["bash", "scripts/opa_smoke.sh", VALID_PLAN], env=env, capture_output=True)
     assert ok.returncode == 0, ok.stderr.decode()
     denied = subprocess.run(["bash", "scripts/opa_smoke.sh", DENIED_PLAN], env=env, capture_output=True)
     assert denied.returncode != 0, "opa_smoke did not gate on a denied plan"
+
+
+@pytest.mark.skipif(not opa_available(), reason="OPA CLI not installed")
+@pytest.mark.parametrize(
+    ("change", "rule"),
+    [
+        ({"priority": "0"}, "zero priority"),
+        ({"steps": [{"name": "s", "image": "busybox:1.36", "needs_acceleration": True}]},
+         "needs_acceleration"),
+    ],
+)
+def test_opa_smoke_denies_what_the_cli_denies(tmp_path, change, rule):
+    """In raw YAML a quoted "0" is a string and an omitted resource_class is
+    absent; the smoke must send the validated plan, as the CLI does."""
+    import os
+    import shutil
+    import subprocess
+
+    import yaml
+
+    plan = yaml.safe_load(Path("configs/mission_plans/sample_minimal_cpu.yaml").read_text())
+    plan["events"][0]["services"][0].update(change)
+    path = tmp_path / "plan.yaml"
+    path.write_text(yaml.safe_dump(plan), encoding="utf-8")
+    env = {
+        **os.environ,
+        "PATH": os.path.dirname(shutil.which("opa") or "") + os.pathsep + os.environ["PATH"],
+        "PYTHON": sys.executable,
+    }
+    cli = subprocess.run(
+        [sys.executable, "-m", "orbital_mission_compiler.cli", "policy", "--input", str(path)],
+        env=env, capture_output=True, text=True,
+    )
+    smoke = subprocess.run(
+        ["bash", "scripts/opa_smoke.sh", str(path)], env=env, capture_output=True, text=True
+    )
+    assert cli.returncode != 0 and rule in cli.stdout
+    assert smoke.returncode != 0 and rule in smoke.stdout + smoke.stderr
+
+
+@pytest.mark.skipif(not opa_available(), reason="OPA CLI not installed")
+def test_opa_smoke_uses_python_bin_when_python_is_unset(tmp_path):
+    """The scripts demo_phase2.sh runs before opa_smoke.sh read PYTHON_BIN."""
+    import os
+    import shutil
+    import subprocess
+
+    fake = tmp_path / "bin"
+    fake.mkdir()
+    (fake / "python3").write_text("#!/bin/sh\nexit 97\n")
+    (fake / "python3").chmod(0o755)
+    env = {k: v for k, v in os.environ.items() if k != "PYTHON"}
+    env["PATH"] = os.pathsep.join([str(fake), os.path.dirname(shutil.which("opa") or ""), "/usr/bin", "/bin"])
+    env["PYTHON_BIN"] = sys.executable
+    smoke = subprocess.run(
+        ["bash", "scripts/opa_smoke.sh", "configs/mission_plans/sample_minimal_cpu.yaml"],
+        env=env, capture_output=True, text=True,
+    )
+    assert smoke.returncode == 0, smoke.stdout + smoke.stderr
