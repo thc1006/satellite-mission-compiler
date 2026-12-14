@@ -37,6 +37,10 @@ cleanup() {
   rm -rf "${WORK}"
 }
 trap cleanup EXIT
+# Signals end the run through the EXIT trap; repeats cannot cut its cleanup short.
+trap 'trap "" INT TERM HUP; exit 130' INT
+trap 'trap "" INT TERM HUP; exit 143' TERM
+trap 'trap "" INT TERM HUP; exit 129' HUP
 
 render() {
   sed -E \

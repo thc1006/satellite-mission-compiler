@@ -26,6 +26,10 @@ cleanup() {
   rm -rf "${WORK}"
 }
 trap cleanup EXIT
+# Signals end the run through the EXIT trap; repeats cannot cut its cleanup short.
+trap 'trap "" INT TERM HUP; exit 130' INT
+trap 'trap "" INT TERM HUP; exit 143' TERM
+trap 'trap "" INT TERM HUP; exit 129' HUP
 
 # $1 pod, $2 image, $3 claim template, $4 shell command. Waits for Ready.
 make_pod() {
