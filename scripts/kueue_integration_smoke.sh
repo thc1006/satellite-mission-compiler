@@ -61,8 +61,7 @@ cleanup() {
 }
 trap cleanup EXIT
 
-# The Workload is found by this Job's uid. Any Workload in the namespace would
-# do for "something was admitted", which another run's Job can satisfy.
+# Another run's Job can leave a Workload in this namespace.
 JOB_UID="$(kubectl get job "${JOB_NAME}" -n "${NAMESPACE}" -o jsonpath='{.metadata.uid}')"
 workload() {
   kubectl get workloads.kueue.x-k8s.io -n "${NAMESPACE}" \

@@ -18,7 +18,7 @@ of one hard boundary that this set makes explicit.
 | | `exactly` claim | `firstAvailable` claim |
 |---|---|---|
 | Expresses | one specific device class | prefer-A-else-B, scheduler chooses |
-| Kueue quota-counted? | **Yes** | Only if every alternative maps to one logical resource ([Kueue DRA docs](https://kueue.sigs.k8s.io/docs/tasks/run/dra/)); **no** for GPU-or-CPU |
+| Kueue quota-counted? | **Yes** | Only if every alternative asks for the same count and maps to one logical resource ([Kueue DRA docs](https://kueue.sigs.k8s.io/docs/tasks/run/dra/)); **no** for GPU-or-CPU |
 | Here | `single-cpu`, `single-gpu` → admission cascade (demo 1) | `accel-first-available` → scheduler fallback (demo 2) |
 
 So "unified quota" means **each device class is independently quota-countable**
