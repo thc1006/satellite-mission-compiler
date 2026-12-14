@@ -35,6 +35,7 @@ This is not a flight-ready onboard satellite runtime. It does not implement radi
 git clone https://github.com/thc1006/satellite-mission-compiler.git
 cd satellite-mission-compiler
 uv sync --locked --extra dev --extra mcp
+. .venv/bin/activate  # the smoke scripts run python3 from PATH
 make test        # run the test suite
 make eval        # run golden translation checks
 make opa-smoke   # OPA policy evaluation (requires opa CLI)
