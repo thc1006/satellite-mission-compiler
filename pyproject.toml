@@ -43,6 +43,10 @@ orbital_mission_compiler = ["policies/*.rego"]
 line-length = 100
 target-version = "py312"
 
+[tool.ruff.lint]
+# Ruff 0.16 grew its default set from 59 rules to 413; these are the 0.15 defaults.
+select = ["E4", "E7", "E9", "F"]
+
 [tool.mypy]
 python_version = "3.12"
 warn_return_any = true
