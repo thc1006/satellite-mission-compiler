@@ -25,17 +25,20 @@ report() {
   printf '%s: %s\n' "$1" "$2"
 }
 
-# Every wait is bounded: kubectl's default is a week, and Kueue keeps the
-# ClusterQueue until no Workload in it holds quota.
+# Signals are ignored from here on, and every delete is sent before any wait, so
+# neither a second Ctrl-C nor the runner's SIGKILL can leave an object unrequested.
+# Kueue keeps the ClusterQueue until no Workload in it holds quota.
 cleanup() {
+  trap '' INT TERM HUP
   [ "${CLEANED}" -eq 0 ] || return 0
   CLEANED=1
+  kubectl delete clusterqueue "${CQ}" --ignore-not-found --wait=false >/dev/null 2>&1
+  kubectl delete resourceflavor "${FLAVOR}" --ignore-not-found --wait=false >/dev/null 2>&1
   kubectl delete namespace "${NS}" --ignore-not-found --timeout=180s >/dev/null 2>&1
-  kubectl delete clusterqueue "${CQ}" --ignore-not-found --timeout=60s >/dev/null 2>&1
-  kubectl delete resourceflavor "${FLAVOR}" --ignore-not-found --timeout=60s >/dev/null 2>&1
+  kubectl wait --for=delete "clusterqueue/${CQ}" "resourceflavor/${FLAVOR}" --timeout=60s >/dev/null 2>&1
   rm -rf "${WORK}"
   local left
-  if ! left="$(kubectl get namespace "${NS}" clusterqueue "${CQ}" resourceflavor "${FLAVOR}" \
+  if ! left="$(kubectl get "namespace/${NS}" "clusterqueue/${CQ}" "resourceflavor/${FLAVOR}" \
       --ignore-not-found -o name 2>/dev/null)"; then
     CLEANUP_FAILED=1
     echo "cleanup: could not check what run ${RUN_ID} left behind" >&2
@@ -45,9 +48,9 @@ cleanup() {
   fi
 }
 trap cleanup EXIT
-trap 'trap "" INT TERM HUP; cleanup; exit 130' INT
-trap 'trap "" INT TERM HUP; cleanup; exit 143' TERM
-trap 'trap "" INT TERM HUP; cleanup; exit 129' HUP
+trap 'cleanup; exit 130' INT
+trap 'cleanup; exit 143' TERM
+trap 'cleanup; exit 129' HUP
 
 # The manifests with this run's names. Only whole values are replaced, so the
 # Job and template names that merely start with "dra-unified" keep theirs.
@@ -210,7 +213,7 @@ D3_UID="$(render 05-firstavailable-job-kueue.yaml | kubectl create -f - -o jsonp
 sleep 30
 D3="$(kubectl get workloads -n "${NS}" -l "kueue.x-k8s.io/job-uid=${D3_UID}" -o jsonpath='{range .items[*].status.conditions[*]}{.type}={.status} {.reason}: {.message}{"\n"}{end}' 2>/dev/null)"
 printf '%s\n' "${D3}" | sed 's/^/  /'
-# v0.21 names the alternative it cannot map; v0.17 to v0.19 refuse FirstAvailable outright.
+# With KueueDRAIntegrationPrioritizedList Kueue names the alternative; without, "FirstAvailable".
 if printf '%s\n' "${D3}" | grep -Eq '^QuotaReserved=False .*(alternative|FirstAvailable)' \
     && ! printf '%s\n' "${D3}" | grep -q '^Admitted=True'; then
   report PASS "demo 3: Kueue did not admit the firstAvailable Job after 30s"
