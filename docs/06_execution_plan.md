@@ -9,7 +9,7 @@ Build the ground-side ORCHIDE-aligned mission plan compiler: schema validation â
 |---|---|---|
 | M0 | Transcript-grounded schema + compiler skeleton | Done |
 | M1 | Policy validation + golden evals | Done |
-| M2 | Argo rendering + K3s lab scripts + Kueue manifests + OPA/Argo smoke | Done |
+| M2 | Argo rendering + K3s lab scripts + Kueue manifests + OPA/Argo smoke | Done (K3s script removed 2026-12-12) |
 | M2.5 | Agent workflow hardening (settings.json, PostToolUse hook) | Done |
 | 3A | Policy negative tests (12 tests, 10 deny rules) | Done |
 | 3B | Golden eval expansion (6-field comparison) | Done |
@@ -30,7 +30,7 @@ Build the ground-side ORCHIDE-aligned mission plan compiler: schema validation â
 - **Deliverables**: Module-to-slide mapping table in docs/04_architecture.md.
 - **Validation**: `make verify`
 - **Done criteria**:
-  - [ ] docs/04_architecture.md contains file â†’ ORCHIDE-slide mapping.
+  - [x] docs/04_architecture.md contains file â†’ ORCHIDE-slide mapping.
   - [ ] No code modified.
 
 ### Phase 1 â€” Mission plan schema
@@ -44,10 +44,10 @@ Build the ground-side ORCHIDE-aligned mission plan compiler: schema validation â
   - Updated golden evals.
 - **Validation**: `make verify && make test && make eval`
 - **Done criteria**:
-  - [ ] Schema can represent slide 9 table (DATESZ, ORBIT, EV, DT_EV, INST, TYPE_D1-D4, VISI, WORKFLOW_D1-D4, PRIORITY_D1-D4).
-  - [ ] At least 1 new sample plan using expanded fields.
-  - [ ] Backward-compatible with existing plans.
-  - [ ] Golden evals pass.
+  - [x] Schema can represent slide 9 table (DATESZ, ORBIT, EV, DT_EV, INST, TYPE_D1-D4, VISI, WORKFLOW_D1-D4, PRIORITY_D1-D4).
+  - [x] At least 1 new sample plan using expanded fields.
+  - [x] Backward-compatible with existing plans.
+  - [x] Golden evals pass.
 
 ### Phase 2 â€” Policy guardrails
 > Expand OPA/Rego rules to cover slide 9 and slide 14 semantics. TDD.
@@ -59,9 +59,9 @@ Build the ground-side ORCHIDE-aligned mission plan compiler: schema validation â
   - Positive + negative test per rule.
 - **Validation**: `make test && make opa-smoke`
 - **Done criteria**:
-  - [ ] >= 3 new Rego deny rules.
+  - [x] >= 3 new Rego deny rules.
   - [ ] Every rule has positive + negative test.
-  - [ ] All tests pass.
+  - [x] All tests pass.
 
 ### Phase 3 â€” Custom translation layer
 > Formalize the IR between mission plan parsing and workflow rendering. TDD.
@@ -74,9 +74,9 @@ Build the ground-side ORCHIDE-aligned mission plan compiler: schema validation â
   - IR-level tests independent of renderers.
 - **Validation**: `make verify && make test && make eval`
 - **Done criteria**:
-  - [ ] IR is a distinct Pydantic class with its own tests.
-  - [ ] Both renderers consume the same IR.
-  - [ ] Existing golden evals still pass.
+  - [x] IR is a distinct Pydantic class with its own tests.
+  - [x] Both renderers consume the same IR.
+  - [x] Existing golden evals still pass.
 
 ### Phase 4 â€” Workflow / admission rendering
 > Harden Argo and Kueue renderers. TDD.
@@ -89,8 +89,8 @@ Build the ground-side ORCHIDE-aligned mission plan compiler: schema validation â
 - **Validation**: `make test && make argo-smoke && bash scripts/kueue_integration_smoke.sh`
 - **Done criteria**:
   - [ ] `kubectl create --dry-run=server` passes for rendered YAML.
-  - [ ] `argo lint` passes.
-  - [ ] >= 2 tests each for Argo and Kueue renderers.
+  - [x] `argo lint` passes.
+  - [x] >= 2 tests each for Argo and Kueue renderers.
 
 ### Phase 5 â€” Extended contracts
 > Interface specs only. No runtime implementations.
@@ -109,9 +109,9 @@ Build the ground-side ORCHIDE-aligned mission plan compiler: schema validation â
   - **No runtime implementation.** Type stubs and docstrings only.
 - **Validation**: `make verify && make test`
 - **Done criteria**:
-  - [ ] `contracts/` exists with >= 4 contract files.
-  - [ ] Each file has a docstring citing the ORCHIDE source.
-  - [ ] Contracts are importable and pass type-checking.
+  - [x] `contracts/` exists with >= 4 contract files.
+  - [x] Each file has a docstring citing the ORCHIDE source.
+  - [x] Contracts are importable and pass type-checking.
   - [ ] Zero runtime logic.
 
 ### Optional â€” Agent workflow hardening
@@ -125,6 +125,6 @@ These tools serve the mainline but do not lead it:
 
 - **Validation**: `make test`
 - **Done criteria**:
-  - [ ] MCP tools tested (or skipped when fastmcp missing).
+  - [x] MCP tools tested (or skipped when fastmcp missing).
   - [ ] Compiler emits structured logs.
-  - [ ] All existing tests still pass.
+  - [x] All existing tests still pass.

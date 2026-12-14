@@ -73,8 +73,8 @@ ORCHIDE **已實作**「Mission Plan to Argo Workflow translation」:
 | **Policy 驗證** | 無 | OPA/Rego (10 條 deny rules, 可擴充) |
 | **Admission 語義** | 無 (custom priority queue) | Kueue (ResourceFlavor, ClusterQueue) |
 | **MCP / Agent 介面** | 無 | FastMCP (6 tools) |
-| **Golden 測試** | 不明 | 有 (eval_runner + 13 cases) |
-| **獨立可用性** | 需要完整 ORCHIDE 平台 | `pip install` + CLI 即可使用 |
+| **Golden 測試** | 不明 | 有 (eval_runner + 15 cases) |
+| **獨立可用性** | 需要完整 ORCHIDE 平台 | 安裝套件後以 `python -m orbital_mission_compiler.cli` 執行（沒有 console script） |
 | **監控** | Vector + OpenSearch + Prometheus | 設計目標: OTel (尚未實作) |
 | **開源狀態** | 即將開源 (KubeCon 宣布) | 已開源 |
 | **TRL** | TRL6 | 研究原型 (scaffold) |
@@ -174,7 +174,7 @@ ORCHIDE 做: 星載 PaaS (K3s + Argo + urunc + ukAccel)
 ## 十一、結論
 
 **本專案不是重造輪子。** ORCHIDE 的 mission plan → Argo 翻譯是嵌入式 glue code, 不是可獨立使用的編譯器。本專案的獨特價值在於:
-1. **獨立性**: CLI + library, `pip install` 即可用
+1. **獨立性**: CLI + library，安裝後以 `python -m orbital_mission_compiler.cli` 即可用
 2. **Policy**: OPA/Rego 策略護欄 (太空領域首例)
 3. **Admission**: Kueue 准入語義 (太空領域首例)
 4. **Agent-ready**: MCP 介面 (太空 MCP 生態中唯一做工作流編譯的)

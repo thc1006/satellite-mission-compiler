@@ -138,8 +138,9 @@ def test_ci_installs_opa_and_argo_before_the_tests():
         assert next(i for i, s in enumerate(steps) if action in s) < first_test, action
 
 
-def test_ci_token_is_read_only_and_not_persisted():
-    data = yaml.safe_load(_CI.read_text(encoding="utf-8"))
+@pytest.mark.parametrize("workflow", sorted(Path(".github/workflows").glob("*.y*ml")), ids=str)
+def test_ci_token_is_read_only_and_not_persisted(workflow):
+    data = yaml.safe_load(workflow.read_text(encoding="utf-8"))
     assert data["permissions"] == {"contents": "read"}
     for name, job in data["jobs"].items():
         assert "permissions" not in job, name
@@ -149,7 +150,7 @@ def test_ci_token_is_read_only_and_not_persisted():
 
 
 def test_every_remote_action_is_pinned_to_a_commit():
-    files = [_CI, *Path(".github/actions").glob("*/action.yml")]
+    files = [*Path(".github/workflows").glob("*.y*ml"), *Path(".github/actions").glob("*/action.y*ml")]
     for path in files:
         for ref in re.findall(r"^\s*(?:-\s+)?uses:\s*(\S+)", path.read_text(encoding="utf-8"), re.M):
             if ref.startswith("./"):

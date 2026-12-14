@@ -4,11 +4,13 @@
 
 | Dependency | Package / project name | Official source | Version used in scaffold | Install command / method | Platform limits | Conflict notes |
 |---|---|---|---|---|---|---|
-| K3s | `k3s` | https://docs.k3s.io/quick-start ; https://github.com/k3s-io/k3s/releases | pin: **v1.34.5+k3s1** | `curl -sfL https://get.k3s.io | INSTALL_K3S_VERSION=v1.34.5+k3s1 sh -` | Linux only; root required | Verify cgroup/kernel setup on Ubuntu 22/24 before production use |
-| Argo Workflows | `argo-workflows` | https://argo-workflows.readthedocs.io/en/latest/installation/ ; https://github.com/argoproj/argo-workflows/releases | **v4.0.1** | `kubectl apply -n argo -f https://github.com/argoproj/argo-workflows/releases/download/v4.0.1/install.yaml` | Kubernetes required | Check Kubernetes compatibility against chosen K3s minor before production use |
+| Argo Workflows | `argo-workflows` | https://argo-workflows.readthedocs.io/en/latest/installation/ ; https://github.com/argoproj/argo-workflows/releases/tag/v4.1.7 | **v4.1.7** | `bash scripts/install_argo.sh` (`kubectl apply --server-side -n argo -f https://github.com/argoproj/argo-workflows/releases/download/v4.1.7/install.yaml`, then waits for `workflow-controller`) | Kubernetes required | Server-side apply is required: the largest full CRDs are about 1.2 MB, over the 262144-byte annotation a client-side apply writes. Argo's own CI at v4.1.7 tests Kubernetes v1.34.9 to v1.36.2 (`hack/k8s-versions.sh`); the kind workflow uses 1.37.0 and the dev host 1.38 |
 | Argo CLI | `argo` | https://argo-workflows.readthedocs.io/en/latest/cli/argo_lint/ ; https://github.com/argoproj/argo-workflows/releases | **v4.1.7** | download `argo-linux-amd64.gz` from release assets (verify against `argo-workflows-cli-checksums.txt`) and move to PATH | Linux/macOS | optional locally, not required by the compiler core; CI installs this pin, checksum-verified, and the Argo smoke runs `argo lint --offline` with `REQUIRE_ARGO_LINT=1` so a missing CLI fails the build instead of skipping the lint. `render-argo --argo-lint` uses it as a fail-closed gate; whichever version `--argo-bin` resolves to is the lint semantics applied |
-| dra-driver-cpu | `dra-driver-cpu` | https://github.com/kubernetes-sigs/dra-driver-cpu | **v0.2.0** (alpha) | `bash manifests/k8s/kueue/dra-unified/install-dra-driver-cpu.sh` (applies the kubelet-root-dir workaround) | containerd with NRI enabled; kubelet CPUManager policy **none** | Required only by `--dra-fallback`, whose CPU leg claims the `dra.cpu` device class. Without this driver a cluster has no such class and the claim never allocates. The leg requests `dra.cpu/cpu` capacity, which only the default `grouped` mode publishes; with `cpuDeviceMode: individual` it matches no device. The driver replaces kubelet CPUManager and is mutually exclusive with the `static` policy. |
-| Kueue | `kueue` | https://kueue.sigs.k8s.io/docs/installation/ ; https://github.com/kubernetes-sigs/kueue/releases | **v0.17.0** | `kubectl apply --server-side -f https://github.com/kubernetes-sigs/kueue/releases/download/v0.17.0/manifests.yaml` | Kubernetes required | Kueue queueing is provided as demo manifests; Argo↔Kueue integration remains project glue |
+| dra-driver-cpu | `dra-driver-cpu` | https://github.com/kubernetes-sigs/dra-driver-cpu/releases/tag/v0.3.1 | **v0.3.1** (chart `oci://registry.k8s.io/dra-driver-cpu/charts/dra-driver-cpu:0.3.1`, digest `sha256:4bd9830401fb50df1e7be11574a64532469ce4788712bf1583127aae1f94027d`) | `bash manifests/k8s/kueue/dra-unified/install-dra-driver-cpu.sh` (`helm upgrade --install --reset-then-reuse-values`, sets the chart's `kubeletRootDir` to the kubelet's `--root-dir`) | Kubernetes 1.36+ (1.34 with the `DRAConsumableCapacity` gate, for the default grouped mode); containerd 2.0+ with NRI and CDI; kubelet CPUManager policy **none** | Required only by `--dra-fallback`, whose CPU leg claims the `dra.cpu` device class. Without this driver a cluster has no such class and the claim never allocates. The leg requests `dra.cpu/cpu` capacity, which only the default `grouped` mode publishes; with `cpuDeviceMode: individual` it matches no device. The driver replaces kubelet CPUManager and is mutually exclusive with the `static` policy. |
+| Kueue | `kueue` | https://kueue.sigs.k8s.io/docs/installation/ ; https://github.com/kubernetes-sigs/kueue/releases/tag/v0.21.1 | **v0.21.1** | `bash scripts/install_kueue.sh` (`kubectl apply --server-side -f https://github.com/kubernetes-sigs/kueue/releases/download/v0.21.1/manifests.yaml`, then waits for the Deployment), then `python3 scripts/kueue_device_class_mappings.py --apply --map dra.gpu.nvidia.com=gpu.nvidia.com --map dra.cpu=dra.cpu` for the DRA examples | Kubernetes 1.35+ recommended by the Kueue docs | Kueue queueing is provided as demo manifests; Argo↔Kueue integration remains project glue. The release manifests carry `kueue-manager-config`, so an upgrade resets it to the release default, or stops on a field conflict if the mapping script wrote it last; rerun the script after an upgrade |
+| kind | `kind` | https://kind.sigs.k8s.io/ ; https://github.com/kubernetes-sigs/kind/releases/tag/v0.33.0 | **v0.33.0** (`kind-linux-amd64`, sha256 `aee6151561422756b764a4ae28e7f44cda5af5a9eead3cc9985112b1de8d8e0d`) | downloaded and checksum-verified by `.github/workflows/kind.yml` | Docker | CI only; CLAUDE.md forbids kind on the dev host, which runs its own kubeadm cluster |
+| kind node image | `kindest/node` | https://github.com/kubernetes-sigs/kind/releases/tag/v0.33.0 | **v1.37.0** (`sha256:a1ed56cfb0e7b93589bdf97c8cd566405a265939e3620fc4f5de89adff580ae5`, the digest the kind v0.33.0 notes give) | `kind create cluster --image kindest/node:v1.37.0@sha256:...` | kind | kind publishes no 1.38 image; the dev host runs 1.38 |
+| dra-example-driver | `dra-example-driver` | https://github.com/kubernetes-sigs/dra-example-driver/releases/tag/v0.5.0 | **v0.5.0** (chart `oci://registry.k8s.io/dra-example-driver/charts/dra-example-driver:0.5.0`, digest `sha256:5f91e55ba97d985b12567c5cba90b15da8f23f507ac11f2ae20f75cd90d7f417`) | two Helm releases in `.github/workflows/kind.yml`: `deviceProfile=gpu, driverName=gpu.nvidia.com, kubeletPlugin.numDevices=1` and `deviceProfile=cpu, driverName=dra.cpu, kubeletPlugin.cpu.numaNodes=1` | kind CI only | Fake devices. The chart names the DeviceClass after `driverName`, and the cpu profile publishes capacity `<driverName>/cpu`, so the repo's claims resolve unchanged; nothing below the DeviceClass (attributes, CDI edits, real devices) matches the NVIDIA driver or dra-driver-cpu |
 | OPA | `opa` / `openpolicyagent/opa` | https://openpolicyagent.org/docs ; https://github.com/open-policy-agent/opa/releases | **1.15.1** | binary or container; CLI example uses `opa eval --stdin-input --data ...` | none for local CI; cluster optional | CI verifies downloaded binary integrity via official `.sha256` sidecar file |
 | PyYAML | `PyYAML` | https://pypi.org/project/PyYAML/6.0.4/ | **6.0.4** | `pip install PyYAML==6.0.4` | Python >=3.10 | 6.0.4 matches merged keys by string identity, so stock `safe_load` resolves `<<: [*a, *b]` differently for one-character and longer keys; the compiler's loader resolves merges itself, first source first |
 | Pydantic | `pydantic` | https://docs.pydantic.dev/latest/ ; https://github.com/pydantic/pydantic/releases | **2.14.4** | `pip install pydantic==2.14.4` | Python >=3.12 (project pin) | 2.12.5 has no Python 3.15 wheel for pydantic-core |
@@ -39,6 +41,11 @@ of `none` (the driver replaces CPUManager and cannot coexist with `static`), and
 the driver's own CPU accounting contract. The default render, without the flag,
 keeps the portable runtime env-var path and needs none of this.
 
+Kueue does not admit a `firstAvailable` request whose alternatives map to
+different logical resources in its `deviceClassMappings`, as these two do, so
+the claim serves the scheduler route (Argo, plain Pods). The Job that
+`render-kueue --dra-fallback` writes uses an `exactly` GPU claim.
+
 
 ## Dependencies discussed but not included in default scaffold
 | Dependency | Reason not in default scaffold |
@@ -47,7 +54,7 @@ keeps the portable runtime env-var path and needs none of this.
 | FastAPI | useful for HTTP API, but CLI + MCP are enough for MVP |
 | Ray | useful for distributed AI compute, but too large a dependency jump for compiler-first MVP |
 | KServe | strong inference serving option, but this repo is not an inference-serving platform |
-| Temporal / Flyte / Dagster | heavier or less transcript-aligned than the selected K3s + Argo path |
+| Temporal / Flyte / Dagster | heavier or less transcript-aligned than the selected Kubernetes + Argo path |
 
 ## Upstream currency and forward compatibility
 
@@ -61,6 +68,14 @@ is K8s **v1.36.3**, Kueue **v0.19.0**, and Argo Workflows controller **v4.0.8**
 linted by CLI **v4.0.1**. `scripts/validate_live_cluster.sh` was run end to end on
 that stack, and now prints its own provenance and the versions it read from the
 cluster, so this line is checkable against a transcript rather than taken on trust.
+
+The Argo Workflows v4.1.7, Kueue v0.21.1 and dra-driver-cpu v0.3.1 pins, and the
+scripts that install them, have not been run on the dev host: on its cluster
+`install_kueue.sh` would reset `kueue-manager-config` to the release default.
+`.github/workflows/kind.yml` runs `install_kueue.sh`, `install_argo.sh` and
+`kueue_device_class_mappings.py` on a new kind cluster. No CI job runs
+`install-dra-driver-cpu.sh`, because the kind job uses dra-example-driver for
+`dra.cpu`.
 
 The CLI version is worth stating separately: this host has two argo binaries, and
 the validation run resolves the v4.0.1 one -- the same pin CI installs. An earlier
@@ -76,7 +91,7 @@ compatibility**, so the two concerns stay separate.
 |---|---|---|---|
 | Kubernetes | host kubeadm **v1.36.3** / K3s pin v1.34.5+k3s1 | latest stable **v1.36.3** (2026-07-23); supported minors **1.34–1.36**; **no v1.37 GA yet** (GA ~2026-08-26) — a `v1.37.0-beta.0` **pre-release** exists and is installable for early testing only (not for production, feature/API surface may still change) | sources: https://kubernetes.io/releases/ ; https://github.com/kubernetes/kubernetes/releases/tag/v1.37.0-beta.0 |
 | Kueue | live cluster **v0.19.0** / scaffold pin v0.17.0 | **v0.19.0** (latest tag) | source: https://github.com/kubernetes-sigs/kueue/releases ; API `kueue.x-k8s.io/v1beta2` is served+storage across v0.17–v0.19 |
-| Argo Workflows | live cluster **v4.0.8** (Helm chart 1.0.23; upgraded from v3.5.11) / CLI v4.0.1 | **v4.0.8** (2026-07-22) | CRD group `argoproj.io/v1alpha1`; end-to-end DRA (pod-level `resourceClaims` via `podSpecPatch`, used by `render-argo --dra-fallback`) needs Argo **>= v4.0** — v3.5.x prunes the DRA fields and drops the claim. source: https://github.com/argoproj/argo-workflows/releases |
+| Argo Workflows | live cluster **v4.0.8** (Helm chart 1.0.23; upgraded from v3.5.11) / CLI v4.0.1 | **v4.0.8** (2026-07-22) | CRD group `argoproj.io/v1alpha1`; end-to-end DRA (pod-level `resourceClaims` via `podSpecPatch`, used by `render-argo --dra-fallback`) needs Argo **>= v4.0**; v3.5.x prunes the DRA fields and drops the claim. source: https://github.com/argoproj/argo-workflows/releases |
 
 ### Emitted API versions (still current on the latest stable stack)
 
@@ -109,11 +124,11 @@ the linked KEPs in kubernetes/enhancements, checked 2026-07-30):
 | 5963 | DRA device compatibility groups | **Alpha** (feasibility) | future work; an additional scheduling predicate, independent of quota math |
 | 5517 | DRA node-allocatable | **Alpha** | intentionally **not** adopted — DRA CPU adds to PodSpec but does not drive QoS/cgroup, so the baseline CPU path is kept |
 
-**Kueue DRA quota caveat (unchanged at v0.19.0):** Kueue's DRA quota counting
-still supports only `exactly` device requests; `firstAvailable` and `all` remain
-unsupported. This is why `--dra-fallback` (a `firstAvailable` claim) is a
-**scheduler-level** fallback that is *not* Kueue-quota-counted, while the unified
-quota path uses `exactly` claims of each device class. See
+**Kueue DRA quota caveat:** Kueue charges a `firstAvailable` request only when
+every alternative asks for the same count and maps to one logical resource (on by
+default since v0.21.0; v0.19.0 admits none). The `--dra-fallback` claim's
+alternatives map to two, so it is a **scheduler-level** fallback, while the
+unified quota path uses `exactly` claims of each device class. See
 `manifests/k8s/kueue/dra-unified/README.md`.
 
 ## GPU note

@@ -3,9 +3,10 @@
 Verifies:
 1. Placeholder READMEs in manifests/k8s and manifests/observability are removed
 2. argo-gpu-cpu-fallback.yaml uses DAG format (compiler output), not steps format
-3. README.md includes docker-compose usage section
+3. README.md does not offer docker compose, whose compiler service cannot run
 """
 
+import re
 from pathlib import Path
 
 import yaml
@@ -84,25 +85,10 @@ def test_argo_example_has_orbital_annotations():
     assert "orbital/fallback-enabled" in annotations
 
 
-# ── README.md must document docker-compose usage ────────────────────
+# ── README.md must not offer docker compose as a policy setup ───────
 
 
-def test_readme_has_docker_compose_section():
-    """README.md must include docker-compose usage section."""
+def test_readme_does_not_point_at_docker_compose():
+    """Its compiler service exits 2: the image has no opa binary."""
     readme = (REPO_ROOT / "README.md").read_text(encoding="utf-8")
-    assert "docker compose" in readme.lower() or "docker-compose" in readme.lower(), \
-        "README.md must mention docker compose"
-
-
-def test_readme_docker_compose_section_has_heading():
-    """README.md docker-compose section should have a proper heading."""
-    readme = (REPO_ROOT / "README.md").read_text(encoding="utf-8")
-    assert "## Local development with Docker Compose" in readme, \
-        "README.md must have '## Local development with Docker Compose' heading"
-
-
-def test_readme_docker_compose_has_command():
-    """README.md docker-compose section should show the docker compose up command."""
-    readme = (REPO_ROOT / "README.md").read_text(encoding="utf-8")
-    assert "docker compose up" in readme, \
-        "README.md must show 'docker compose up' command"
+    assert not re.search(r"docker[ -]compose", readme, re.IGNORECASE)

@@ -40,7 +40,7 @@ Focus on signatures, SBOMs, and policy enforcement for onboard workloads.
 - policy pack
 - workflow intent IR
 - Argo renderer
-- sample K3s/Argo/Kueue scripts
+- sample Argo/Kueue scripts
 - MCP tools
 
 ### End-state

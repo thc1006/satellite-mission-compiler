@@ -6,6 +6,9 @@
 equivalent in-process validator, to substantiate the governance-not-expressiveness
 rationale for choosing OPA (§II-B, §V-A).
 
+> Note (2026-12-12): the corpus below has 14 cases in 13 categories, not 14
+> categories. `valid` has two cases.
+
 ## Method
 
 - **Baseline:** `src/orbital_mission_compiler/baseline_validator.py` re-implements

@@ -98,6 +98,9 @@ class Experiment:
     # teach the harness to print a line it does not mean.
     environment_marker: str = r"^[^\S\n]*kube-apiserver[^\S\n]*:[^\S\n]*v\d"
     environment_description: str = "the apiserver version it read from the cluster"
+    # Runs only when named with --only: it changes cluster-wide configuration, which
+    # a bare invocation must not do as a side effect of running everything else.
+    only_by_name: bool = False
 
 
 EXPERIMENTS = [
@@ -137,14 +140,51 @@ EXPERIMENTS = [
         result_path=Path("docs/experiments/results/{date}/scaling.txt"),
     ),
     Experiment(
-        # Also on another branch. Its templates are declared: they carry the queue
-        # sizing and the two claim shapes, which is where this experiment's meaning
-        # lives -- the script only submits them.
+        # Its templates carry the queue sizing and the claim shapes, and the plan is
+        # what the compiler renders, so they are where the result's meaning lives.
         name="dra-unified",
         script=Path("scripts/validate_dra_unified.sh"),
-        inputs=("manifests/k8s/kueue/dra-unified/harness-*.yaml",),
+        inputs=(
+            "manifests/k8s/kueue/dra-unified/0[1235]-*.yaml",
+            "configs/mission_plans/demo_gpu_fallback_fixed.yaml",
+        ),
         result_path=Path(
             "manifests/k8s/kueue/dra-unified/results/run-{date}-k8s-{k8s}-kueue-{kueue}.txt"
+        ),
+    ),
+    Experiment(
+        # 01's quota of one GPU and 03's two Jobs are the experiment.
+        name="dra-quota-cascade",
+        script=Path("scripts/validate_dra_quota_cascade.sh"),
+        inputs=("manifests/k8s/kueue/dra-paper-test/0[1-3]-*.yaml",),
+        result_path=Path(
+            "manifests/k8s/kueue/dra-paper-test/results/run-{date}-k8s-{k8s}-kueue-{kueue}.txt"
+        ),
+    ),
+    Experiment(
+        # No Kueue is involved, so the result path names only the Kubernetes version.
+        name="dra-drivers",
+        script=Path("scripts/validate_dra_drivers.sh"),
+        inputs=(
+            "configs/mission_plans/sample_gpu_cpu_fallback.yaml",
+            "manifests/k8s/kueue/dra-unified/02-resourceclaimtemplates.yaml",
+        ),
+        result_path=Path("docs/experiments/results/dra-drivers/run-{date}-k8s-{k8s}.txt"),
+    ),
+    Experiment(
+        # A timeout would kill the restore with the rest of the run, so it is set
+        # well above the two controller rollouts the run waits for.
+        name="kueue-merged-mapping",
+        script=Path("scripts/explore_kueue_merged_mapping.sh"),
+        inputs=(
+            "manifests/k8s/kueue/dra-unified/02-resourceclaimtemplates.yaml",
+            "manifests/k8s/kueue/dra-unified/05-firstavailable-job-kueue.yaml",
+        ),
+        timeout_s=3600,
+        only_by_name=True,
+        result_path=Path(
+            "docs/experiments/results/kueue-merged-mapping/"
+            "run-{date}-k8s-{k8s}-kueue-{kueue}.txt"
         ),
     ),
     Experiment(
@@ -563,6 +603,13 @@ def file_results(pending: list[tuple[Path, str]]) -> list[str]:
     return written
 
 
+def select(wanted: set[str]) -> list[Experiment]:
+    """The experiments named in `wanted`, or with none named, all but the only_by_name ones."""
+    if wanted:
+        return [e for e in EXPERIMENTS if e.name in wanted]
+    return [e for e in EXPERIMENTS if not e.only_by_name]
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
@@ -590,11 +637,13 @@ def main() -> int:
     if args.list:
         for exp in EXPERIMENTS:
             present = "present" if (REPO / exp.script).exists() else "absent on this branch"
-            print(f"{exp.name:16} {exp.script}  ({present})")
+            if exp.only_by_name:
+                present += ", runs only with --only"
+            print(f"{exp.name:20} {exp.script}  ({present})")
         return 0
 
     wanted = set(args.only or ())
-    chosen = [e for e in EXPERIMENTS if not wanted or e.name in wanted]
+    chosen = select(wanted)
     # Every name is checked, not just whether anything matched. A typo alongside
     # three good names would otherwise run the three and say nothing about the
     # fourth, and the missing transcript reads as an experiment that failed.

@@ -18,36 +18,64 @@ of one hard boundary that this set makes explicit.
 | | `exactly` claim | `firstAvailable` claim |
 |---|---|---|
 | Expresses | one specific device class | prefer-A-else-B, scheduler chooses |
-| Kueue quota-counted? | **Yes** | **No** (Kueue supports only `exactly` — [Kueue DRA docs](https://kueue.sigs.k8s.io/docs/tasks/run/dra/)) |
+| Kueue quota-counted? | **Yes** | Only if every alternative asks for the same count and maps to one logical resource ([Kueue DRA docs](https://kueue.sigs.k8s.io/docs/tasks/run/dra/)); **no** for GPU-or-CPU |
 | Here | `single-cpu`, `single-gpu` → admission cascade (demo 1) | `accel-first-available` → scheduler fallback (demo 2) |
 
 So "unified quota" means **each device class is independently quota-countable**
-(`dra.gpu.nvidia.com` + `dra.cpu`, via 00's `deviceClassMappings`), not that a
-single fallback claim is counted. The fallback claim is a scheduler construct.
+(`dra.gpu.nvidia.com` + `dra.cpu`, via the `deviceClassMappings` of section 1),
+not that a single fallback claim is counted. The fallback claim is a scheduler construct.
 
-## 0. Prerequisites — install dra-driver-cpu (with the path-fix)
+## Run it as one experiment
 
-The dra-driver-cpu v0.2.0 Helm chart hardcodes `/var/lib/kubelet` and has no
-override flag; on a cluster with a relocated kubelet root-dir (this host:
-`/mnt/fast/k8s/kubelet`) the driver never registers ("context deadline exceeded")
-until its `plugin-registry` hostPath is repointed. The install script detects the
-root-dir and applies the fix:
+`scripts/validate_dra_unified.sh` runs demos 1-3 and the compiler integration
+below, each with a pass condition, under run-specific names it deletes on exit.
+Before it starts it checks the two DeviceClasses, Kueue's
+`deviceClassMappings`, that no GPU claim is allocated and that `opa` is on PATH;
+it changes no cluster configuration. `python3 scripts/run_experiments.py --only dra-unified` files its
+transcript under `results/`.
+
+`scripts/validate_dra_drivers.sh` (`--only dra-drivers`) checks what the drivers
+give a container: `nvidia-smi` in a `gpu.nvidia.com` claim lists the allocated
+GPU, and the `dra.cpu` arm of the compiler's fallback template and `single-cpu`
+each pin one CPU that the GPU Pod's CPU set no longer has. No Kueue is involved.
+
+`scripts/explore_kueue_merged_mapping.sh` submits demo 3's Job after mapping
+`gpu.nvidia.com` and `dra.cpu` to one logical resource, once with the GPU free
+and once with it held, and records the admission, the charge and the device the
+Pod gets. It rewrites `kueue-manager-config` and restarts the controller, so it
+runs only by name: `KUEUE_BACKUP_DIR=<empty dir> python3
+scripts/run_experiments.py --only kueue-merged-mapping`. It backs up the
+ConfigMap and the Deployment there first, restores both on exit, and fails
+unless the live ConfigMap data and Deployment spec equal the backups.
+
+## 0. Prerequisites: install dra-driver-cpu
+
+The script installs or upgrades dra-driver-cpu v0.3.1 with
+`helm upgrade --install`. It sets the chart's `kubeletRootDir` to the kubelet's
+`--root-dir`, read from kubeadm's flags; with a different value the driver never
+registers ("context deadline exceeded"). A rerun keeps the values the release was
+installed with, such as `driverConfig.reservedCPUs`. Extra arguments go to helm:
 
 ```bash
-bash install-dra-driver-cpu.sh          # auto-detects kubelet root-dir
+bash install-dra-driver-cpu.sh --set driverConfig.reservedCPUs=18-19
 # or: KUBELET_ROOT_DIR=/custom/path bash install-dra-driver-cpu.sh
 ```
 
-Also required: containerd ≥ 2.0 with NRI enabled; kubelet CPUManager policy
-`none` (dra-driver-cpu is incompatible with the `static` policy); DRA feature
-gates on.
+Also required: Kubernetes 1.36 or newer (1.34 with the `DRAConsumableCapacity`
+gate); containerd ≥ 2.0 with NRI and CDI
+enabled; kubelet CPUManager policy `none` (dra-driver-cpu is incompatible with
+the `static` policy).
 
 ## 1. Apply the Kueue configuration + queue
 
+`kueue_device_class_mappings.py` adds both mappings to the live
+`kueue-manager-config` and keeps the rest of the configuration. It restarts the
+controller only when it changed the ConfigMap, and refuses a DeviceClass that is
+already mapped to another name.
+
 ```bash
-kubectl get cm -n kueue-system kueue-manager-config -o yaml > ~/kueue-config-backup.yaml
-kubectl apply -f 00-kueue-configuration-patch.yaml
-kubectl rollout restart deployment/kueue-controller-manager -n kueue-system
+python3 ../../../../scripts/kueue_device_class_mappings.py --apply \
+  --map dra.gpu.nvidia.com=gpu.nvidia.com --map dra.cpu=dra.cpu
 # ensure the deployment args carry BOTH feature gates (NOT the ConfigMap):
 #   Kueue v0.17.x (the verified environment above):
 #     --feature-gates=DRAExtendedResources=true,DynamicResourceAllocation=true
@@ -94,10 +122,12 @@ Two identical Pods, same claim: **demo-1 → `gpu-0` (K2200), demo-2 → `cpudev
 kubectl apply -f 05-firstavailable-job-kueue.yaml
 kubectl -n dra-unified get workloads -o wide
 ```
-Observed 2026-07-09: Kueue marks the Workload **Inadmissible** — `QuotaReserved=False`,
-`FirstAvailable device selection is not supported`; the Job stays Suspended. Kueue
-rejects the claim outright (it does not silently admit on cpu/memory). Full transcript
-in `docs/experiments/2026-07-09-unified-dra-cpu-integration.md`.
+Kueue does not admit the Job: the claim's alternatives map to two logical resources,
+`dra.gpu.nvidia.com` and `dra.cpu`. The Workload stays `QuotaReserved=False` and the
+Job stays suspended; Kueue does not admit it on cpu/memory alone. The reason and
+message change between Kueue releases; the dated captures are
+`docs/experiments/2026-07-09-unified-dra-cpu-integration.md` (v0.17.3) and
+`results-v0.18.3-20260716/03-check3-firstavailable-under-kueue.txt` (v0.18.3).
 
 ## Compiler integration
 
@@ -118,12 +148,11 @@ scheduler-level DRA claim. See
 
 ## Limitations (honest)
 
-- `firstAvailable` is **not** Kueue-quota-counted (Kueue alpha limitation) — the
-  fallback is scheduler-level only.
+- Kueue does not admit a `firstAvailable` request whose alternatives map to
+  different logical resources, so the GPU-or-CPU fallback is scheduler-level only.
 - **No FPGA path**: no FPGA DRA driver exists, so FPGA steps keep the legacy
   static-request path; `DRA_DEVICE_CLASS` deliberately omits FPGA.
-- dra-driver-cpu is **alpha (v0.2.0)**; the path-fix is specific to relocated
-  kubelet root-dirs.
+- dra-driver-cpu is pre-1.0 (v0.3.1 installed by the script above).
 - Single-node, single-NUMA host: the CPU pool is one grouped device.
 
 ## Teardown
@@ -133,7 +162,7 @@ kubectl delete -f 05-firstavailable-job-kueue.yaml --ignore-not-found
 kubectl delete -f 04-firstavailable-pods.yaml --ignore-not-found
 kubectl delete -f 03-jobs-exactly-cpu.yaml --ignore-not-found
 kubectl delete -f 02-resourceclaimtemplates.yaml -f 01-namespace-and-queue.yaml --ignore-not-found
-kubectl apply -f ~/kueue-config-backup.yaml   # restore original Kueue config
-kubectl rollout restart deployment/kueue-controller-manager -n kueue-system
+# The two deviceClassMappings stay in kueue-manager-config. To drop them, delete
+# them with `kubectl edit` and restart deployment/kueue-controller-manager.
 # optional: helm uninstall dra-driver-cpu -n kube-system
 ```
