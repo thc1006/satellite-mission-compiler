@@ -4,7 +4,7 @@
 
 | Dependency | Package / project name | Official source | Version used in scaffold | Install command / method | Platform limits | Conflict notes |
 |---|---|---|---|---|---|---|
-| Argo Workflows | `argo-workflows` | https://argo-workflows.readthedocs.io/en/latest/installation/ ; https://github.com/argoproj/argo-workflows/releases | **v4.0.1** | `kubectl apply -n argo -f https://github.com/argoproj/argo-workflows/releases/download/v4.0.1/install.yaml` | Kubernetes required | Check Kubernetes compatibility against chosen K3s minor before production use |
+| Argo Workflows | `argo-workflows` | https://argo-workflows.readthedocs.io/en/latest/installation/ ; https://github.com/argoproj/argo-workflows/releases | **v4.0.1** | `kubectl apply -n argo -f https://github.com/argoproj/argo-workflows/releases/download/v4.0.1/install.yaml` | Kubernetes required | Check Kubernetes compatibility against the cluster minor before production use |
 | Argo CLI | `argo` | https://argo-workflows.readthedocs.io/en/latest/cli/argo_lint/ ; https://github.com/argoproj/argo-workflows/releases | **v4.1.7** | download `argo-linux-amd64.gz` from release assets (verify against `argo-workflows-cli-checksums.txt`) and move to PATH | Linux/macOS | optional locally, not required by the compiler core; CI installs this pin, checksum-verified, and the Argo smoke runs `argo lint --offline` with `REQUIRE_ARGO_LINT=1` so a missing CLI fails the build instead of skipping the lint. `render-argo --argo-lint` uses it as a fail-closed gate; whichever version `--argo-bin` resolves to is the lint semantics applied |
 | dra-driver-cpu | `dra-driver-cpu` | https://github.com/kubernetes-sigs/dra-driver-cpu | **v0.2.0** (alpha) | `bash manifests/k8s/kueue/dra-unified/install-dra-driver-cpu.sh` (applies the kubelet-root-dir workaround) | containerd with NRI enabled; kubelet CPUManager policy **none** | Required only by `--dra-fallback`, whose CPU leg claims the `dra.cpu` device class. Without this driver a cluster has no such class and the claim never allocates. The leg requests `dra.cpu/cpu` capacity, which only the default `grouped` mode publishes; with `cpuDeviceMode: individual` it matches no device. The driver replaces kubelet CPUManager and is mutually exclusive with the `static` policy. |
 | Kueue | `kueue` | https://kueue.sigs.k8s.io/docs/installation/ ; https://github.com/kubernetes-sigs/kueue/releases | **v0.17.0** | `kubectl apply --server-side -f https://github.com/kubernetes-sigs/kueue/releases/download/v0.17.0/manifests.yaml` | Kubernetes required | Kueue queueing is provided as demo manifests; Argo↔Kueue integration remains project glue |
@@ -50,7 +50,7 @@ the claim serves the scheduler route (Argo, plain Pods). The Job that
 | FastAPI | useful for HTTP API, but CLI + MCP are enough for MVP |
 | Ray | useful for distributed AI compute, but too large a dependency jump for compiler-first MVP |
 | KServe | strong inference serving option, but this repo is not an inference-serving platform |
-| Temporal / Flyte / Dagster | heavier or less transcript-aligned than the selected K3s + Argo path |
+| Temporal / Flyte / Dagster | heavier or less transcript-aligned than the selected Kubernetes + Argo path |
 
 ## Upstream currency and forward compatibility
 
