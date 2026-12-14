@@ -458,3 +458,30 @@ def test_the_argo_lint_experiment_reads_the_cli_version():
 
     assert re.search(exp.environment_marker, "  argo CLI       : argo: v4.1.7\n", re.M)
     assert not re.search(exp.environment_marker, "  argo CLI       : unknown\n", re.M)
+
+
+def test_ctrl_c_on_the_runner_stops_the_harness(tmp_path, monkeypatch):
+    """The harness runs in its own session, so Ctrl-C does not reach it by itself."""
+    marker = tmp_path / "trap-ran"
+    repo = _tiny_repo(
+        tmp_path,
+        f"#!/bin/bash\ntrap 'echo done > {marker}' EXIT\necho started\nsleep 30 & wait\n",
+    )
+    real_popen = subprocess.Popen
+
+    class InterruptedPopen(real_popen):
+        interrupted = False
+
+        def communicate(self, *args, **kwargs):
+            # Only the harness's first wait; git runs through Popen as well.
+            if self.args[0] == "bash" and not InterruptedPopen.interrupted:
+                InterruptedPopen.interrupted = True
+                self.stdout.readline()  # the harness is up and has set its trap
+                raise KeyboardInterrupt
+            return super().communicate(*args, **kwargs)
+
+    monkeypatch.setattr(runner, "REPO", repo)
+    monkeypatch.setattr(runner.subprocess, "Popen", InterruptedPopen)
+    with pytest.raises(KeyboardInterrupt):
+        runner.run(runner.Experiment(name="x", script=Path("scripts/x.sh")), repo / "out")
+    assert marker.read_text(encoding="utf-8") == "done\n"

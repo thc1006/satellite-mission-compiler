@@ -601,6 +601,14 @@ def run(
     try:
         transcript = proc.communicate(timeout=exp.timeout_s)[0] or ""
         returncode = proc.returncode
+    except KeyboardInterrupt:
+        # The harness has its own session, so Ctrl-C reaches only this process; without
+        # this it ran on, orphaned, with no one reading its transcript.
+        with contextlib.suppress(ProcessLookupError, PermissionError):
+            os.killpg(os.getpgid(proc.pid), signal.SIGTERM)
+        with contextlib.suppress(subprocess.TimeoutExpired):
+            proc.communicate(timeout=60)
+        raise
     except subprocess.TimeoutExpired:
         with contextlib.suppress(ProcessLookupError, PermissionError):
             os.killpg(os.getpgid(proc.pid), signal.SIGTERM)
