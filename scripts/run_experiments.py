@@ -624,7 +624,7 @@ def run(
         kept.write_text(transcript, encoding="utf-8")
         raise Interrupted(
             f"{exp.name} was interrupted; partial transcript at {kept}. Its teardown may "
-            "not have finished -- check for leftover objects."
+            "not have finished; check for leftover objects."
         ) from None
     except subprocess.TimeoutExpired:
         transcript = _stop(proc, 10)
