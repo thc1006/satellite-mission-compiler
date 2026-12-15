@@ -70,7 +70,9 @@ for line in open(sys.argv[1], encoding="utf-8"):
         r = json.loads(line)
     except ValueError:
         continue
-    if isinstance(r, dict) and r.get("status") == "denied" and r.get("violations"):
+    # The plan exists to trip rule 4 (a GPU step with no fallback) and nothing else.
+    rules = {v.get("rule_id") for v in r.get("violations") or []} if isinstance(r, dict) else set()
+    if isinstance(r, dict) and r.get("status") == "denied" and rules == {"OMP-004"}:
         sys.exit(0)
 sys.exit(1)' "$1"
 }

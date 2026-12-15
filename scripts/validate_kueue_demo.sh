@@ -23,9 +23,9 @@ report() {
   printf '%s: %s\n' "$1" "$2"
 }
 
-# Every delete and annotation removal goes out before anything is printed or awaited,
-# cluster-scoped first, so a closed stdout, a second signal or a SIGKILL during the wait
-# cannot skip one. Only what ${WORK}/created lists, which this run made, is deleted.
+# Every delete and annotation removal goes out before anything is printed or awaited (Jobs,
+# then cluster-scoped objects, then namespaced ones), so a closed stdout, a second signal or
+# a SIGKILL during the wait cannot skip one. Only what ${WORK}/created lists is deleted.
 cleanup() {
   trap '' PIPE INT TERM HUP
   [ "${CLEANED}" -eq 0 ] || return 0
@@ -39,8 +39,10 @@ cleanup() {
   [ "${#cluster[@]}" -eq 0 ] || kubectl delete "${cluster[@]}" --ignore-not-found --wait=false >/dev/null 2>&1
   [ "${#spaced[@]}" -eq 0 ] || kubectl delete -n "${NS}" "${spaced[@]}" --ignore-not-found --wait=false >/dev/null 2>&1
   # kubectl apply adds its last-applied annotation to an object that lacks it.
+  local unremoved=""
   while read -r obj ns; do
-    kubectl annotate "${obj}" ${ns:+-n "${ns}"} kubectl.kubernetes.io/last-applied-configuration- >/dev/null 2>&1
+    kubectl annotate "${obj}" ${ns:+-n "${ns}"} kubectl.kubernetes.io/last-applied-configuration- \
+      >/dev/null 2>&1 || unremoved="${unremoved}${obj} "
   done < <(cat "${WORK}/unannotated" 2>/dev/null)
 
   [ "${#names[@]}" -eq 0 ] || kubectl wait -n "${NS}" --for=delete "${names[@]}" --timeout=120s >/dev/null 2>&1
@@ -51,12 +53,17 @@ cleanup() {
     left="${left}$(kubectl get -n "${NS}" "${names[@]}" "${spaced[@]}" --ignore-not-found -o name 2>/dev/null || echo unreadable) "
   fi
   [ "${#cluster[@]}" -eq 0 ] || left="${left}$(kubectl get "${cluster[@]}" --ignore-not-found -o name 2>/dev/null || echo unreadable) "
+  local annotation
   while read -r obj ns; do
-    [ -z "$(kubectl get "${obj}" ${ns:+-n "${ns}"} -o "jsonpath=${LAST_APPLIED}" 2>/dev/null)" ] \
-      || left="${left}${obj}(last-applied annotation) "
+    if ! annotation="$(kubectl get "${obj}" ${ns:+-n "${ns}"} -o "jsonpath=${LAST_APPLIED}" 2>/dev/null)"; then
+      left="${left}${obj}(annotation unreadable) "
+    elif [ -n "${annotation}" ]; then
+      left="${left}${obj}(last-applied annotation) "
+    fi
   done < <(cat "${WORK}/unannotated" 2>/dev/null)
   local done_="${names[*]} ${cluster[*]} ${spaced[*]}" ann
   ann="$(awk '{print $1}' "${WORK}/unannotated" 2>/dev/null | tr '\n' ' ')"
+  for obj in ${unremoved}; do ann="${ann/${obj} /}"; done
   [ -z "${done_// /}" ] || echo "  cleanup: deleted ${done_}"
   [ -z "${ann// /}" ] || echo "  cleanup: removed kubectl apply's annotation from ${ann}"
   rm -rf "${WORK}"
@@ -130,7 +137,7 @@ echo "=== kueue_demo_apply.sh ==="
 : >"${WORK}/created"
 : >"${WORK}/unannotated"
 # One file per document, listed as "kind/name namespace-or-empty file".
-"${PYTHON_BIN}" - "${WORK}/docs" "${DEMO_FILES[@]}" >"${WORK}/objects" <<'PY'
+if ! "${PYTHON_BIN}" - "${WORK}/docs" "${DEMO_FILES[@]}" >"${WORK}/objects" <<'PY'
 import pathlib, sys, yaml
 out = pathlib.Path(sys.argv[1]); out.mkdir()
 for path in sys.argv[2:]:
@@ -140,6 +147,13 @@ for path in sys.argv[2:]:
             f.write_text(yaml.safe_dump(d))
             print(f"{d['kind'].lower()}/{d['metadata']['name']}", d["metadata"].get("namespace", "-"), f)
 PY
+then
+  : >"${WORK}/created"
+  report FAIL "could not list the demo objects from their manifests; nothing was applied"
+  echo "PASS: ${PASS}  FAIL: ${FAIL}"
+  echo "RESULT: FAIL"
+  exit 1
+fi
 # Absent means the API said so. Any other failure, or a pre-existing object that differs
 # from its manifest, stops the run before kueue_demo_apply.sh changes anything.
 STOP=""

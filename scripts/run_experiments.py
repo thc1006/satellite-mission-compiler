@@ -65,9 +65,9 @@ from pathlib import Path
 REPO = Path(__file__).resolve().parent.parent
 
 
-# Longer than any harness's cleanup: validate_kueue_demo.sh waits up to 300 s, the
-# others a 180 s namespace delete and 60 s more.
-INTERRUPT_GRACE_S = 360
+# Longer than any harness's cleanup. The longest, explore_kueue_merged_mapping.sh, waits
+# up to 300 s for a rollout, 120 s on probes and 180 s on a namespace delete.
+INTERRUPT_GRACE_S = 900
 
 
 class Interrupted(KeyboardInterrupt):

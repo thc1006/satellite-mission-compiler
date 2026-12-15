@@ -102,7 +102,7 @@ def runc_binary(configs: list[dict]) -> str:
     for conf in configs:
         merged = _merge(merged, conf)
     plugins = merged.get("plugins", {})
-    # The CRI plugin's table is named by config version 3, else by version 2.
+    # Config version 3 and later (this host has 4) name the CRI table as below; 2 as the fallback.
     cri = plugins.get("io.containerd.cri.v1.runtime") or plugins.get(
         "io.containerd.grpc.v1.cri", {}
     )
@@ -117,7 +117,10 @@ def _runc() -> str:
     try:
         first = tomllib.loads(main_conf.read_text(encoding="utf-8"))
         imports = [
-            Path(p) for pattern in first.get("imports", []) for p in sorted(glob.glob(pattern))
+            Path(p)
+            for pattern in first.get("imports", [])
+            # containerd reads a relative import against the main config's directory.
+            for p in sorted(glob.glob(str(main_conf.parent / pattern)))
         ]
         configs = [first, *(tomllib.loads(p.read_text(encoding="utf-8")) for p in imports)]
     except (OSError, tomllib.TOMLDecodeError) as exc:
