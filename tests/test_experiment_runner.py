@@ -465,7 +465,9 @@ def test_ctrl_c_on_the_runner_stops_the_harness(tmp_path, monkeypatch):
     marker = tmp_path / "trap-ran"
     repo = _tiny_repo(
         tmp_path,
-        f"#!/bin/bash\ntrap 'echo done > {marker}' EXIT\necho started\nsleep 30 & wait\n",
+        # Short sleeps: one that misses the SIGTERM must not hold the pipe for long.
+        f"#!/bin/bash\ntrap 'echo done > {marker}' EXIT\necho started\n"
+        "while :; do sleep 0.1; done\n",
     )
     real_popen = subprocess.Popen
 
@@ -485,3 +487,38 @@ def test_ctrl_c_on_the_runner_stops_the_harness(tmp_path, monkeypatch):
     with pytest.raises(KeyboardInterrupt):
         runner.run(runner.Experiment(name="x", script=Path("scripts/x.sh")), repo / "out")
     assert marker.read_text(encoding="utf-8") == "done\n"
+
+
+def test_a_second_ctrl_c_does_not_cut_the_harness_cleanup_short(tmp_path, monkeypatch):
+    """The cleanup takes time, and the transcript is kept with a warning, as on a timeout."""
+    import signal
+    import threading
+
+    marker = tmp_path / "trap-ran"
+    repo = _tiny_repo(
+        tmp_path,
+        f"#!/bin/bash\ntrap 'sleep 1; echo cleaned up; echo done > {marker}' EXIT\n"
+        "echo started\nwhile :; do sleep 0.1; done\n",
+    )
+    real_popen = subprocess.Popen
+
+    class InterruptedPopen(real_popen):
+        interrupted = False
+
+        def communicate(self, *args, **kwargs):
+            if self.args[0] == "bash" and not InterruptedPopen.interrupted:
+                InterruptedPopen.interrupted = True
+                self.stdout.readline()
+                # The second Ctrl-C lands while the runner waits for the cleanup.
+                threading.Timer(0.3, os.kill, (os.getpid(), signal.SIGINT)).start()
+                raise KeyboardInterrupt
+            return super().communicate(*args, **kwargs)
+
+    import os
+
+    monkeypatch.setattr(runner, "REPO", repo)
+    monkeypatch.setattr(runner.subprocess, "Popen", InterruptedPopen)
+    with pytest.raises(runner.Interrupted, match="check for leftover objects"):
+        runner.run(runner.Experiment(name="x", script=Path("scripts/x.sh")), repo / "out")
+    assert marker.read_text(encoding="utf-8") == "done\n"
+    assert "cleaned up" in (repo / "out" / "x.interrupted.txt").read_text(encoding="utf-8")

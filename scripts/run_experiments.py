@@ -65,6 +65,15 @@ from pathlib import Path
 REPO = Path(__file__).resolve().parent.parent
 
 
+# Longer than any harness's cleanup: validate_kueue_demo.sh waits up to 300 s, the
+# others a 180 s namespace delete and 60 s more.
+INTERRUPT_GRACE_S = 360
+
+
+class Interrupted(KeyboardInterrupt):
+    """Ctrl-C stopped a harness; the message says where its transcript is."""
+
+
 class GitUnavailable(RuntimeError):
     """git could not answer. Not the same as git answering 'nothing to report'."""
 
@@ -602,22 +611,23 @@ def run(
         transcript = proc.communicate(timeout=exp.timeout_s)[0] or ""
         returncode = proc.returncode
     except KeyboardInterrupt:
-        # The harness has its own session, so Ctrl-C reaches only this process; without
-        # this it ran on, orphaned, with no one reading its transcript.
-        with contextlib.suppress(ProcessLookupError, PermissionError):
-            os.killpg(os.getpgid(proc.pid), signal.SIGTERM)
-        with contextlib.suppress(subprocess.TimeoutExpired):
-            proc.communicate(timeout=60)
-        raise
-    except subprocess.TimeoutExpired:
-        with contextlib.suppress(ProcessLookupError, PermissionError):
-            os.killpg(os.getpgid(proc.pid), signal.SIGTERM)
+        # The harness has its own session, so Ctrl-C reached only this process. It gets
+        # its whole cleanup bound, and a second Ctrl-C does not cut that short: a harness
+        # left without a reader dies on its next write, possibly before its deletes.
+        previous = signal.signal(signal.SIGINT, signal.SIG_IGN)
         try:
-            transcript = proc.communicate(timeout=10)[0] or ""
-        except subprocess.TimeoutExpired:
-            with contextlib.suppress(ProcessLookupError, PermissionError):
-                os.killpg(os.getpgid(proc.pid), signal.SIGKILL)
-            transcript = proc.communicate()[0] or ""
+            transcript = _stop(proc, INTERRUPT_GRACE_S)
+        finally:
+            signal.signal(signal.SIGINT, previous)
+        results_dir.mkdir(parents=True, exist_ok=True)
+        kept = results_dir / f"{exp.name}.interrupted.txt"
+        kept.write_text(transcript, encoding="utf-8")
+        raise Interrupted(
+            f"{exp.name} was interrupted; partial transcript at {kept}. Its teardown may "
+            "not have finished -- check for leftover objects."
+        ) from None
+    except subprocess.TimeoutExpired:
+        transcript = _stop(proc, 10)
         returncode = -1
         results_dir.mkdir(parents=True, exist_ok=True)
         kept = results_dir / f"{exp.name}.timed-out.txt"
@@ -689,6 +699,18 @@ def run(
         pending.append((target, transcript))
         return "ok", f"{out} -> will be filed at {target}"
     return "ok", str(out)
+
+
+def _stop(proc: subprocess.Popen, grace_s: int) -> str:
+    """SIGTERM the harness's process group, SIGKILL it after grace_s; return its output."""
+    with contextlib.suppress(ProcessLookupError, PermissionError):
+        os.killpg(os.getpgid(proc.pid), signal.SIGTERM)
+    try:
+        return proc.communicate(timeout=grace_s)[0] or ""
+    except subprocess.TimeoutExpired:
+        with contextlib.suppress(ProcessLookupError, PermissionError):
+            os.killpg(os.getpgid(proc.pid), signal.SIGKILL)
+        return proc.communicate()[0] or ""
 
 
 def file_results(pending: list[tuple[Path, str]]) -> list[str]:
@@ -775,7 +797,12 @@ def main() -> int:
     pending: list[tuple[Path, str]] = []
     for exp in chosen:
         print(f"=== {exp.name} ===", flush=True)
-        outcome, detail = run(exp, results_dir, filed, pending)
+        try:
+            outcome, detail = run(exp, results_dir, filed, pending)
+        except Interrupted as exc:
+            # Nothing is filed: an interrupted invocation leaves no half-filed set.
+            print(f"  interrupted: {exc}", file=sys.stderr, flush=True)
+            return 130
         print(f"  {outcome}: {detail}", flush=True)
         if outcome == "failed":
             worst = max(worst, 1)
