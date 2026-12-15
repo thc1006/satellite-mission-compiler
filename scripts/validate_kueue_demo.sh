@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # validate_kueue_demo.sh -- the README's Kueue demo path: kueue_demo_apply.sh, then
 # kueue_integration_smoke.sh, then the sample Jobs 05 (CPU) and 06 (nvidia.com/gpu), each
-# admitted by orbital-demo-cq. Demo objects that existed before are left as they are;
-# those this run creates are deleted on exit. Needs a free GPU.
+# admitted by orbital-demo-cq. Refuses to start if a demo object exists and differs from
+# its manifest; deletes on exit only what this run created. Needs a free GPU.
 set -uo pipefail
 
 PYTHON_BIN="${PYTHON_BIN:-python3}"
@@ -23,42 +23,52 @@ report() {
   printf '%s: %s\n' "$1" "$2"
 }
 
-# Deletes the sample Jobs, then the demo objects this run created, in reverse order, and
-# leaves the ones that existed as they were. Signals are ignored from here on.
+# Every delete and annotation removal goes out before anything is printed or awaited,
+# cluster-scoped first, so a closed stdout, a second signal or a SIGKILL during the wait
+# cannot skip one. Only what ${WORK}/created lists, which this run made, is deleted.
 cleanup() {
-  trap '' INT TERM HUP
+  trap '' PIPE INT TERM HUP
   [ "${CLEANED}" -eq 0 ] || return 0
   CLEANED=1
-  local obj left=""
-  for obj in ${JOBS}; do
-    kubectl delete job "${obj}" -n "${NS}" --cascade=foreground --wait=true --timeout=120s >/dev/null 2>&1
-    left="${left}$(kubectl get job "${obj}" -n "${NS}" --ignore-not-found -o name 2>/dev/null) "
-  done
+  local obj names=() cluster=() spaced=() left
+  for obj in ${JOBS}; do names+=("job/${obj}"); done
+  [ "${#names[@]}" -eq 0 ] || kubectl delete -n "${NS}" "${names[@]}" --ignore-not-found --wait=false >/dev/null 2>&1
+  while read -r obj ns; do
+    if [ -z "${ns}" ]; then cluster+=("${obj}"); else spaced+=("${obj}"); fi
+  done < <(cat "${WORK}/created" 2>/dev/null)
+  [ "${#cluster[@]}" -eq 0 ] || kubectl delete "${cluster[@]}" --ignore-not-found --wait=false >/dev/null 2>&1
+  [ "${#spaced[@]}" -eq 0 ] || kubectl delete -n "${NS}" "${spaced[@]}" --ignore-not-found --wait=false >/dev/null 2>&1
   # kubectl apply adds its last-applied annotation to an object that lacks it.
-  while read -r obj; do
-    # shellcheck disable=SC2086  # "kind/name" and, if namespaced, "-n ns"
-    kubectl annotate ${obj} kubectl.kubernetes.io/last-applied-configuration- >/dev/null 2>&1 \
-      && echo "  removed the last-applied annotation kubectl apply added to ${obj}"
-    # shellcheck disable=SC2086
-    [ -z "$(kubectl get ${obj} -o "jsonpath=${LAST_APPLIED}" 2>/dev/null)" ] || left="${left}${obj}(annotation) "
+  while read -r obj ns; do
+    kubectl annotate "${obj}" ${ns:+-n "${ns}"} kubectl.kubernetes.io/last-applied-configuration- >/dev/null 2>&1
   done < <(cat "${WORK}/unannotated" 2>/dev/null)
-  while read -r obj; do
-    # shellcheck disable=SC2086  # "kind/name" and, if namespaced, "-n ns"
-    kubectl delete ${obj} --ignore-not-found --wait=true --timeout=120s >/dev/null 2>&1 \
-      && echo "  deleted ${obj}, which this run created"
-    # shellcheck disable=SC2086
-    left="${left}$(kubectl get ${obj} --ignore-not-found -o name 2>/dev/null) "
-  done < <(tac "${WORK}/created" 2>/dev/null)
+
+  [ "${#names[@]}" -eq 0 ] || kubectl wait -n "${NS}" --for=delete "${names[@]}" --timeout=120s >/dev/null 2>&1
+  [ "${#cluster[@]}" -eq 0 ] || kubectl wait --for=delete "${cluster[@]}" --timeout=120s >/dev/null 2>&1
+  [ "${#spaced[@]}" -eq 0 ] || kubectl wait -n "${NS}" --for=delete "${spaced[@]}" --timeout=60s >/dev/null 2>&1
+  left=""
+  if [ "${#names[@]}" -gt 0 ] || [ "${#spaced[@]}" -gt 0 ]; then
+    left="${left}$(kubectl get -n "${NS}" "${names[@]}" "${spaced[@]}" --ignore-not-found -o name 2>/dev/null || echo unreadable) "
+  fi
+  [ "${#cluster[@]}" -eq 0 ] || left="${left}$(kubectl get "${cluster[@]}" --ignore-not-found -o name 2>/dev/null || echo unreadable) "
+  while read -r obj ns; do
+    [ -z "$(kubectl get "${obj}" ${ns:+-n "${ns}"} -o "jsonpath=${LAST_APPLIED}" 2>/dev/null)" ] \
+      || left="${left}${obj}(last-applied annotation) "
+  done < <(cat "${WORK}/unannotated" 2>/dev/null)
+  local done_="${names[*]} ${cluster[*]} ${spaced[*]}" ann
+  ann="$(awk '{print $1}' "${WORK}/unannotated" 2>/dev/null | tr '\n' ' ')"
+  [ -z "${done_// /}" ] || echo "  cleanup: deleted ${done_}"
+  [ -z "${ann// /}" ] || echo "  cleanup: removed kubectl apply's annotation from ${ann}"
   rm -rf "${WORK}"
   if [ -n "${left// /}" ]; then
     CLEANUP_FAILED=1
-    echo "cleanup: still present: ${left}" >&2
+    echo "cleanup: still present: $(printf '%s' "${left}" | tr '\n' ' ')" >&2
   fi
 }
 trap cleanup EXIT
-trap 'exit 130' INT
-trap 'exit 143' TERM
-trap 'exit 129' HUP
+trap 'cleanup; exit 130' INT
+trap 'cleanup; exit 143' TERM
+trap 'cleanup; exit 129' HUP
 
 # $1 a Job name: the Workload's Admitted status and resource usage, by job UID.
 admission() {
@@ -119,29 +129,53 @@ echo
 echo "=== kueue_demo_apply.sh ==="
 : >"${WORK}/created"
 : >"${WORK}/unannotated"
-for f in "${DEMO_FILES[@]}"; do
-  "${PYTHON_BIN}" - "${f}" <<'PY' | while read -r obj ns; do
-import sys, yaml
-for d in yaml.safe_load_all(open(sys.argv[1], encoding="utf-8")):
-    if d:
-        print(f"{d['kind'].lower()}/{d['metadata']['name']}", d["metadata"].get("namespace", "-"))
+# One file per document, listed as "kind/name namespace-or-empty file".
+"${PYTHON_BIN}" - "${WORK}/docs" "${DEMO_FILES[@]}" >"${WORK}/objects" <<'PY'
+import pathlib, sys, yaml
+out = pathlib.Path(sys.argv[1]); out.mkdir()
+for path in sys.argv[2:]:
+    for d in yaml.safe_load_all(open(path, encoding="utf-8")):
+        if d:
+            f = out / f"{len(list(out.iterdir())):02d}.yaml"
+            f.write_text(yaml.safe_dump(d))
+            print(f"{d['kind'].lower()}/{d['metadata']['name']}", d["metadata"].get("namespace", "-"), f)
 PY
-    if [ "${ns}" = - ]; then nsflag=(); else nsflag=(-n "${ns}"); fi
-    if ! kubectl get "${obj}" "${nsflag[@]}" >/dev/null 2>&1; then
-      echo "${obj} ${nsflag[*]}" >>"${WORK}/created"
-    elif [ -z "$(kubectl get "${obj}" "${nsflag[@]}" -o jsonpath="${LAST_APPLIED}" 2>/dev/null)" ]; then
-      echo "  present before, without kubectl apply's annotation: ${obj}"
-      echo "${obj} ${nsflag[*]}" >>"${WORK}/unannotated"
+# Absent means the API said so. Any other failure, or a pre-existing object that differs
+# from its manifest, stops the run before kueue_demo_apply.sh changes anything.
+STOP=""
+while read -r obj ns doc; do
+  [ "${ns}" = - ] && ns=""
+  if ! found="$(kubectl get "${obj}" ${ns:+-n "${ns}"} --ignore-not-found -o name 2>"${WORK}/get.err")"; then
+    STOP="${STOP}  could not read ${obj}: $(tr '\n' ' ' <"${WORK}/get.err")\n"
+  elif [ -z "${found}" ]; then
+    echo "  absent before: ${obj}"
+    echo "${obj} ${ns}" >>"${WORK}/created"
+  else
+    kubectl diff -f "${doc}" >"${WORK}/diff.out" 2>&1
+    case $? in
+      0) ;;
+      1) STOP="${STOP}  ${obj} differs from its manifest:\n$(sed 's/^/    | /' "${WORK}/diff.out")\n" ;;
+      *) STOP="${STOP}  kubectl diff failed for ${obj}: $(tr '\n' ' ' <"${WORK}/diff.out")\n" ;;
+    esac
+    if ! annotation="$(kubectl get "${obj}" ${ns:+-n "${ns}"} -o "jsonpath=${LAST_APPLIED}" 2>"${WORK}/get.err")"; then
+      STOP="${STOP}  could not read ${obj}: $(tr '\n' ' ' <"${WORK}/get.err")\n"
+    elif [ -z "${annotation}" ]; then
+      echo "  present before, same as its manifest, without kubectl apply's annotation: ${obj}"
+      echo "${obj} ${ns}" >>"${WORK}/unannotated"
     else
-      echo "  present before: ${obj}"
+      echo "  present before, same as its manifest: ${obj}"
     fi
-  done
-done
-echo "  kubectl diff before applying:"
-for f in "${DEMO_FILES[@]}"; do
-  kubectl diff -f "${f}" 2>&1 | sed 's/^/    | /'
-done
-echo "    (end of diff)"
+  fi
+done <"${WORK}/objects"
+if [ -n "${STOP}" ]; then
+  printf '%b' "${STOP}"
+  : >"${WORK}/created"
+  : >"${WORK}/unannotated"
+  report FAIL "demo objects could not be checked or differ from the manifests; nothing was applied"
+  echo "PASS: ${PASS}  FAIL: ${FAIL}"
+  echo "RESULT: FAIL"
+  exit 1
+fi
 if (cd "${HERE}" && bash scripts/kueue_demo_apply.sh) 2>&1 | sed 's/^/  | /'; [ "${PIPESTATUS[0]}" -eq 0 ]; then
   report PASS "kueue_demo_apply.sh exited 0; created: $(awk '{print $1}' "${WORK}/created" | tr '\n' ' ')"
 else
