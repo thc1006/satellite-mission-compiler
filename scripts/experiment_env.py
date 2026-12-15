@@ -8,10 +8,12 @@ unknown; host-only facts are read only when a node is this host.
 
 from __future__ import annotations
 
+import glob
 import json
 import shutil
 import socket
 import subprocess
+import tomllib
 from pathlib import Path
 
 import yaml
@@ -47,21 +49,21 @@ def scope(nodes: list[dict], slices: list[dict]) -> str:
         for s in slices
         if s["spec"].get("driver") == "gpu.nvidia.com"
     )
-    numa = {
-        attrs[key].get("int")
-        for s in slices
-        for d in s["spec"].get("devices", [])
-        for attrs in [d.get("attributes", {})]
-        for key in ("resource.kubernetes.io/numaNode", "dra.cpu/numaNodeID")
-        if key in attrs
-    }
-    return ", ".join(
-        [
-            count_words(len(nodes), "node"),
-            count_words(gpus, "GPU"),
-            count_words(len(numa), "NUMA node") if numa else "NUMA nodes not published",
-        ]
-    )
+    numa: dict[str, set] = {}
+    for s in slices:
+        for d in s["spec"].get("devices", []):
+            attrs = d.get("attributes", {})
+            for key in ("resource.kubernetes.io/numaNode", "dra.cpu/numaNodeID"):
+                if key in attrs:
+                    numa.setdefault(s["spec"].get("nodeName", ""), set()).add(attrs[key].get("int"))
+    counts = {len(ids) for ids in numa.values()}
+    if not numa:
+        per_node = "NUMA nodes not published"
+    elif len(counts) == 1:
+        per_node = count_words(counts.pop(), "NUMA node") + (" per node" if len(nodes) > 1 else "")
+    else:
+        per_node = "NUMA nodes " + ", ".join(f"{n}: {len(ids)}" for n, ids in sorted(numa.items()))
+    return ", ".join([count_words(len(nodes), "node"), count_words(gpus, "GPU"), per_node])
 
 
 def device_class_mappings(config_text: str) -> str:
@@ -86,19 +88,41 @@ def _image(selector: str) -> str:
     return pods["items"][0]["spec"]["containers"][0]["image"] if pods["items"] else UNKNOWN
 
 
+def _merge(base: dict, over: dict) -> dict:
+    out = dict(base)
+    for key, value in over.items():
+        both = isinstance(value, dict) and isinstance(out.get(key), dict)
+        out[key] = _merge(out[key], value) if both else value
+    return out
+
+
+def runc_binary(configs: list[dict]) -> str:
+    """The binary containerd's default runtime runs; later configs override earlier ones."""
+    merged: dict = {}
+    for conf in configs:
+        merged = _merge(merged, conf)
+    plugins = merged.get("plugins", {})
+    # The CRI plugin's table is named by config version 3, else by version 2.
+    cri = plugins.get("io.containerd.cri.v1.runtime") or plugins.get(
+        "io.containerd.grpc.v1.cri", {}
+    )
+    runtime = cri.get("containerd", {})
+    name = runtime.get("default_runtime_name") or "runc"
+    options = runtime.get("runtimes", {}).get(name, {}).get("options", {})
+    return options.get("BinaryName") or "runc"
+
+
 def _runc() -> str:
-    # containerd's runc options may name a binary other than the runc on PATH. The
-    # conf.d imports are read after config.toml and override it; '' means the default.
-    binary = "runc"
-    confs = [
-        Path("/etc/containerd/config.toml"),
-        *sorted(Path("/etc/containerd/conf.d").glob("*.toml")),
-    ]
-    for conf in (c for c in confs if c.is_file()):
-        for line in conf.read_text(encoding="utf-8", errors="replace").splitlines():
-            key, _, value = line.partition("=")
-            if key.strip() == "BinaryName" and value.strip().strip("'\""):
-                binary = value.strip().strip("'\"")
+    main_conf = Path("/etc/containerd/config.toml")
+    try:
+        first = tomllib.loads(main_conf.read_text(encoding="utf-8"))
+        imports = [
+            Path(p) for pattern in first.get("imports", []) for p in sorted(glob.glob(pattern))
+        ]
+        configs = [first, *(tomllib.loads(p.read_text(encoding="utf-8")) for p in imports)]
+    except (OSError, tomllib.TOMLDecodeError) as exc:
+        return f"{UNKNOWN} ({exc})"
+    binary = runc_binary(configs)
     version = (_run(binary, "--version") or UNKNOWN).splitlines()[0]
     return f"{binary}: {version}"
 
