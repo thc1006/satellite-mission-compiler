@@ -61,6 +61,20 @@ render() {
     --input "$2" --output-dir "$3" "${flags[@]}" >/dev/null 2>"$3.err"
 }
 
+# Whether the CLI's report on stderr ($1) is a policy denial with at least one violation.
+denied_by_policy() {
+  "${PYTHON_BIN}" -c '
+import json, sys
+for line in open(sys.argv[1], encoding="utf-8"):
+    try:
+        r = json.loads(line)
+    except ValueError:
+        continue
+    if isinstance(r, dict) and r.get("status") == "denied" and r.get("violations"):
+        sys.exit(0)
+sys.exit(1)' "$1"
+}
+
 # One file per document under $2, named NNN-kind.yaml.
 split_docs() {
   "${PYTHON_BIN}" - "$1" "$2" <<'PY'
@@ -124,11 +138,12 @@ wf = yaml.safe_load(open(sys.argv[1], encoding="utf-8"))
 wf["spec"]["templates"][0]["notAField"] = True
 open(sys.argv[2], "w").write(yaml.safe_dump(wf))
 PY
-if OUT="$(kubectl create --dry-run=server -n "${NS}" -f "${WORK}/bogus.yaml" 2>&1)"; then
-  report FAIL "a Workflow with an unknown template field was accepted"
-else
-  echo "  unknown field: ${OUT}"
+OUT="$(kubectl create --dry-run=server -n "${NS}" -f "${WORK}/bogus.yaml" 2>&1)"
+echo "  unknown field: ${OUT}"
+if [[ "${OUT}" == *'unknown field "spec.templates[0].notAField"'* ]]; then
   report PASS "the dry run checks Workflow fields against the CRD schema"
+else
+  report FAIL "expected the dry run to reject spec.templates[0].notAField as an unknown field"
 fi
 echo
 
@@ -139,7 +154,7 @@ for plan in "${PLANS}"/*.yaml; do
     out="${WORK}/${name%.yaml}/${mode}"
     mkdir -p "$(dirname "${out}")"
     if ! render "${mode}" "${plan}" "${out}"; then
-      if [ "${name}" = "${DENIED_PLAN}" ]; then
+      if [ "${name}" = "${DENIED_PLAN}" ] && denied_by_policy "${out}.err"; then
         echo "${mode} denied-by-policy" >>"${WORK}/tally"
       else
         sed 's/^/  /' "${out}.err"

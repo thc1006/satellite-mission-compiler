@@ -50,6 +50,20 @@ trap 'exit 130' INT
 trap 'exit 143' TERM
 trap 'exit 129' HUP
 
+# Whether the CLI's report on stderr ($1) is a policy denial with at least one violation.
+denied_by_policy() {
+  "${PYTHON_BIN}" -c '
+import json, sys
+for line in open(sys.argv[1], encoding="utf-8"):
+    try:
+        r = json.loads(line)
+    except ValueError:
+        continue
+    if isinstance(r, dict) and r.get("status") == "denied" and r.get("violations"):
+        sys.exit(0)
+sys.exit(1)' "$1"
+}
+
 # Splits a rendered file into $2/claims.yaml and one $2/job-N.yaml per Job.
 split_render() {
   "${PYTHON_BIN}" - "$1" "$2" <<'PY'
@@ -181,7 +195,8 @@ for plan in "${PLANS}"/*.yaml; do
   if ! PYTHONPATH="${HERE}/src" "${PYTHON_BIN}" -m orbital_mission_compiler.cli render-kueue \
       --input "${plan}" --output-dir "${out}/render" --namespace "${NS}" --queue "${LQ}" \
       >/dev/null 2>"${out}.err"; then
-    if [ "${name}" = "${DENIED_PLAN}" ] && ! ls "${out}"/render/*.yaml >/dev/null 2>&1; then
+    if [ "${name}" = "${DENIED_PLAN}" ] && denied_by_policy "${out}.err" \
+       && ! ls "${out}"/render/*.yaml >/dev/null 2>&1; then
       report PASS "${name}: denied by the policy gate, nothing rendered"
     else
       sed 's/^/  /' "${out}.err"
