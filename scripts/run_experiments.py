@@ -264,7 +264,7 @@ EXPERIMENTS = [
         # No cluster: its environment is the argo CLI whose lint behaviour it records.
         name="argo-lint-unparseable",
         script=Path("scripts/check_argo_lint_unparseable.sh"),
-        inputs=("configs/mission_plans/validation_live_cluster.yaml",),
+        inputs=("configs/mission_plans/validation_live_cluster.yaml", ENV_HELPER),
         environment_marker=r"^[^\S\n]*argo CLI[^\S\n]*:[^\S\n]*(?:argo:[^\S\n]*)?v\d",
         environment_description="the argo CLI version it ran",
         result_path=Path("docs/experiments/results/{date}/argo-lint-unparseable.txt"),
@@ -291,10 +291,13 @@ EXPERIMENTS = [
         ),
     ),
     Experiment(
-        # Lints with the argo on PATH, and with ARGO_V401 when the caller sets it.
+        # Lints with the argo on PATH and the v4.0.1 CLI in ARGO_V401; the docs cite both,
+        # so a transcript without the v4.0.1 lint is not citable.
         name="argo-resource-claims",
         script=Path("scripts/validate_argo_resource_claims.sh"),
         inputs=("configs/mission_plans/sample_gpu_cpu_fallback.yaml", ENV_HELPER),
+        environment_marker=r"^[^\S\n]*argo v4\.0\.1 CLI[^\S\n]*:[^\S\n]*argo:[^\S\n]*v4\.0\.1\b",
+        environment_description="the v4.0.1 argo CLI it linted with (set ARGO_V401)",
         result_path=Path("docs/experiments/results/argo-resource-claims/run-{date}-k8s-{k8s}.txt"),
     ),
     Experiment(
