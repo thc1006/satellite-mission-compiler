@@ -134,3 +134,17 @@ Amendment 2 (written before the resumed run 23, committed at 2026-12-16T23:30:44
   resumes at run 23 (E17 runs 1 to 3, each with its dra-unified check) with the
   same script and pass conditions. Kubernetes v1.38.0 was released at
   2026-12-16T16:26Z, during this sweep; the host stays on v1.38.0-rc.1 for it.
+
+Amendment 3 (written before the resumed run 24, committed at 2026-12-16T23:35:57Z)
+  The resumed run 23, E17 run 1, reached both probes. Probe A: admitted, charged
+  dra.accelerator=1, Pod on gpu.nvidia.com, ClusterQueue usage dra.accelerator=1.
+  Probe B: admitted, charged dra.accelerator=1, Pod on dra.cpu with
+  dra.cpu/cpu=1, but the ClusterQueue usage read after the Pod was Ready was 0
+  for every resource, so the harness failed the probe (RESULT: FAIL, PASS 5,
+  FAIL 1). Its restore checks passed and the cluster snapshot equalled the
+  starting one. This run is a result and is filed as one; it is not rerun.
+  The sweep stopped by its E17 rule, which exists for a config left unrestored;
+  that did not happen, so the sweep resumes at run 24 (dra-unified after E17
+  run 1, then E17 runs 2 and 3 with their checks). The script now treats a run
+  skipped on resume as already judged (sha256 8a84eafed184b8be). Pass conditions unchanged;
+  the reading across the three runs reports each probe's outcome per run.
