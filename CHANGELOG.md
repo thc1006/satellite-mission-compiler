@@ -285,6 +285,14 @@
   v4.1.0, instead of `podSpecPatch`. It is off by default because v4.0.x has no
   such field: `argo lint --offline` v4.0.1 rejects it as unknown, and v4.1.7
   accepts it.
+- `render-argo` and `render-kueue` take `--dra-cpu-device-class` and
+  `--dra-cpu-capacity-key` with `--dra-fallback`, and the library renderers a
+  `dra_cpu` argument. They set the DeviceClass and the capacity key of the
+  claim's CPU leg. dra-driver-cpu 0.4.0 renames them from `dra.cpu` and
+  `dra.cpu/cpu` to `cpu.kubernetes.io` and `cpu`
+  (kubernetes-sigs/dra-driver-cpu#422). The defaults stay the 0.3.x names, and
+  output without the flags is unchanged. A class that is not a DNS subdomain,
+  or a key that is not a qualified name, is a usage error.
 - `render-kueue --priority-class` labels each Job with
   `kueue.x-k8s.io/priority-class`, so Kueue sorts and preempts by mission
   priority. The four ORCHIDE tiers map to the WorkloadPriorityClasses

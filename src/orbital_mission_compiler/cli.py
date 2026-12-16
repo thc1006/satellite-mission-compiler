@@ -11,7 +11,7 @@ import stat
 import sys
 import tempfile
 import time
-from collections.abc import Collection, Iterator
+from collections.abc import Callable, Collection, Iterator
 from pathlib import Path
 
 import yaml
@@ -38,6 +38,11 @@ from .compiler import (
     preflight_unique,
     preflight_writable,
     ArtifactNotOwned,
+    DraCpuNames,
+    DRA_CPU_CAPACITY_KEY,
+    DRA_CPU_DEVICE_CLASS,
+    _require_k8s_subdomain,
+    _require_qualified_name,
     resolve_argo_bin,
     argo_lint_path,
     RENDERER_ARGO,
@@ -406,6 +411,47 @@ def _add_staging_args(p: argparse.ArgumentParser) -> None:
     )
 
 
+def _argparse_type(
+    check: Callable[[str, str], str], field: str
+) -> Callable[[str], str]:
+    """Turn a compiler name check into an argparse type, so a bad value is a usage error."""
+
+    def parse(raw: str) -> str:
+        try:
+            return check(raw, field)
+        except ValueError as exc:
+            raise argparse.ArgumentTypeError(str(exc)) from exc
+
+    return parse
+
+
+def _add_dra_cpu_args(p: argparse.ArgumentParser) -> None:
+    """The CPU leg's names, which dra-driver-cpu 0.4.0 renames."""
+    p.add_argument(
+        "--dra-cpu-device-class",
+        type=_argparse_type(_require_k8s_subdomain, "--dra-cpu-device-class"),
+        default=None,
+        help=f"With --dra-fallback, the DeviceClass of the claim's CPU leg (default "
+        f"{DRA_CPU_DEVICE_CLASS!r}, dra-driver-cpu 0.3.x). dra-driver-cpu 0.4.0 names it "
+        "'cpu.kubernetes.io'.",
+    )
+    p.add_argument(
+        "--dra-cpu-capacity-key",
+        type=_argparse_type(_require_qualified_name, "--dra-cpu-capacity-key"),
+        default=None,
+        help=f"With --dra-fallback, the capacity the CPU leg requests one of (default "
+        f"{DRA_CPU_CAPACITY_KEY!r}, dra-driver-cpu 0.3.x). dra-driver-cpu 0.4.0 names it "
+        "'cpu'.",
+    )
+
+
+def _dra_cpu(args: argparse.Namespace) -> DraCpuNames:
+    return DraCpuNames(
+        device_class=args.dra_cpu_device_class or DRA_CPU_DEVICE_CLASS,
+        capacity_key=args.dra_cpu_capacity_key or DRA_CPU_CAPACITY_KEY,
+    )
+
+
 def _add_policy_args(p: argparse.ArgumentParser) -> None:
     """Add the shared policy-gate flags to an artifact-producing subcommand."""
     p.add_argument("--unsafe-skip-policy", action="store_true", help=_UNSAFE_SKIP_POLICY_HELP)
@@ -483,6 +529,7 @@ def build_parser() -> argparse.ArgumentParser:
         "or later: v4.0.x has no such field, and its 'argo lint' rejects it. Off by "
         "default.",
     )
+    _add_dra_cpu_args(render_p)
     _add_lock_args(render_p)
     _add_staging_args(render_p)
     _add_policy_args(render_p)
@@ -533,6 +580,7 @@ def build_parser() -> argparse.ArgumentParser:
     _add_lock_args(kueue_p)
     _add_staging_args(kueue_p)
     _add_global_prune_args(kueue_p)
+    _add_dra_cpu_args(kueue_p)
     _add_policy_args(kueue_p)
     kueue_p.set_defaults(func=cmd_render_kueue)
 
@@ -571,6 +619,7 @@ def _render_argo(
         dra_fallback=args.dra_fallback, namespace=args.namespace,
         native_resource_claims=args.argo_resource_claims,
         service_account=args.service_account,
+        dra_cpu=_dra_cpu(args),
     )
 
 
@@ -1667,7 +1716,8 @@ def cmd_render_kueue(args: argparse.Namespace) -> None:
         )
     for intent in intents:
         templates = render_resource_claim_templates(
-            intent, namespace=args.namespace, dra_fallback=args.dra_fallback
+            intent, namespace=args.namespace, dra_fallback=args.dra_fallback,
+            dra_cpu=_dra_cpu(args),
         )
         job = render_kueue_job(
             intent,
@@ -1918,6 +1968,9 @@ def main() -> None:
     args = parser.parse_args()
     if getattr(args, "argo_resource_claims", False) and not args.dra_fallback:
         parser.error("--argo-resource-claims needs --dra-fallback")
+    for flag in ("dra_cpu_device_class", "dra_cpu_capacity_key"):
+        if getattr(args, flag, None) is not None and not args.dra_fallback:
+            parser.error(f"--{flag.replace('_', '-')} needs --dra-fallback")
     try:
         args.func(args)
     except StagingUnavailable as exc:

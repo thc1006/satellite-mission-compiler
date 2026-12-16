@@ -31,16 +31,20 @@ logger = logging.getLogger(__name__)
 # kubernetes-sigs/dra-driver-cpu (dra.cpu). FPGA is deliberately absent -- no FPGA
 # DRA driver exists -- so FPGA steps keep the legacy static-request path instead of
 # emitting a claim against a nonexistent device class.
+# The CPU names are dra-driver-cpu 0.3.x's; 0.4.0 renames them to cpu.kubernetes.io
+# and cpu (kubernetes-sigs/dra-driver-cpu#422), which DraCpuNames selects.
+DRA_CPU_DEVICE_CLASS = "dra.cpu"
+DRA_CPU_CAPACITY_KEY = "dra.cpu/cpu"
 DRA_DEVICE_CLASS: dict[ResourceClass, str] = {
     ResourceClass.GPU: "gpu.nvidia.com",
-    ResourceClass.CPU: "dra.cpu",
+    ResourceClass.CPU: DRA_CPU_DEVICE_CLASS,
 }
 
 # A dra.cpu request without a count takes a whole NUMA-node device, which on a
 # one-NUMA node dra-driver-cpu v0.3.0+ will not prepare: it leaves no CPU for other
 # containers. The plan has no CPU count; 1 matches render_kueue_job's cpu_request.
 DRA_CAPACITY_REQUESTS: dict[ResourceClass, dict[str, str]] = {
-    ResourceClass.CPU: {"dra.cpu/cpu": "1"},
+    ResourceClass.CPU: {DRA_CPU_CAPACITY_KEY: "1"},
 }
 
 
@@ -112,6 +116,43 @@ def _require_k8s_subdomain(value: str, field: str, max_len: int = 253) -> str:
             f"starting and ending alphanumeric, at most {max_len} characters), got {value!r}"
         )
     return value
+
+
+_C_IDENTIFIER_RE = re.compile(r"[A-Za-z_][A-Za-z0-9_]*\Z")
+
+
+def _require_qualified_name(value: str, field: str) -> str:
+    """Reject a device capacity or attribute name resource.k8s.io/v1 would reject.
+
+    The rule is validateQualifiedName in pkg/apis/resource/validation: a C
+    identifier of at most 32 characters, optionally after a driver name (a DNS
+    subdomain of at most 63 characters, compared in lowercase) and a slash.
+    """
+    domain, slash, ident = value.rpartition("/") if isinstance(value, str) else ("", "", "")
+    ok = bool(_C_IDENTIFIER_RE.fullmatch(ident)) and len(ident) <= 32
+    if ok and slash:
+        try:
+            _require_k8s_subdomain(domain.lower(), field, max_len=63)
+        except ValueError:
+            ok = False
+    if not ok:
+        raise ValueError(
+            f"{field} must be a C identifier of at most 32 characters, optionally after "
+            f"a DNS subdomain of at most 63 characters and '/', got {value!r}"
+        )
+    return value
+
+
+@dataclass(frozen=True)
+class DraCpuNames:
+    """The DeviceClass and capacity key of the CPU leg of a DRA fallback claim."""
+
+    device_class: str = DRA_CPU_DEVICE_CLASS
+    capacity_key: str = DRA_CPU_CAPACITY_KEY
+
+    def __post_init__(self) -> None:
+        _require_k8s_subdomain(self.device_class, "the CPU DeviceClass")
+        _require_qualified_name(self.capacity_key, "the CPU capacity key")
 
 
 def _require_k8s_label(value: str, field: str) -> str:
@@ -775,7 +816,13 @@ def _dra_fallback_steps(intent: WorkflowIntent) -> list[WorkflowStep]:
     ]
 
 
-def _dra_sub_request(resource_class: ResourceClass) -> dict[str, Any]:
+def _dra_sub_request(resource_class: ResourceClass, cpu: DraCpuNames) -> dict[str, Any]:
+    if resource_class is ResourceClass.CPU:
+        return {
+            "name": resource_class.value,
+            "deviceClassName": cpu.device_class,
+            "capacity": {"requests": {cpu.capacity_key: "1"}},
+        }
     sub: dict[str, Any] = {
         "name": resource_class.value,
         "deviceClassName": DRA_DEVICE_CLASS[resource_class],
@@ -786,7 +833,10 @@ def _dra_sub_request(resource_class: ResourceClass) -> dict[str, Any]:
 
 
 def _first_available_rct(
-    intent: WorkflowIntent, namespace: str | None, renderer: str
+    intent: WorkflowIntent,
+    namespace: str | None,
+    renderer: str,
+    cpu: DraCpuNames = DraCpuNames(),
 ) -> dict[str, Any] | None:
     """The scheduler-route ``firstAvailable`` ResourceClaimTemplate for the intent's
     driver-backed accelerator-with-fallback step, or ``None`` if no step qualifies.
@@ -840,7 +890,10 @@ def _first_available_rct(
                     "requests": [
                         {
                             "name": "compute",
-                            "firstAvailable": [_dra_sub_request(primary), _dra_sub_request(fallback)],
+                            "firstAvailable": [
+                                _dra_sub_request(primary, cpu),
+                                _dra_sub_request(fallback, cpu),
+                            ],
                         }
                     ],
                 },
@@ -876,6 +929,7 @@ def render_resource_claim_templates(
     intent: WorkflowIntent,
     namespace: str = "orbital-demo",
     dra_fallback: bool = False,
+    dra_cpu: DraCpuNames = DraCpuNames(),
 ) -> list[dict[str, Any]]:
     """Render DRA ResourceClaimTemplates for accelerator steps.
 
@@ -904,7 +958,7 @@ def render_resource_claim_templates(
     _require_k8s_label(namespace, "namespace")
     templates: list[dict[str, Any]] = []
     if dra_fallback:
-        rct = _first_available_rct(intent, namespace, RENDERER_KUEUE)
+        rct = _first_available_rct(intent, namespace, RENDERER_KUEUE, dra_cpu)
         if rct is not None:
             templates.append(rct)
             # Fall through: also emit the exactly GPU RCT below (Kueue route).
@@ -1539,6 +1593,7 @@ def render_workflows_for_file(
     dra_fallback: bool = False,
     native_resource_claims: bool = False,
     namespace: str | None = None,
+    dra_cpu: DraCpuNames = DraCpuNames(),
 ) -> list[dict[str, Any]]:
     """Render the Kubernetes objects for a plan file.
 
@@ -1555,7 +1610,11 @@ def render_workflows_for_file(
     intents = compile_plan_to_intents(plan)
     objects: list[dict[str, Any]] = []
     for intent in intents:
-        rct = _first_available_rct(intent, namespace, RENDERER_ARGO) if dra_fallback else None
+        rct = (
+            _first_available_rct(intent, namespace, RENDERER_ARGO, dra_cpu)
+            if dra_fallback
+            else None
+        )
         if rct is not None:
             objects.append(rct)
         objects.append(
@@ -2184,6 +2243,7 @@ def write_individual_workflows(
     native_resource_claims: bool = False,
     namespace: str | None = None,
     service_account: str | None = None,
+    dra_cpu: DraCpuNames = DraCpuNames(),
 ) -> list[Path]:
     """Write one Argo manifest file per intent.
 
@@ -2214,7 +2274,11 @@ def write_individual_workflows(
     written: list[Path] = []
     planned: list[tuple[Path, list[dict[str, Any]]]] = []
     for intent in intents:
-        rct = _first_available_rct(intent, namespace, RENDERER_ARGO) if dra_fallback else None
+        rct = (
+            _first_available_rct(intent, namespace, RENDERER_ARGO, dra_cpu)
+            if dra_fallback
+            else None
+        )
         # Stamp the namespace only when the template ships with the Workflow:
         # the two must agree for the Pod to resolve it. A plain render keeps its
         # previous namespace-less output, so a caller that selects the namespace
