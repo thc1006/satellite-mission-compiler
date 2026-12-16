@@ -149,10 +149,11 @@ EXPERIMENTS = [
         # No cluster. Its environment is the CPU, because that is what the numbers
         # are a property of: the paper's Table V backing data names a host but not
         # the commit it measured, so a reader re-running it cannot tell a
-        # regression from a different codebase.
+        # regression from a different codebase. The runner does not pin CPUs; the
+        # operator runs it under taskset, and the transcript records the affinity.
         name="scaling",
         script=Path("scripts/benchmark_scaling.py"),
-        args=("--sizes", "10,50,100,500,1000", "--iterations", "30"),
+        args=("--sizes", "10,50,100,500,1000", "--iterations", "30", "--warmup", "3"),
         environment_marker=r"^[^\S\n]*cpu[^\S\n]*:[^\S\n]*(?!unknown[^\S\n]*$)\S",
         environment_description="the CPU it measured on",
         result_path=Path("docs/experiments/results/{date}/scaling.txt"),

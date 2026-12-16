@@ -227,3 +227,48 @@ def test_the_benchmark_does_not_depend_on_the_working_directory(tmp_path, monkey
     monkeypatch.chdir(tmp_path)
     (row,) = run_benchmark(sizes=[5], iterations=1)
     assert row["policy_mean"] > 0
+
+
+def test_warmup_iterations_run_and_are_not_timed(monkeypatch):
+    """Three slow warm-up calls per phase, then two timed ones; only the timed count."""
+    calls = {"parse": 0, "policy": 0, "compile": 0, "argo": 0, "kueue": 0}
+
+    class _Plan:
+        def model_dump(self, mode):
+            return {}
+
+    def phase(name):
+        calls[name] += 1
+        return 100.0 if calls[name] <= 3 else 1.0
+
+    monkeypatch.setattr(_mod, "_time_parse", lambda y: (_Plan(), phase("parse")))
+    monkeypatch.setattr(_mod, "_time_policy", lambda p: phase("policy"))
+    monkeypatch.setattr(_mod, "_time_compile", lambda p: ([], phase("compile")))
+    monkeypatch.setattr(_mod, "_time_argo_render", lambda i: phase("argo"))
+    monkeypatch.setattr(_mod, "_time_kueue_render", lambda i: phase("kueue"))
+
+    (row,) = run_benchmark(sizes=[1], iterations=2, warmup=3)
+
+    assert calls == {name: 5 for name in calls}
+    assert row["iterations"] == 2
+    for name in ("parse", "policy", "compile", "argo", "kueue"):
+        assert row[f"{name}_mean"] == 1.0, name
+    assert row["total_mean"] == 5.0
+
+
+def test_the_transcript_records_warmup_and_what_the_timing_depends_on(capsys, tmp_path):
+    out_file = tmp_path / "r.json"
+    main(["--sizes", "5", "--iterations", "1", "--warmup", "2", "--skip-policy",
+          "--output", str(out_file)])
+    out = capsys.readouterr().out
+
+    assert "iterations=1, warmup=2" in out
+    assert "cpu affinity" in out and "cpufreq" in out
+    assert "(before timing)" in out and "load average after timing:" in out
+    assert json.loads(out_file.read_text())["metadata"]["warmup"] == 2
+
+
+def test_negative_warmup_is_refused(capsys):
+    with pytest.raises(SystemExit):
+        main(["--sizes", "5", "--warmup", "-1", "--skip-policy"])
+    assert "--warmup must not be negative" in capsys.readouterr().err

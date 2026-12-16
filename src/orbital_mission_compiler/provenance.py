@@ -25,7 +25,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-__all__ = ["git_state", "file_digest", "inputs_digest", "emit"]
+__all__ = ["git_state", "file_digest", "inputs_digest", "emit", "timing_environment", "load_average"]
 
 
 def git_state(repo: Path) -> tuple[str, str]:
@@ -108,6 +108,57 @@ def _cpu_model() -> str:
         # otherwise end a run over a cosmetic line.
         pass
     return "unknown"
+
+
+def _cpu_list(cpus: list[int]) -> str:
+    """`[2, 3, 4, 7]` as `2-4,7`, the form taskset takes."""
+    spans: list[list[int]] = []
+    for cpu in cpus:
+        if spans and cpu == spans[-1][1] + 1:
+            spans[-1][1] = cpu
+        else:
+            spans.append([cpu, cpu])
+    return ",".join(str(a) if a == b else f"{a}-{b}" for a, b in spans)
+
+
+def _sysfs(path: Path) -> str:
+    try:
+        return path.read_text(encoding="utf-8").strip() or "empty"
+    except (OSError, ValueError):
+        return "unreadable"
+
+
+def load_average() -> str:
+    """The 1, 5 and 15 minute load averages, or "unknown"."""
+    try:
+        return " ".join(f"{x:.2f}" for x in os.getloadavg())
+    except OSError:
+        return "unknown"
+
+
+def timing_environment(
+    cpufreq_root: Path = Path("/sys/devices/system/cpu"),
+) -> tuple[tuple[str, str], ...]:
+    """The CPUs this process may run on, their governor and frequency, and the load.
+
+    The affinity is read, not set: the operator pins a run with taskset to CPUs no
+    dra.cpu claim holds, and this line is how a reader checks which ones it got.
+    """
+    try:
+        cpus = sorted(os.sched_getaffinity(0))
+    except (AttributeError, OSError):
+        return (("cpu affinity", "unknown"), ("load average", load_average()))
+    rows = [("cpu affinity", _cpu_list(cpus))]
+    for cpu in cpus:
+        freq = cpufreq_root / f"cpu{cpu}" / "cpufreq"
+        khz = _sysfs(freq / "scaling_cur_freq")
+        rows.append((
+            f"cpu{cpu} cpufreq",
+            f"governor {_sysfs(freq / 'scaling_governor')}, "
+            f"current {khz}{' kHz' if khz.isdigit() else ''}",
+        ))
+    rows.append(("load average", f"{load_average()} (before timing)"))
+    return tuple(rows)
 
 
 def emit(

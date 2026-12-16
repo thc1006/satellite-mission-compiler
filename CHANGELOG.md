@@ -220,6 +220,13 @@
 - pytest-xdist in the dev extra; `pytest -n 4` runs the suite in parallel.
 - `scripts/benchmark_scaling.py` also prints Table V: Render (argo + kueue),
   Total (all phases summed per iteration) and parse share.
+- `scripts/benchmark_scaling.py` and `scripts/benchmark_policy_engines.py` run
+  `--warmup` untimed iterations (default 3) before the timed ones and print the
+  count in their header. Neither had a warm-up, so the first iterations were
+  timed with the rest. Each transcript also records the CPU affinity, the
+  scaling governor and current frequency of each allowed CPU, and the load
+  average before and after timing. The runner does not pin CPUs; these lines
+  show whether a run was pinned with `taskset` to CPUs no dra.cpu claim holds.
 - CI checks the Rego bundle with `opa check --strict` and `opa fmt`, rendered
   manifests and `manifests/k8s` with kubeconform, and the workflows with
   actionlint and zizmor. Dependabot proposes action and `uv.lock` updates once
