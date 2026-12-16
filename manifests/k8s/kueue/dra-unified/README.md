@@ -46,7 +46,10 @@ Pod gets. It rewrites `kueue-manager-config` and restarts the controller, so it
 runs only by name: `KUEUE_BACKUP_DIR=<empty dir> python3
 scripts/run_experiments.py --only kueue-merged-mapping`. It backs up the
 ConfigMap and the Deployment there first, restores both on exit, and fails
-unless the live ConfigMap data and Deployment spec equal the backups.
+unless the live ConfigMap data and Deployment spec equal the backups and every
+controller Pod is from the original ReplicaSet, Ready, with one holding the
+leader lease. It changes nothing if the controller's image cannot be pulled
+first, since each controller rollout pulls it again.
 
 ## 0. Prerequisites: install dra-driver-cpu
 

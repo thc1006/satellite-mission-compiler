@@ -475,6 +475,21 @@
   GPU step. The Job's resources and annotations come from the step it runs, and
   the service-wide hints are kept as `orbital/service-requires-gpu` and
   `orbital/service-requires-fpga`.
+- `scripts/explore_kueue_merged_mapping.sh` (E17) checks what its first sweep
+  run missed. Before the change it pulls the controller's image in a throwaway
+  Pod with `imagePullPolicy: Always` and refuses, changing nothing, if the pull
+  fails or yields another digest; the first run lost its new controller to a 503
+  from registry.k8s.io. "Controller Ready", after the change and after the
+  restore, now needs every controller Pod to come from the expected ReplicaSet,
+  be Ready, and one of them to hold the leader lease; the restore had passed
+  with a merged-mapping Pod still listed and before the restored Pod took the
+  lease. Each probe polls ClusterQueue usage, 1 s between readings, while its
+  Pod runs, prints each reading with the Pod's phase, and needs
+  `dra.accelerator=1` in a reading taken while the Pod was Running; a single
+  read had seen 0 for a Workload charged 1. It also checks the device:
+  `gpu.nvidia.com` in probe A, `dra.cpu` in probe B. The transcript ends with
+  whether the Kueue configuration was restored, and a leftover object ends a
+  passing run at exit 3.
 
 ### Documentation
 - The dev-host docs and the dev-environment-setup skill describe the host as

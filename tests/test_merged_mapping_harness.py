@@ -1,0 +1,173 @@
+"""scripts/explore_kueue_merged_mapping.sh against a stub kubectl.
+
+The harness rewrites Kueue's cluster-wide configuration, so it is never run here
+against a cluster. tests/fixtures/stub_kubectl_merged_mapping.py answers each call
+with canned objects; each scenario makes one checked property false.
+"""
+
+import json
+import os
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+
+REPO = Path(__file__).resolve().parent.parent
+SCRIPT = REPO / "scripts" / "explore_kueue_merged_mapping.sh"
+STUB = REPO / "tests" / "fixtures" / "stub_kubectl_merged_mapping.py"
+
+
+def _run(tmp_path: Path, **scenario: object) -> tuple[subprocess.CompletedProcess, list[dict]]:
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    kubectl = bin_dir / "kubectl"
+    kubectl.write_text(f'#!/bin/sh\nexec "{sys.executable}" -I "{STUB}" "$@"\n', encoding="utf-8")
+    # The waits are bounded by poll counts, so an instant sleep keeps them bounded.
+    sleep = bin_dir / "sleep"
+    sleep.write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
+    for f in (kubectl, sleep):
+        f.chmod(0o755)
+    state = tmp_path / "state.json"
+    state.write_text(
+        json.dumps(
+            {"phase": "before", "jobs": 0, "changed_reads": 0, "phase_reads": {},
+             "last_phase": ""}
+        ),
+        encoding="utf-8",
+    )
+    backup = tmp_path / "backup"
+    backup.mkdir()
+    log = tmp_path / "calls.jsonl"
+    result = subprocess.run(  # noqa: S603
+        ["bash", str(SCRIPT)],
+        capture_output=True,
+        text=True,
+        timeout=180,
+        env={
+            "PATH": f"{bin_dir}{os.pathsep}/usr/bin{os.pathsep}/bin",
+            "HOME": str(tmp_path),
+            "TMPDIR": str(tmp_path),
+            "KUBECONFIG": "/nonexistent/kubeconfig",
+            "PYTHON_BIN": sys.executable,
+            "KUEUE_BACKUP_DIR": str(backup),
+            "STUB_STATE": str(state),
+            "STUB_LOG": str(log),
+            "STUB_SCENARIO": json.dumps(scenario),
+        },
+    )
+    calls = [json.loads(line) for line in log.read_text(encoding="utf-8").splitlines()]
+    return result, calls
+
+
+def _fails(out: str) -> list[str]:
+    return [line for line in out.splitlines() if line.startswith("FAIL: ")]
+
+
+def _patches(calls: list[dict]) -> list[str]:
+    return [c["args"][c["args"].index("patch") + 1] for c in calls if "patch" in c["args"]]
+
+
+def test_every_check_passes_when_every_property_holds(tmp_path):
+    result, calls = _run(tmp_path)
+    out = result.stdout
+
+    assert result.returncode == 0, out
+    assert _fails(out) == []
+    assert "PASS: 8  FAIL: 0" in out
+    assert "  kueue image    : registry.k8s.io/kueue/kueue:v0.21.1" in out
+    assert "pulled registry.k8s.io/kueue/kueue:v0.21.1 on thc-ubuntu" in out
+    for when in ("before the change", "after the change", "after the restore"):
+        assert f"controller imageID {when}: kueue-controller-manager-" in out
+    assert "probe A: GPU free: the Pod's device is from gpu.nvidia.com" in out
+    assert "probe B: GPU held by a Pod outside Kueue: the Pod's device is from dra.cpu" in out
+    assert "Running/Running cpu=100m dra.accelerator=1" in out
+    assert "Kueue configuration: restored" in out
+    # The old controller Pod, still deleting, held the merged-mapping check back one poll.
+    assert "7d7b79c7b5 Ready=True deleting" in out
+    assert _patches(calls) == ["configmap", "configmap", "deployment"]
+    pull = next(i for i, c in enumerate(calls) if "kueue-image-pull" in " ".join(c["args"]))
+    first_patch = next(i for i, c in enumerate(calls) if "patch" in c["args"])
+    assert pull < first_patch
+
+
+@pytest.mark.parametrize("pull", ["err", "digest"])
+def test_an_image_that_cannot_be_pulled_now_changes_nothing(tmp_path, pull):
+    result, calls = _run(tmp_path, pull=pull)
+    out = result.stdout
+
+    assert result.returncode == 1, out
+    assert _fails(out) == ["FAIL: preconditions not met; nothing was changed"]
+    assert "Kueue configuration: not changed by this run" in out
+    assert _patches(calls) == []
+    assert not any("rollout" in c["args"] for c in calls)
+    assert list((tmp_path / "backup").iterdir()) == []
+
+
+def test_a_restore_that_leaves_a_merged_mapping_pod_is_not_restored(tmp_path):
+    result, _ = _run(tmp_path, restore_leaves_merged=True)
+    out = result.stdout
+
+    assert result.returncode == 1, out
+    assert _fails(out) == [
+        "FAIL: restore: the controller is not back on ReplicaSet 7d7b79c7b5 alone"
+        " with the lease after 300s"
+    ]
+    # The spec and data checks alone would have called this restored.
+    assert "PASS: restore: the live configmap data equals the backup" in out
+    assert "PASS: restore: the live deployment spec equals the backup" in out
+    assert "Kueue configuration: NOT restored; restore by hand:" in out
+
+
+@pytest.mark.parametrize("phase", ["changed", "restored"])
+def test_a_lease_held_by_no_controller_pod_is_not_ready(tmp_path, phase):
+    result, calls = _run(tmp_path, **{f"lease_{phase}": "kueue-controller-manager-x-y"})
+    out = result.stdout
+
+    assert result.returncode == 1, out
+    if phase == "changed":
+        assert _fails(out) == ["FAIL: controller not Ready with the merged mapping after 300s"]
+        assert "=== probe A" not in out
+        # The failure after the change still restores.
+        assert _patches(calls) == ["configmap", "configmap", "deployment"]
+        assert "Kueue configuration: restored" in out
+    else:
+        assert len(_fails(out)) == 1
+        assert _fails(out)[0].startswith("FAIL: restore: the controller is not back")
+        assert "Kueue configuration: NOT restored" in out
+
+
+@pytest.mark.parametrize("usage", ["zero", "pending"])
+def test_usage_must_read_one_while_the_pod_runs(tmp_path, usage):
+    result, _ = _run(tmp_path, usage=usage)
+    out = result.stdout
+
+    assert result.returncode == 1, out
+    assert [f.split(":")[1] for f in _fails(out)] == [" probe A", " probe B"]
+    assert all("no reading of" in f for f in _fails(out))
+    assert "Kueue configuration: restored" in out
+
+
+@pytest.mark.parametrize(
+    ("key", "device", "failed"),
+    [
+        ("device_a", "dra.cpu", "FAIL: probe A: GPU free: the Pod's device is from dra.cpu,"
+         " not gpu.nvidia.com"),
+        ("device_b", "gpu.nvidia.com", "FAIL: probe B: GPU held by a Pod outside Kueue: the"
+         " Pod's device is from gpu.nvidia.com, not dra.cpu"),
+    ],
+)
+def test_a_pod_on_the_wrong_device_fails_its_probe(tmp_path, key, device, failed):
+    result, _ = _run(tmp_path, **{key: device})
+
+    assert result.returncode == 1, result.stdout
+    assert _fails(result.stdout) == [failed]
+
+
+def test_a_leftover_object_ends_a_passing_run_at_exit_3(tmp_path):
+    result, _ = _run(tmp_path, leak=True)
+    out = result.stdout
+
+    assert result.returncode == 3, out
+    assert "cleanup: still present: clusterqueue.kueue.x-k8s.io/" in out
+    assert "RESULT: PASS, CLEANUP FAILED" in out
