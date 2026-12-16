@@ -818,6 +818,7 @@ def _dra_fallback_steps(intent: WorkflowIntent) -> list[WorkflowStep]:
 
 def _dra_sub_request(resource_class: ResourceClass, cpu: DraCpuNames) -> dict[str, Any]:
     if resource_class is ResourceClass.CPU:
+        # The count is DRA_CAPACITY_REQUESTS's; only the names vary by driver release.
         return {
             "name": resource_class.value,
             "deviceClassName": cpu.device_class,

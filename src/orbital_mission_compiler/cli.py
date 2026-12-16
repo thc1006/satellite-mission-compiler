@@ -41,8 +41,6 @@ from .compiler import (
     DraCpuNames,
     DRA_CPU_CAPACITY_KEY,
     DRA_CPU_DEVICE_CLASS,
-    _require_k8s_subdomain,
-    _require_qualified_name,
     resolve_argo_bin,
     argo_lint_path,
     RENDERER_ARGO,
@@ -411,14 +409,12 @@ def _add_staging_args(p: argparse.ArgumentParser) -> None:
     )
 
 
-def _argparse_type(
-    check: Callable[[str, str], str], field: str
-) -> Callable[[str], str]:
-    """Turn a compiler name check into an argparse type, so a bad value is a usage error."""
+def _dra_cpu_field(field: str) -> Callable[[str], str]:
+    """An argparse type checking one DraCpuNames field, so a bad value is a usage error."""
 
     def parse(raw: str) -> str:
         try:
-            return check(raw, field)
+            return str(getattr(DraCpuNames(**{field: raw}), field))
         except ValueError as exc:
             raise argparse.ArgumentTypeError(str(exc)) from exc
 
@@ -429,7 +425,7 @@ def _add_dra_cpu_args(p: argparse.ArgumentParser) -> None:
     """The CPU leg's names, which dra-driver-cpu 0.4.0 renames."""
     p.add_argument(
         "--dra-cpu-device-class",
-        type=_argparse_type(_require_k8s_subdomain, "--dra-cpu-device-class"),
+        type=_dra_cpu_field("device_class"),
         default=None,
         help=f"With --dra-fallback, the DeviceClass of the claim's CPU leg (default "
         f"{DRA_CPU_DEVICE_CLASS!r}, dra-driver-cpu 0.3.x). dra-driver-cpu 0.4.0 names it "
@@ -437,7 +433,7 @@ def _add_dra_cpu_args(p: argparse.ArgumentParser) -> None:
     )
     p.add_argument(
         "--dra-cpu-capacity-key",
-        type=_argparse_type(_require_qualified_name, "--dra-cpu-capacity-key"),
+        type=_dra_cpu_field("capacity_key"),
         default=None,
         help=f"With --dra-fallback, the capacity the CPU leg requests one of (default "
         f"{DRA_CPU_CAPACITY_KEY!r}, dra-driver-cpu 0.3.x). dra-driver-cpu 0.4.0 names it "
