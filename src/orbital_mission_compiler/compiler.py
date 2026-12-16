@@ -31,8 +31,8 @@ logger = logging.getLogger(__name__)
 # kubernetes-sigs/dra-driver-cpu (dra.cpu). FPGA is deliberately absent -- no FPGA
 # DRA driver exists -- so FPGA steps keep the legacy static-request path instead of
 # emitting a claim against a nonexistent device class.
-# The CPU names are dra-driver-cpu 0.3.x's; 0.4.0 renames them to cpu.kubernetes.io
-# and cpu (kubernetes-sigs/dra-driver-cpu#422), which DraCpuNames selects.
+# The CPU names are dra-driver-cpu 0.3.x's and are DraCpuNames's defaults; 0.4.0
+# renames them to cpu.kubernetes.io and cpu (kubernetes-sigs/dra-driver-cpu#422).
 DRA_CPU_DEVICE_CLASS = "dra.cpu"
 DRA_CPU_CAPACITY_KEY = "dra.cpu/cpu"
 DRA_DEVICE_CLASS: dict[ResourceClass, str] = {
@@ -43,9 +43,7 @@ DRA_DEVICE_CLASS: dict[ResourceClass, str] = {
 # A dra.cpu request without a count takes a whole NUMA-node device, which on a
 # one-NUMA node dra-driver-cpu v0.3.0+ will not prepare: it leaves no CPU for other
 # containers. The plan has no CPU count; 1 matches render_kueue_job's cpu_request.
-DRA_CAPACITY_REQUESTS: dict[ResourceClass, dict[str, str]] = {
-    ResourceClass.CPU: {DRA_CPU_CAPACITY_KEY: "1"},
-}
+DRA_CPU_COUNT = "1"
 
 
 def sanitize_k8s_name(name: str, max_len: int = 63) -> str:
@@ -124,9 +122,9 @@ _C_IDENTIFIER_RE = re.compile(r"[A-Za-z_][A-Za-z0-9_]*\Z")
 def _require_qualified_name(value: str, field: str) -> str:
     """Reject a device capacity or attribute name resource.k8s.io/v1 would reject.
 
-    The rule is validateQualifiedName in pkg/apis/resource/validation: a C
-    identifier of at most 32 characters, optionally after a driver name (a DNS
-    subdomain of at most 63 characters, compared in lowercase) and a slash.
+    The rule as the v1.38 API server applies it: a C identifier of at most 32
+    characters, optionally after a driver name (a DNS subdomain of at most 63
+    characters, compared in lowercase) and one slash.
     """
     domain, slash, ident = value.rpartition("/") if isinstance(value, str) else ("", "", "")
     ok = bool(_C_IDENTIFIER_RE.fullmatch(ident)) and len(ident) <= 32
@@ -147,7 +145,7 @@ def _require_qualified_name(value: str, field: str) -> str:
 class DraCpuNames:
     """The DeviceClass and capacity key of the CPU leg of a DRA fallback claim."""
 
-    device_class: str = DRA_CPU_DEVICE_CLASS
+    device_class: str = DRA_DEVICE_CLASS[ResourceClass.CPU]
     capacity_key: str = DRA_CPU_CAPACITY_KEY
 
     def __post_init__(self) -> None:
@@ -818,19 +816,12 @@ def _dra_fallback_steps(intent: WorkflowIntent) -> list[WorkflowStep]:
 
 def _dra_sub_request(resource_class: ResourceClass, cpu: DraCpuNames) -> dict[str, Any]:
     if resource_class is ResourceClass.CPU:
-        # The count is DRA_CAPACITY_REQUESTS's; only the names vary by driver release.
         return {
             "name": resource_class.value,
             "deviceClassName": cpu.device_class,
-            "capacity": {"requests": {cpu.capacity_key: "1"}},
+            "capacity": {"requests": {cpu.capacity_key: DRA_CPU_COUNT}},
         }
-    sub: dict[str, Any] = {
-        "name": resource_class.value,
-        "deviceClassName": DRA_DEVICE_CLASS[resource_class],
-    }
-    if resource_class in DRA_CAPACITY_REQUESTS:
-        sub["capacity"] = {"requests": dict(DRA_CAPACITY_REQUESTS[resource_class])}
-    return sub
+    return {"name": resource_class.value, "deviceClassName": DRA_DEVICE_CLASS[resource_class]}
 
 
 def _first_available_rct(
