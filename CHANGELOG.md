@@ -3,6 +3,120 @@
 ## Unreleased
 
 ### Changed
+- `compile`, `render-argo` and `render-kueue` run the policy before they render,
+  and write nothing for a plan it denies. A denied plan exits 1 and prints
+  `{"status": "denied", ...}` with its violations on stderr. In v0.5.0 these
+  commands did not run the policy: `render-argo` on `demo_gpu_no_fallback.yaml`
+  exited 0 and wrote the Workflow. The default engine is `opa`, which runs the
+  Rego bundle. Without `opa` on PATH the three commands exit 2 with
+  `policy_engine_unavailable`; v0.5.0 rendered. `--policy-engine baseline` uses
+  the in-process copy of the rules, `--bundle` and `--decision` choose the Rego
+  bundle and decision, and `--unsafe-skip-policy` renders without the check.
+  The library functions `compile_file`, `write_individual_workflows` and
+  `render_workflows_for_file` also check by default, with the baseline engine.
+- `policy` exits 1 when the policy denies the plan. It exited 0 in v0.5.0
+  whatever the decision, so a script could not tell a denial from an allow. It
+  still prints OPA's output on stdout, adds the typed violations on stderr, and
+  exits 2 when it cannot read a decision. `scripts/opa_smoke.sh` also exits 1
+  for a denied plan; it exited 0.
+- Policy rule 4 accepts only `cpu` as the fallback of an accelerator step. A
+  `gpu` step with `fallback_resource_class: gpu` passed in v0.5.0 and is now
+  denied as OMP-004. The Rego bundle also denies input whose events, services
+  or steps are missing, null or not lists; v0.5.0 denied nothing for
+  `{"mission_id": "x"}`. The CLI validates a plan before OPA sees it, so the
+  second change matters to callers that send OPA their own JSON.
+- A step that names neither `command` nor `args` renders with neither, so the
+  image's entrypoint runs. v0.5.0 gave it `sh -c 'echo "run <step>"'`, and the
+  image's own program never ran. A step that names only `command` no longer
+  gets that echo as `args`, and one that names only `args` keeps the image's
+  entrypoint instead of `sh -c`. This holds for the Argo and the Kueue render.
+  `demo_gpu_no_fallback.yaml` and `demo_gpu_fallback_fixed.yaml` now carry the
+  demo command and render as before.
+- A render refuses to replace a file in the output directory that this release
+  did not write for the same mission. That includes v0.5.0 output, which has
+  none of the ownership labels described below, and a symlink at an artifact's
+  path, which v0.5.0 followed and wrote through. Missions `foo_bar` and
+  `foo.bar` render to the same file name; in v0.5.0 the second replaced the
+  first, and now it is refused. `render-kueue` and `render-argo --argo-lint`
+  exit 2 with `reason: not-owned`; plain `render-argo` exits 1 with a
+  traceback. Render into an empty directory, or remove the v0.5.0 files first.
+- `render-kueue` builds its output in a staging directory beside the output
+  directory and renames it into place, so the parent must be writable and on
+  the same filesystem. Where it is not, the command exits 2 with
+  `staging_unavailable` and writes nothing; v0.5.0 wrote into the directory
+  directly. `--staging-dir` names another directory on the output's
+  filesystem. `render-argo --argo-lint` stages the same way.
+- `render-kueue` reports `status: "projected"` with `complete_service: false`,
+  where v0.5.0 reported `ok`, when a service has more steps than the one
+  container a Kueue Job carries. The Job runs the primary step, as in v0.5.0,
+  and now says so: the annotations `orbital/executed-step`,
+  `orbital/steps-not-in-this-job` and
+  `orbital/kueue-artifact-role: standalone-primary-step`, a `step_projection`
+  field in the output, and a warning. The Job is a workload of its own: it
+  reserves quota for itself, does not gate the Argo Workflow, and applying both
+  artifacts runs the primary step twice. Kueue's own Argo integration works the
+  other way round, admitting each Pod Argo creates via a queue-name label, and
+  is per-Pod rather than whole-workflow atomic.
+- The plan loader refuses a key written twice in one mapping; v0.5.0 kept the
+  last value. That includes a key repeated inside the mapping a `<<:` merges
+  in, where a step shared through an anchor could carry `resource_class` twice
+  and load as the second one, reading as GPU and running as CPU. `<<` written
+  twice in one mapping, and a mapping that merges itself, are refused for the
+  same reason. A merge key followed by an explicit key is an override, as YAML
+  defines it, and still loads.
+- Mission-plan models reject unknown fields. Pydantic ignores them by default,
+  so in v0.5.0 `execution_mod: parallel` left the service sequential and
+  `fallback_resource_clas: cpu` left an accelerator step with no fallback, and
+  the plan was still reported schema-valid.
+- The plan schema refuses values v0.5.0 read as something the author did not
+  write. `priority` and `orbit` refuse a boolean: `priority: true` was 1, the
+  lowest ORCHIDE tier, and `orbit: true` was orbit 1. `needs_acceleration` and
+  `ground_visibility` take only a YAML boolean; `"yes"` and `1` were true. A
+  quoted number must be a plain decimal: `priority: "50"` loads, and `"1_0"`,
+  which Python reads as ten, is refused. `timestamp: 0` was 1970-01-01 and is
+  refused. `duration_seconds: .inf` and other non-finite numbers are refused;
+  with `.inf` the timeline analysis reported a conflict with an event months
+  away.
+- The plan schema refuses blank identifiers and malformed Kubernetes values. A
+  `service_id`, step `name` or `image` that is empty or only spaces, and an
+  acquisition event's `instrument` that is only spaces, is refused; v0.5.0
+  accepted them. So is a node-selector key or value that is not a Kubernetes
+  label, such as the key `/foo` or the value `bad value!`, which v0.5.0 also
+  accepted.
+- `metadata` must be JSON data, with YAML dates also accepted: string keys at
+  every depth, and no sets, binary values, NaN, infinity or a container that
+  holds itself. It may be at most 32 levels deep and hold at most 10000 values.
+  v0.5.0 refused only a non-string top-level key. A set had no stable order and
+  NaN reached the policy as null, so the policy could judge data the plan did
+  not contain.
+- `render-kueue --namespace` and `--queue` are checked before anything is
+  written: a namespace as a DNS label, a queue name as a DNS subdomain of at
+  most 63 characters. v0.5.0 copied them into the manifest, so `--queue
+  Bad_Queue` rendered and failed at apply. A bad value currently ends in a
+  Python traceback and exit 1, the exit code of a policy denial.
+  `render_kueue_job` checks `cpu_request` and `memory_request` against the
+  documented `resource.Quantity` grammar and refuses a negative value; v0.5.0
+  checked only that they were not empty.
+- The MCP tools apply the policy. `validate_plan` reports
+  `status: "policy_denied"` for a schema-valid plan the policy denies, where
+  v0.5.0 reported `validated`, and adds `policy_allowed` and `violations`.
+  `compile_plan` and `render_argo` return `status: "denied"` with the
+  violations and render nothing, and `policy_engine_unavailable` when the
+  engine cannot run. Their `unsafe_skip_policy` argument works only on a
+  server started with `ORBITAL_MCP_ALLOW_POLICY_BYPASS=1`. `render_argo`
+  returns the rendered YAML under `manifests`; in v0.5.0 it returned the names
+  of files in a temporary directory it had already removed. A plan path that is
+  a directory is refused like any other bad path; in v0.5.0 the loader raised.
+- Python 3.12 or newer is required; it was 3.10, which reached end of life in
+  October 2026. PyYAML is 6.0.4, pydantic 2.14.4 (2.12.5's pydantic-core has no
+  3.15 wheel), fastmcp 4.2.7 and mypy 2.4.1. `uv.lock` records the full set, and
+  `uv sync --locked --extra dev --extra mcp` installs it. The suite passes on
+  3.12, 3.13, 3.14 and 3.15. PyYAML 6.0.4 matches merged keys by string
+  identity, so `<<: [*a, *b]` would take a's `p` but b's `priority`; the plan
+  loader resolves merge keys itself and loads plans as 6.0.2 did.
+- `scripts/bootstrap_local.sh` runs `uv sync --locked --extra dev --extra mcp`,
+  so it needs uv. It made a venv with `python3 -m venv` and ran
+  `pip install -e ".[dev]"`.
 - `install_argo.sh` installs Argo Workflows v4.1.7 and `install_kueue.sh` Kueue
   v0.21.1; both wait until the controller is available. They were v4.0.1 and
   v0.17.0. Neither has been run on the dev host.
@@ -16,133 +130,60 @@
   the whole `kueue-manager-config` with a v0.17-era configuration, so applying
   one dropped every other setting, and applying the dra-paper-test file after
   the dra-unified one removed the `dra.cpu` mapping.
-- `scripts/run_experiments.py` files a result under a path named for the day it
-  ran and, for cluster experiments, the Kubernetes and Kueue versions the
-  transcript read, and refuses to overwrite one already filed. The paths were
-  fixed, so rerunning an experiment replaced the transcript a paper cites.
-- Python 3.12 or newer is required; it was 3.10, which reached end of life in
-  October 2026. PyYAML is 6.0.4, pydantic 2.14.4 (2.12.5's pydantic-core has no
-  3.15 wheel), fastmcp 4.2.7 and mypy 2.4.1. `uv.lock` records the full set, and
-  `uv sync --locked --extra dev --extra mcp` installs it. The suite passes on
-  3.12, 3.13, 3.14 and 3.15. PyYAML 6.0.4 matches merged keys by string
-  identity, so `<<: [*a, *b]` would take a's `p` but b's `priority`; the plan
-  loader resolves merge keys itself and loads plans as 6.0.2 did.
-- CI is one job. It installs `uv.lock` on Python 3.12 and 3.15, runs the suite
-  on both with pytest-xdist (coverage on 3.12), and runs the MCP checks that had
-  a job of their own. Actions are pinned to commits, the token is read-only and
-  not kept in the checkout, and a new push to a pull request cancels its older
-  run. A weekly run adds 3.13, 3.14 and a run without xdist. The Argo CLI in CI
-  is v4.1.7 (was v4.0.1).
-- A YAML merge key followed by an explicit key is accepted again. Scanning for
-  duplicates after the merge source was flattened in conflated an override with a
-  key written twice, and rejected a document whose meaning YAML defines. The
-  source a `<<:` pulls from is scanned in its own right, since it is a mapping
-  the author wrote and is spliced in without ever being constructed: a step
-  shared through an anchor could carry `resource_class` twice and load as the
-  second one, reading as GPU and running as CPU. `<<` written twice in one
-  mapping, and a mapping that merges itself, are refused for the same reason.
-- Rendered objects are refused when their annotations would exceed the 262144
-  bytes the API server accepts, rather than failing at apply.
-- Files are published by renaming a sibling temporary file into place. Writing
-  the destination directly follows a symlink, which redirects the write outside
-  the output directory and past the ownership check; a symlink at a planned path
-  is now refused outright, including one whose target does not exist yet --
-  `Path.exists()` follows the link, so such a path read as free space. The
-  published file keeps the mode the umask would have given it, because `mkstemp`
-  creates 0600 and a rename keeps it, which would have narrowed every artifact
-  to the user that rendered it.
-- A quoted number must read as the number it becomes. `priority: "50"` is how a
-  templated plan writes fifty and stays legal, but pydantic coerces a string with
-  Python's numeric grammar, which is wider than the one a reader applies: `'1_0'`
-  is ten, `'6e2'` is six hundred. That is the ambiguity the strict loader refuses
-  a repeated key for, so it is refused here too.
-- Every rendered Kubernetes object is held to the annotation budget. The two
-  ResourceClaimTemplate renderers wrote the raw mission id without it, so a
-  direct library call could build an object the API server refuses for size
-  while the Workflow and Job for the same intent were refused. The budget is the
-  API server's own object limit; a client-side `kubectl apply` additionally
-  stores the object in a last-applied annotation, which is not counted here.
-- A directory entry that cannot be read no longer reads as absent.
-  `Path.glob` swallows the error scandir raises, so an unreadable output
-  directory came back empty: nothing stale, and a `--prune` that reported
-  nothing to do. Reading an artifact also refuses anything that is not a regular
-  file -- a fifo named `*.yaml` blocked the read until someone wrote to it, and
-  that read happens while the publish lock is held.
-- The OPA input is serialised with `allow_nan=False`, and a payload that cannot
-  be serialised, or an executable that has gone away since it was found, is a
-  fail-closed engine result rather than an exception. The schema path already
-  rejects a non-finite number, but `eval_policy` also takes a plain dict.
-- The MCP tools require the plan path to be a file. A directory passed
-  `exists()` and then failed inside the loader, escaping as a raw tool exception
-  instead of the structured error every other rejection produces.
-- A boolean is no longer read as an orbit or a duration, and a number is no
-  longer read as a timestamp. `orbit: true` became orbit 1 and `timestamp: 0`
-  became 1970-01-01, both of which name artifacts after something nobody wrote.
-- `render-kueue` reports `status: "projected"` with `complete_service: false`
-  when a service has more steps than the one container a Kueue Job carries, so
-  automation keying on status does not treat an admission probe as the service.
-- `--prune` and the overwrite check identify a mission by a fingerprint of its raw
-  id, not by the sanitized `mission-id` label. Sanitizing is lossy: `foo_bar` and
-  `foo.bar` both become `foo-bar`, so one mission could prune the other's
-  artifacts, and with the same service and timestamp the second render replaced
-  the first outright. A render now refuses to overwrite a file it does not own.
-- The Kueue Job derives its resources and its own annotations from the step it
-  runs. They came from the whole service, so a GPU step followed by an FPGA step
-  was rejected as one Pod asking for both, although the Job holds only the GPU
-  step. That service is legal and the Argo render expresses it as separate Pods.
-- `render-argo` leaves an ordinary Workflow namespace-less again, so the
-  namespace is chosen at `argo submit -n` or `kubectl apply -n` time.
-  `--dra-fallback` still stamps one, because a claim template is namespaced and
-  the Workflow that references it has to match.
-- Mission-plan models reject non-finite numbers, and blank mission, service and
-  instrument identifiers. `duration_seconds: .inf` is valid YAML, satisfies
-  `ge=0`, and made the timeline analysis report a conflict with an event months
-  away.
-- Mission-plan models reject unknown fields. Pydantic ignores them by default, so
-  `execution_mod: parallel` left the service sequential and
-  `fallback_resource_clas: cpu` left an accelerator step with no fallback, and the
-  plan was still reported schema-valid. `priority` also rejects a boolean, since
-  YAML reads `yes`/`on` as one and Python reads it as 1, the lowest ORCHIDE tier.
-- The Kueue Job is labelled `standalone-primary-step`, not `admission-proxy`. It
-  is a workload of its own: it reserves quota for itself, does not gate the Argo
-  Workflow, and applying both artifacts runs the primary step twice. Kueue's own
-  Argo integration works the other way round, admitting each Pod Argo creates via
-  a queue-name label, and is per-Pod rather than whole-workflow atomic.
-- `--prune` deletes only artifacts belonging to the missions the current render
-  wrote, identified by a `managed-by` label this tool stamps rather than by the
-  `orbital/` prefix an operator may also use. Another mission's output in the
-  same directory, the cluster-scoped priority classes, and a hand-written file
-  are all out of scope.
-- `render-argo --namespace` is stamped on the Workflow in every mode. It was
-  applied only when a DRA claim template was also emitted, so a plain render
-  accepted the flag and produced a namespace-less manifest.
-- A resource request may not be negative, a ServiceAccount name is validated
-  label by label, and step images, names and node-selector keys and values are
-  checked when the plan loads.
-- The Kueue Job records the step it runs and the steps it does not. A Kueue Job
-  carries one container, so a multi-step service is admitted as its primary step;
-  that projection is now on the object (`orbital/executed-step`,
-  `orbital/steps-not-in-this-job`), in the CLI output, and in what the live
-  validation reports, instead of a complete-looking artifact.
-- A ServiceAccount name is validated as a DNS subdomain and a queue name as a
-  subdomain capped at a label value's 63 characters. Both were checked as DNS
-  labels, which rejects the dots and lengths the API server accepts (verified
-  against a live API server).
-- `render-kueue --dra-fallback` writes the scheduler-route `firstAvailable` claim
-  to its own `*-scheduler-fallback.yaml` instead of the `*-kueue.yaml` bundle. The
-  Job is admitted on the `exactly` claim and never references the `firstAvailable`
-  one, so a single file read as though the admitted Job falls back, and applying it
-  created a claim template nothing in the bundle consumed. Each rendered template
-  now carries an `orbital/dra-route` label (`scheduler` or `kueue`).
-- Workflow names are deduplicated after Kubernetes name normalization. Service ids
-  that differ only in characters normalization drops (`foo_bar` vs `foo.bar`)
-  previously produced one object name and one file, losing all but one service.
-- A mission plan with a duplicate YAML mapping key is rejected rather than resolved
-  to the last value.
-- Operator-supplied `--namespace`, `--queue`, `--service-account` and the Kueue
-  cpu/memory requests are validated before rendering, instead of being copied into
-  the manifest and failing at `kubectl apply`. See the name-class entry above for
-  which class each one is checked against.
+- Every Workflow, Kueue Job and ResourceClaimTemplate carries the labels
+  `app.kubernetes.io/managed-by`, `orbital/mission-fingerprint`,
+  `orbital/renderer`, `orbital/owner-scope`, `orbital/artifact-role` and
+  `orbital/ownership-schema`, and the annotations `orbital/raw-mission-id` and
+  `orbital/owner-id`. The WorkloadPriorityClass objects carry the same labels
+  except `orbital/mission-fingerprint`, and only `orbital/owner-id`, which
+  holds the `--priority-class-prefix`. `--prune` and the overwrite check decide
+  ownership from them. A render is refused when an object's annotations would
+  exceed 262144 bytes, the API server's limit, rather than failing at apply; a
+  client-side `kubectl apply` also stores the object in a last-applied
+  annotation, which is not counted.
+- A GPU claim template for a long workflow name keeps a hash of the full name.
+  `render-kueue` on `sample_parallel_services.yaml` names it
+  `...-2029-11-02t12-1adaff7b`, where v0.5.0 named it
+  `...-2029-11-02t12-00-00z-g`.
+- An input file the commands cannot use is reported as JSON on stderr. A file
+  that cannot be read exits 2 with `input_unreadable`; one that is not YAML or
+  not a valid plan exits 1 with `input_invalid`. In v0.5.0 each was a Python
+  traceback with exit 1.
+- `render-kueue` lists the files `kubectl apply` can take under `apply` and the
+  files that need `kubectl create` under `create`. The Job uses `generateName`,
+  so `kubectl apply -f <dir>` refuses it after applying everything else in the
+  directory.
+- Files are written to a temporary file beside the destination and renamed into
+  place, with the mode the umask gives.
+- `eval_policy` refuses input with NaN or infinity and returns exit 1 without
+  running OPA; v0.5.0 sent it to OPA. An `opa` binary that is gone by the time
+  it runs also gives a result instead of an exception.
+- `render-kueue --dra-fallback` writes the scheduler-route `firstAvailable`
+  claim to its own `*-scheduler-fallback.yaml` instead of the `*-kueue.yaml`
+  bundle. The Job is admitted on the `exactly` claim and never references the
+  `firstAvailable` one, so a single file read as though the admitted Job falls
+  back, and applying it created a claim template nothing in the bundle
+  consumed. Each rendered template now carries an `orbital/dra-route` label
+  (`scheduler` or `kueue`).
+- `scripts/argo_smoke.sh` lints with `argo lint --offline`, fails when the
+  render produced no manifest, and with `REQUIRE_ARGO_LINT=1` fails when the
+  Argo CLI is missing. v0.5.0 ran `argo lint` without `--offline`, which needs
+  a cluster, and skipped it when the CLI was missing.
+- CI installs `uv.lock` with uv and runs the suite with pytest-xdist on Python
+  3.12, with coverage, and on 3.15; v0.5.0 ran `pip install -e ".[dev]"` on
+  3.12. It installs the MCP extra and fails if an MCP test skips: v0.5.0 did
+  not install the extra, so the MCP tests skipped themselves. It installs the
+  Argo CLI v4.1.7 and the Argo smoke runs with `REQUIRE_ARGO_LINT=1`: in v0.5.0
+  the smoke printed "argo CLI not found; skipped argo lint" and passed. CI runs
+  on pull requests to any base branch, not only `main`. Actions are pinned to
+  commits, the token is read-only and not kept in the checkout, and a new push
+  to a pull request cancels its older run. A weekly run adds 3.13, 3.14 and a
+  run without xdist.
+- The dev extra pins ruff 0.17.6, pytest 9.2.0, pytest-cov 7.1.0 and build
+  1.6.1. Ruff selects E4, E7, E9 and F, its 0.15 default, so the upgrade does
+  not change what is checked.
+- `make` runs `.venv/bin/python` when it exists, and `python3` otherwise;
+  v0.5.0 always ran `python3`.
 
 ### Added
 - Experiment harnesses for the compiler's output on a live cluster, each
@@ -160,9 +201,9 @@
 - `validate_live_cluster.sh` passes the Argo step only when every DAG task has a
   Succeeded Pod node, and prints the digest of its plan.
 - `scripts/validate_dra_unified.sh` runs the dra-unified demos 1-3 and the
-  compiler's `--dra-fallback` output as one run with a pass condition each, under
-  run-specific names. A failed teardown ends it at exit 3 with
-  `RESULT: PASS, CLEANUP FAILED`. `run_experiments.py --only dra-unified` runs it.
+  compiler's `--dra-fallback` output as one run with a pass condition each,
+  under run-specific names. A failed teardown ends it at exit 3 with `RESULT:
+  PASS, CLEANUP FAILED`. `run_experiments.py --only dra-unified` runs it.
 - `scripts/kueue_device_class_mappings.py` adds `resources.deviceClassMappings`
   entries to `kueue-manager-config` and keeps the rest; comments outside the
   `resources` block survive whenever the edit parses back. It refuses a
@@ -183,59 +224,135 @@
   manifests and `manifests/k8s` with kubeconform, and the workflows with
   actionlint and zizmor. Dependabot proposes action and `uv.lock` updates once
   a release is 7 days old.
-- `render-argo --argo-lint`, an opt-in gate that renders into a staging directory,
-  lints the set the output directory will hold, and publishes only if the linter
-  accepts. The set linted is what the directory holds afterwards: what is there
-  now, less what `--prune` is about to remove, plus what this render produces.
-  The lock is taken before the directory is read rather than just before it is
-  written, so the state the verdict describes is the state that gets published.
-  Publishing rolls back on a filesystem error it can catch: displaced files are
-  kept aside until the whole set lands and are restored if it does not. It is
-  not crash-atomic to an external reader -- a process killed mid-publish still
-  leaves a mixed directory, and a reader or a plain `render-argo` that does not
-  take the lock can observe one. A rejection by the linter exits 1. Exit 2 is
-  everything else, which is two situations and not one: a gate that never
-  reached a verdict -- CLI absent, timeout, signal, an exit status that is not a
-  verdict, nothing rendered to lint, no `fcntl` on this platform, or a
-  destination that could not be read -- and a gate whose verdict was a pass but
-  whose publish step did not finish, such as an interrupted rollback or a prune
-  that stopped part-way. The second leaves the output directory changed, so the
+- `render-argo --argo-lint`, an opt-in gate that renders into a staging
+  directory, lints the set the output directory will hold, and publishes only if
+  the linter accepts. The set linted is what the directory holds afterwards:
+  what is there now, less what `--prune` is about to remove, plus what this
+  render produces. The lock is taken before the directory is read rather than
+  just before it is written, so the state the verdict describes is the state
+  that gets published. Publishing rolls back on a filesystem error it can catch:
+  displaced files are kept aside until the whole set lands and are restored if
+  it does not. It is not crash-atomic to an external reader: a process killed
+  mid-publish still leaves a mixed directory, and a reader, which takes no lock,
+  can observe one. A rejection by the linter exits 1. Exit 2 is everything else,
+  which is two situations and not one. One is a gate that never reached a
+  verdict: CLI absent, timeout, signal, an exit status that is not a verdict,
+  nothing rendered to lint, no `fcntl` on this platform, or a destination that
+  could not be read. The other is a gate whose verdict was a pass but whose
+  publish step did not finish, such as an interrupted rollback or a prune that
+  stopped part-way. The second leaves the output directory changed, so the
   report carries `lint` and `output_modified` and a caller reads those rather
   than the exit status alone.
 - A file the linter cannot parse is a failed verdict, not a pass. `argo lint`
   logs it and carries on, exiting 0 as long as anything else in the target
-  lints -- which is always, because the gate stages its own manifests
+  lints, which is always, because the gate stages its own manifests
   alongside. So the exit status alone said "these manifests are valid" about a
   set containing one the linter never read, and `kubectl apply -f <dir>` would
   choke on it. Measured on v4.0.1, v4.0.8 and v4.1.7.
-- A destination that cannot be listed is an error rather than an empty
-  directory, and a lock file that cannot be opened is `publish-lock-unavailable`
-  rather than a traceback. The lock lives at a derivable path in the shared temp
-  directory and is created 0666, because whoever renders first would otherwise
-  own a 0600 file that every later user is refused on -- a permanent lockout of
-  everyone but the first. The mode is set explicitly rather than left to the
-  umask, which strips the group and other write bits on most defaults.
-- The gate distinguishes the ways it can leave the output directory modified,
-  because the caller can only act on the difference. `rollback-incomplete`
-  lists both the displaced files it could not restore and the newly published
-  files it could not remove; the second used to be swallowed, so a new artifact
-  could survive a failed publish while the command reported the directory as
-  rolled back. `prune-failed` says publication succeeded and pruning stopped
-  part-way, naming what it removed and what it did not, instead of reporting a
-  successful publish as a failed one that had been rolled back.
+- The publish lock file is created with mode 0666, set explicitly rather than
+  left to the umask, so any user can open it, not only the one who created it. A
+  lock file that cannot be opened is reported as `publish-lock-unavailable`, and
+  a destination that cannot be listed is an error, not an empty directory.
+- When `--argo-lint` leaves the output directory changed, the report says how.
+  `rollback-incomplete` lists the displaced files it could not restore and the
+  new files it could not remove. `prune-failed` says the publish succeeded and
+  the prune stopped part way, naming what it removed and what it did not.
 - `--prune` on `render-argo` and `render-kueue`. A render writes what the plan
   describes; it does not empty the output directory, so after a plan shrinks the
   manifests for what is gone stay behind and `kubectl apply -f <dir>` redeploys
-  them. They are now reported under `stale` and removed only when asked, and only
-  when they carry this tool's own labels.
-- `render-argo --service-account`, for the kubectl-apply path: `argo submit
-  --serviceaccount` cannot be used on the multi-doc `--dra-fallback` bundle,
-  because `argo submit` drops the ResourceClaimTemplate document.
+  them. They are reported under `stale` and removed only when asked, and only
+  when they carry this tool's own labels and belong to a mission the plan names,
+  including one for which it renders nothing. A mission is identified by a
+  fingerprint of its raw id, because the sanitized `mission-id` label is lossy:
+  `foo_bar` and `foo.bar` both become `foo-bar`. A hand-written file is never
+  removed, and the WorkloadPriorityClass file only with `--prune-global`.
+- `render-argo --namespace` and `--service-account` set `metadata.namespace`
+  and `spec.serviceAccountName` on the rendered objects. Without `--namespace`
+  a Workflow has no namespace, as in v0.5.0. The service account is for the
+  kubectl path: `argo submit --serviceaccount` cannot be used on the
+  `--dra-fallback` file, because `argo submit` drops the ResourceClaimTemplate
+  document. A namespace is checked as a DNS label and an account name as a DNS
+  subdomain; a bad value currently ends in a traceback and exit 1.
 - `render-argo --dra-fallback --argo-resource-claims` declares the step's claim
-  in the template's `resourceClaims` field, which Argo Workflows added in v4.1.0,
-  instead of `podSpecPatch`. It is off by default because v4.0.x has no such
-  field: `argo lint --offline` v4.0.1 rejects it as unknown, and v4.1.7 accepts
-  it.
+  in the template's `resourceClaims` field, which Argo Workflows added in
+  v4.1.0, instead of `podSpecPatch`. It is off by default because v4.0.x has no
+  such field: `argo lint --offline` v4.0.1 rejects it as unknown, and v4.1.7
+  accepts it.
+- `render-kueue --priority-class` labels each Job with
+  `kueue.x-k8s.io/priority-class`, so Kueue sorts and preempts by mission
+  priority. The four ORCHIDE tiers map to the WorkloadPriorityClasses
+  `orbital-mission-critical`, `-high`, `-normal` and `-low`, with values 400,
+  300, 200 and 100. `--emit-priority-classes` writes the four classes to
+  `workload-priority-classes.yaml`, and `--priority-class-prefix` replaces the
+  `orbital-` prefix. The Job and the classes carry
+  `orbital/priority-mapping-version: v2`. In v0.5.0 priority was only a label
+  and annotation that Kueue does not read. Apply the classes first. On Kueue
+  v0.21.1 a Job that names a class that does not exist is created and stays
+  suspended with no Workload; in three runs the Workload appeared 0.51 to
+  1.04 s after `kubectl create` of the class started.
+- `render-argo --dra-fallback` writes the Workflow and a `firstAvailable`
+  ResourceClaimTemplate into one file. The step that falls back requests the
+  claim, and `podSpecPatch` adds it to the Pod. Both documents get a namespace,
+  `orbital-demo` unless `--namespace` names another, because a Pod finds a
+  claim template only in its own namespace. `argo submit` drops the template,
+  so apply the file with `kubectl create` or `kubectl apply`.
+- `render-argo` and `render-kueue` take a lock before they publish into the
+  output directory. `--lock-timeout` bounds the wait, 150 s by default, and a
+  timeout exits 2. The lock file is under `/tmp`; `--lock-dir` puts it in
+  another absolute directory, which must have the sticky bit if other users can
+  write it. `--lock-key` names the destination when writers reach one volume
+  by different paths.
+- `render-kueue --prune --prune-global` also removes the
+  WorkloadPriorityClass file that this `--priority-class-prefix` wrote. A plain
+  `--prune` leaves it, since other missions' Jobs may still name the classes.
+- `render-argo --argo-bin` chooses the Argo CLI that `--argo-lint` runs.
+- The Rego decision has a `violations` set. Each entry gives `rule`, a stable
+  `rule_id` (`OMP-001` to `OMP-010`, and `OMP-STRUCTURAL` for malformed
+  input), `severity` (T1 to T4), `provenance` (A or D), a JSON Pointer `path`
+  and the `message`. `deny` is the list of messages, as before. The CLI and
+  the MCP tools report these entries. `_rule_meta` gives each rule's severity
+  and provenance.
+- The MCP `explain_policy` tool adds `violations` and `denied` to OPA's raw
+  output. `ORBITAL_MCP_POLICY_ENGINE` chooses the engine the tools use
+  (`baseline` by default, or `opa`), and `ORBITAL_MCP_PLAN_ROOT` the directory
+  they read plans from.
+- The Rego bundle ships in the package, and the default `--bundle` points at
+  it. `configs/policies` is a link to it.
+- `scripts/run_experiments.py` runs the cluster and benchmark experiments. It
+  files a transcript only when it names HEAD, the tree was clean before and
+  after the run, it carries the harness checksum, and it records the
+  environment the result depends on: the apiserver version for a cluster
+  experiment, the CPU or the OPA build for a benchmark. Any other transcript is
+  kept as `<name>.rejected.txt` and the run exits 2. A result goes under a path
+  named for the UTC day it ran and, for a cluster experiment, the Kubernetes and
+  Kueue versions the transcript read; a path that already holds a result is
+  refused. `--list` shows the experiments, and `--only` can be repeated. On
+  Ctrl-C it waits for the harness to clean up, keeps its output as
+  `<name>.interrupted.txt` and exits 130.
+- `scripts/validate_kueue_priority.sh`, with the manifests in
+  `manifests/k8s/kueue/priority-ordering/`, checks on a cluster that a Job
+  rendered with `--priority-class` is admitted ahead of a lower-priority Job
+  submitted before it, and that without the flag the earlier Job wins. Each arm
+  runs `REPS` races (5 by default). All objects carry a run id and are removed
+  at the end; a leak exits 3.
+- `scripts/validate_dra_drivers.sh` checks that `nvidia-smi` in a
+  `gpu.nvidia.com` claim sees the allocated GPU and that a `dra.cpu` claim pins
+  one CPU. `scripts/validate_dra_quota_cascade.sh` checks that two GPU Jobs
+  under a quota of 1 are admitted one at a time. Both are registered in the
+  runner.
+- `scripts/explore_kueue_merged_mapping.sh` maps `gpu.nvidia.com` and `dra.cpu`
+  to one Kueue resource, submits the dra-unified demo 3 Job, and restores the
+  Kueue configuration on exit. It changes the cluster's Kueue configuration,
+  so the runner starts it only with `--only kueue-merged-mapping`.
+- `scripts/benchmark_policy_engines.py` times the baseline and OPA engines on
+  the same plans. It needs `opa`.
+- `validate_live_cluster.sh` prints the commit, whether the tree was clean, its
+  own checksum and the versions it reads from the cluster. It renders through
+  `render-argo --argo-lint` and submits only when the lint passed. Every
+  kubectl call has a request timeout, and an interrupt cleans up and exits 130
+  or 143.
+- `tests/rego/mission_plan_test.rego` tests each policy rule with `opa test`.
+  CI runs it with `--fail-on-empty`, and `make rego-test` runs it locally.
 
 ### Fixed
 - `manifests/k8s/kueue/06-sample-job-gpu.yaml` sets the `nvidia.com/gpu` limit.
@@ -246,15 +363,15 @@
   it got. Where outbound packets are dropped, every start waited: `tools/list`
   answered after 2.5 s instead of 0.5 s.
 - `scripts/ablation_study.py` and `scripts/benchmark_scaling.py` use the CLI's
-  default bundle. They passed OPA the relative path `configs/policies` and failed
-  when run from anywhere but the repository root.
+  default bundle. They passed OPA the relative path `configs/policies` and
+  failed when run from anywhere but the repository root.
 - `scripts/opa_smoke.sh` evaluates the plan the CLI evaluates: validated, with
-  defaults filled in. It sent the raw YAML, so it passed a quoted `priority: "0"`
-  and an accelerated step with no `resource_class`, which the CLI denies.
-- `scripts/kueue_integration_smoke.sh` checks the Workload of the Job it created,
-  found by job uid; any admitted Workload in the namespace used to pass it. It
-  also empties its output directory first: it found the Job file by pattern and
-  could submit the previous run's plan.
+  defaults filled in. It sent the raw YAML, so it passed a quoted `priority:
+  "0"` and an accelerated step with no `resource_class`, which the CLI denies.
+- `scripts/kueue_integration_smoke.sh` checks the Workload of the Job it
+  created, found by job uid; any admitted Workload in the namespace used to pass
+  it. It also empties its output directory first: it found the Job file by
+  pattern and could submit the previous run's plan.
 - `orbital-demo-cq` covers `dra.gpu.nvidia.com`, which is what Kueue counts a
   compiled GPU claim as once `deviceClassMappings` maps `gpu.nvidia.com` to it,
   so the smoke's default GPU plan is admitted. It was not before
@@ -266,34 +383,33 @@
   dra-driver-cpu v0.3.0 and later refuse to prepare, so the Pod stayed in
   ContainerCreating. With `cpuDeviceMode: individual` the leg now matches no
   device. The `dra-unified` templates had the same problem.
-- The MCP `render_argo` tool reads the plan once. It judged the file and then
-  handed the path to the writer, which read it again, so a file replaced between
-  the two reads was rendered under a verdict reached on the content it replaced.
-- Kubernetes quantity validation follows the documented `resource.Quantity`
-  grammar rather than a character class, which accepted `.`, `1..2`, `1e`,
-  `1.2.3` and `1K`. Checked differentially against `resource.ParseQuantity`;
-  the harness is not in this repository.
-- The MCP `render_argo` tool now fails closed with `policy_engine_unavailable`
-  like the other tools, instead of calling the renderer directly and surfacing a
-  raw exception.
-- A required CI job installs the MCP extra and runs the MCP tests, treating a skip
-  as a failure. FastMCP is in a separate extra that CI did not install, and the
-  MCP test modules skip themselves without it, so the MCP surface was never
-  exercised by the required check.
-- CI installs the pinned Argo CLI and lints with it. The Argo smoke previously
-  printed "argo CLI not found; skipped argo lint" and still passed, so its only
-  real gate never ran.
-- The `--dra-fallback` help and warning, the README and the DRA docs state the
-  rule instead of quoting Kueue: Kueue does not admit a `firstAvailable` request
-  whose alternatives map to different logical resources, as the GPU and CPU legs
-  do. The quoted message was the one Kueue v0.17.3, v0.18.3 and v0.19.0 give for
-  any `firstAvailable` request. v0.21 counts one whose alternatives ask for the
-  same count and map to a single resource, and refuses this claim with a
-  different message.
-- The README said Kueue rejects a Job whose `kueue.x-k8s.io/priority-class` names
-  a WorkloadPriorityClass that does not exist. On Kueue v0.21.1 the Job is
-  created and stays suspended with no Workload; in three runs the Workload
-  appeared 0.51 to 1.04 s after `kubectl create` of the class started.
+- `docs/17_reproducibility.md` states the rule instead of quoting Kueue, and the
+  `--dra-fallback` help and warning state it too: Kueue does not admit a
+  `firstAvailable` request whose alternatives map to different logical
+  resources, as the GPU and CPU legs do. The quoted message was the one Kueue
+  v0.17.3, v0.18.3 and v0.19.0 give for any `firstAvailable` request. v0.21
+  counts one whose alternatives ask for the same count and map to a single
+  resource, and refuses this claim with a different message.
+- `render-kueue --dra-fallback` renders a `firstAvailable` claim only for an
+  accelerator step that falls back to CPU. v0.5.0 also rendered one for a
+  `cpu` step with a `gpu` fallback, a claim that prefers the CPU and falls back
+  to the GPU. Two claim templates for a long service name no longer share a
+  name: v0.5.0 cut the name after adding `-accel` or `-gpu`, so the second
+  template replaced the first on apply.
+- Two services in one event whose ids are equal, or equal after Kubernetes
+  name normalization (`foo_bar` and `foo.bar`), render to two files; the second
+  gets `-2`. In v0.5.0 they shared one file name and the second overwrote the
+  first.
+- The Kueue Job carries the step's `preferred_node_selector` as a preferred
+  node affinity, as the Argo Workflow does. v0.5.0 dropped it.
+- `policy` works from any directory. Its default bundle was the relative path
+  `configs/policies`, so outside the repository root OPA failed with `stat
+  configs/policies: no such file or directory`.
+- `render-kueue` renders a service whose GPU step is followed by an FPGA step.
+  v0.5.0 refused it as one Pod asking for both, although the Job holds only the
+  GPU step. The Job's resources and annotations come from the step it runs, and
+  the service-wide hints are kept as `orbital/service-requires-gpu` and
+  `orbital/service-requires-fpga`.
 
 ### Documentation
 - The dev-host docs and the dev-environment-setup skill describe the host as
