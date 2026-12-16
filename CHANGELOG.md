@@ -78,19 +78,21 @@
   with `.inf` the timeline analysis reported a conflict with an event months
   away.
 - The plan schema refuses blank identifiers and malformed Kubernetes values. A
-  `service_id`, step `name` or `image`, or an acquisition event's
-  `instrument`, that is empty or only spaces is refused. A node-selector key
-  or value that is not a Kubernetes label, such as the key `/foo` or the value
-  `bad value!`, is refused when the plan loads. v0.5.0 accepted each of these.
-- `metadata` must be JSON data: string keys at every depth, and no sets,
-  binary values, NaN, infinity or a container that holds itself. It may be at
-  most 32 levels deep and hold at most 10000 values. YAML dates are accepted.
-  v0.5.0 accepted all of these. A set had no stable order and NaN reached the
+  `service_id`, step `name` or `image` that is empty or only spaces, and an
+  acquisition event's `instrument` that is only spaces, is refused; v0.5.0
+  accepted them. So is a node-selector key or value that is not a Kubernetes
+  label, such as the key `/foo` or the value `bad value!`, which v0.5.0 also
+  accepted.
+- `metadata` must be JSON data, with YAML dates also accepted: string keys at
+  every depth, and no sets, binary values, NaN, infinity or a container that
+  holds itself. It may be at most 32 levels deep and hold at most 10000 values.
+  v0.5.0 refused only a non-string top-level key. A set had no stable order and NaN reached the
   policy as null, so the policy could judge data the plan did not contain.
 - `render-kueue --namespace` and `--queue` are checked before anything is
   written: a namespace as a DNS label, a queue name as a DNS subdomain of at
   most 63 characters. v0.5.0 copied them into the manifest, so
-  `--queue Bad_Queue` rendered and failed at apply. `render_kueue_job` checks
+  `--queue Bad_Queue` rendered and failed at apply. A bad value currently ends
+  in a Python traceback and exit 1, the exit code of a policy denial. `render_kueue_job` checks
   `cpu_request` and `memory_request` against the documented `resource.Quantity`
   grammar and refuses a negative value; v0.5.0 checked only that they were not
   empty.
@@ -179,6 +181,8 @@
 - The dev extra pins ruff 0.17.6, pytest 9.2.0, pytest-cov 7.1.0 and build
   1.6.1. Ruff selects E4, E7, E9 and F, its 0.15 default, so the upgrade does
   not change what is checked.
+- `make` runs `.venv/bin/python` when it exists, and `python3` otherwise;
+  v0.5.0 always ran `python3`.
 
 ### Added
 - Experiment harnesses for the compiler's output on a live cluster, each
@@ -227,26 +231,24 @@
   written, so the state the verdict describes is the state that gets published.
   Publishing rolls back on a filesystem error it can catch: displaced files are
   kept aside until the whole set lands and are restored if it does not. It is
-  not crash-atomic to an external reader -- a process killed mid-publish still
-  leaves a mixed directory, and a reader or a plain `render-argo` that does not
-  take the lock can observe one. A rejection by the linter exits 1. Exit 2 is
-  everything else, which is two situations and not one: a gate that never
-  reached a verdict -- CLI absent, timeout, signal, an exit status that is not a
-  verdict, nothing rendered to lint, no `fcntl` on this platform, or a
-  destination that could not be read -- and a gate whose verdict was a pass but
+  not crash-atomic to an external reader: a process killed mid-publish still
+  leaves a mixed directory, and a reader, which takes no lock, can observe one. A rejection by the linter exits 1. Exit 2 is
+  everything else, which is two situations and not one. One is a gate that
+  never reached a verdict: CLI absent, timeout, signal, an exit status that is
+  not a verdict, nothing rendered to lint, no `fcntl` on this platform, or a
+  destination that could not be read. The other is a gate whose verdict was a pass but
   whose publish step did not finish, such as an interrupted rollback or a prune
   that stopped part-way. The second leaves the output directory changed, so the
   report carries `lint` and `output_modified` and a caller reads those rather
   than the exit status alone.
 - A file the linter cannot parse is a failed verdict, not a pass. `argo lint`
   logs it and carries on, exiting 0 as long as anything else in the target
-  lints -- which is always, because the gate stages its own manifests
+  lints, which is always, because the gate stages its own manifests
   alongside. So the exit status alone said "these manifests are valid" about a
   set containing one the linter never read, and `kubectl apply -f <dir>` would
   choke on it. Measured on v4.0.1, v4.0.8 and v4.1.7.
 - The publish lock file is created with mode 0666, set explicitly rather than
-  left to the umask, so any user who can write the output directory can take
-  it. A lock file that cannot be opened is reported as
+  left to the umask, so any user can open it, not only the one who created it. A lock file that cannot be opened is reported as
   `publish-lock-unavailable`, and a destination that cannot be listed is an
   error, not an empty directory.
 - When `--argo-lint` leaves the output directory changed, the report says how.
@@ -257,8 +259,8 @@
   describes; it does not empty the output directory, so after a plan shrinks the
   manifests for what is gone stay behind and `kubectl apply -f <dir>` redeploys
   them. They are reported under `stale` and removed only when asked, and only
-  when they carry this tool's own labels and belong to a mission this render
-  wrote. A mission is identified by a fingerprint of its raw id, because the
+  when they carry this tool's own labels and belong to a mission the plan
+  names, including one for which it renders nothing. A mission is identified by a fingerprint of its raw id, because the
   sanitized `mission-id` label is lossy: `foo_bar` and `foo.bar` both become
   `foo-bar`. A hand-written file is never removed, and the
   WorkloadPriorityClass file only with `--prune-global`.
@@ -268,7 +270,7 @@
   kubectl path: `argo submit --serviceaccount` cannot be used on the
   `--dra-fallback` file, because `argo submit` drops the ResourceClaimTemplate
   document. A namespace is checked as a DNS label and an account name as a DNS
-  subdomain.
+  subdomain; a bad value currently ends in a traceback and exit 1.
 - `render-argo --dra-fallback --argo-resource-claims` declares the step's claim
   in the template's `resourceClaims` field, which Argo Workflows added in v4.1.0,
   instead of `podSpecPatch`. It is off by default because v4.0.x has no such
@@ -349,7 +351,6 @@
   or 143.
 - `tests/rego/mission_plan_test.rego` tests each policy rule with `opa test`.
   CI runs it with `--fail-on-empty`, and `make rego-test` runs it locally.
-  `make` uses `.venv/bin/python` when it exists.
 
 ### Fixed
 - `manifests/k8s/kueue/06-sample-job-gpu.yaml` sets the `nvidia.com/gpu` limit.
@@ -380,8 +381,8 @@
   dra-driver-cpu v0.3.0 and later refuse to prepare, so the Pod stayed in
   ContainerCreating. With `cpuDeviceMode: individual` the leg now matches no
   device. The `dra-unified` templates had the same problem.
-- The `--dra-fallback` help and warning, the README and the DRA docs state the
-  rule instead of quoting Kueue: Kueue does not admit a `firstAvailable` request
+- `docs/17_reproducibility.md` states the rule instead of quoting Kueue, and
+  the `--dra-fallback` help and warning state it too: Kueue does not admit a `firstAvailable` request
   whose alternatives map to different logical resources, as the GPU and CPU legs
   do. The quoted message was the one Kueue v0.17.3, v0.18.3 and v0.19.0 give for
   any `firstAvailable` request. v0.21 counts one whose alternatives ask for the
