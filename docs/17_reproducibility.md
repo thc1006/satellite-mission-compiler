@@ -93,9 +93,12 @@ transcripts and the commit each ran on.
 | GPU admission cascade | `manifests/k8s/kueue/dra-paper-test/results/run-2026-12-12-k8s-1.38.0-rc.1-kueue-0.21.1.txt`, and with Jobs from `render-kueue`, `compiler-jobs-run-2026-12-14-…` in the same directory |
 | Unified CPU quota cascade, scheduler-level fallback, `firstAvailable` under Kueue, compiler output admitted | `manifests/k8s/kueue/dra-unified/results/run-2026-12-14-k8s-1.38.0-rc.1-kueue-0.21.1.txt` |
 
-Two results differ from the captures above. On Kueue v0.21.1 the `firstAvailable`
-Job is still not admitted, but the reason is `DRAResourcesUnresolved` and the
-message names the alternative that maps to `dra.cpu`, not "FirstAvailable device
-selection is not supported". dra-driver-cpu 0.3.1 takes the kubelet root
-directory as the chart value `kubeletRootDir`, so the install script no longer
-patches the DaemonSet.
+One result differs from the captures above. On Kueue v0.21.1 the `firstAvailable`
+Job is still not admitted, but with reason `DRAResourcesUnresolved` (was
+`Inadmissible`), and the message names the alternative that maps to `dra.cpu`
+instead of saying "FirstAvailable device selection is not supported".
+
+The kubelet-root-dir note above applies to dra-driver-cpu 0.2.0. Chart 0.3.1 takes
+the directory as the value `kubeletRootDir`, which `install-dra-driver-cpu.sh` now
+sets; this host keeps the kubelet in `/var/lib/kubelet`, so that path was not
+exercised.

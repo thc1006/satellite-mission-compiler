@@ -92,8 +92,9 @@ is K8s **v1.38.0-rc.1**, Kueue **v0.21.1**, and Argo Workflows controller and CL
 the other cluster experiments at least once; their transcripts, with the versions each
 read from the cluster, are listed in `docs/experiments/results/README.md`.
 
-The Argo Workflows v4.1.7, Kueue v0.21.1 and dra-driver-cpu v0.3.1 pins, and the
-scripts that install them, have not been run on the dev host: on its cluster
+The dev host got those versions from the release manifests and Helm charts
+directly; the repo's scripts that install them (`install_argo.sh`, `install_kueue.sh`,
+`install-dra-driver-cpu.sh`) have not been run there. On that cluster
 `install_kueue.sh` would reset `kueue-manager-config` to the release default.
 `.github/workflows/kind.yml` runs `install_kueue.sh`, `install_argo.sh` and
 `kueue_device_class_mappings.py` on a new kind cluster. No CI job runs
@@ -109,26 +110,25 @@ compatibility**, so the two concerns stay separate.
 |---|---|---|---|
 | Kubernetes | host kubeadm **v1.38.0-rc.1** | latest stable **v1.37.4** (2026-12-09); patch releases on 2026-12-09 for **1.35–1.37**; **v1.38.0-rc.1** (2026-12-10) is a pre-release | sources: https://kubernetes.io/releases/ ; https://github.com/kubernetes/kubernetes/releases/tag/v1.38.0-rc.1 |
 | Kueue | live cluster **v0.21.1** / scaffold pin v0.21.1 | **v0.21.1** (2026-12-10) | source: https://github.com/kubernetes-sigs/kueue/releases ; the repo's manifests use API `kueue.x-k8s.io/v1beta2`, which v0.21.1 serves |
-| Argo Workflows | live cluster **v4.1.7** / CLI v4.1.7 | **v4.1.7** (2026-11-25) | CRD group `argoproj.io/v1alpha1`; `render-argo --dra-fallback` puts the pod-level claim in `podSpecPatch`, which needs Argo **>= v4.0**; `--argo-resource-claims` uses the Template `resourceClaims` field, which needs **>= v4.1.0**. source: https://github.com/argoproj/argo-workflows/releases |
+| Argo Workflows | live cluster **v4.1.7** / CLI v4.1.7 | **v4.1.7** (2026-11-25) | CRD group `argoproj.io/v1alpha1`; `render-argo --dra-fallback` puts the pod-level claim in `podSpecPatch`, which needs Argo **>= v4.0**; `--argo-resource-claims` uses the Template `resourceClaims` field, which needs **>= v4.1.0**. v3.5.x prunes the DRA fields and drops the claim. source: https://github.com/argoproj/argo-workflows/releases |
 
-### Emitted API versions (still current on the latest stable stack)
+### Emitted API versions
 
-The compiler's rendered manifests use only GA / current API versions, so the
-output is forward-compatible with the supported Kubernetes minors above without
-a code change:
+The compiler's rendered manifests use only GA or current API versions. On
+2026-12-16 a server-side dry run on Kubernetes v1.38.0-rc.1 with Kueue v0.21.1
+accepted every kind it renders (`docs/experiments/results/server-dry-run/`):
 
 | Manifest | Emitted `apiVersion` | Stability |
 |---|---|---|
 | Argo Workflow | `argoproj.io/v1alpha1` | current Argo Workflows CRD version (v4.x) |
-| DRA ResourceClaimTemplate / ResourceClaim | `resource.k8s.io/v1` | **GA** since Kubernetes v1.34; current through v1.36 |
-| Kueue WorkloadPriorityClass | `kueue.x-k8s.io/v1beta2` | served + storage in Kueue v0.17–v0.19 |
+| DRA ResourceClaimTemplate / ResourceClaim | `resource.k8s.io/v1` | **GA** since Kubernetes v1.34; accepted on v1.38.0-rc.1 |
+| Kueue WorkloadPriorityClass | `kueue.x-k8s.io/v1beta2` | served in Kueue v0.17 through v0.21.1 |
 | Kueue-managed Job | `batch/v1` | stable |
 
-### Kubernetes v1.37 DRA landscape (forward-compat, not an install target)
+### Kubernetes v1.37 DRA landscape
 
-v1.37 has no GA yet (only the `v1.37.0-beta.0` pre-release above), so it is
-documented here only as a forward-looking compatibility target, verified from
-the release's enhancement tracking
+v1.37.0 was released on 2026-08-26. The stages below are those of v1.37, taken
+from the release's enhancement tracking
 (https://github.com/kubernetes/sig-release/tree/master/releases/release-1.37 and
 the linked KEPs in kubernetes/enhancements, checked 2026-07-30):
 
@@ -136,7 +136,7 @@ the linked KEPs in kubernetes/enhancements, checked 2026-07-30):
 |---|---|---|---|
 | 5004 | DRA extended resources | **Stable (GA)** | no change; the compiler does not depend on it |
 | 5729 | DRA ResourceClaim support for workloads | **Beta** | no change; not used by the emitted claims |
-| 5075 | DRA consumable capacity | **Beta** (Stable targeted v1.38) | used: the `--dra-fallback` CPU leg requests `dra.cpu/cpu: 1`; below v1.36 the gate is off by default and the API server drops the field |
+| 5075 | DRA consumable capacity | **Beta** (Stable in v1.38, per its kep.yaml) | used: the `--dra-fallback` CPU leg requests `dra.cpu/cpu: 1`; below v1.36 the gate is off by default and the API server drops the field |
 | 4816 | DRA prioritized list (`firstAvailable`) | **Stable** (as of v1.36) | already used by the opt-in `--dra-fallback` renderer |
 | 6080 | DRA derived attributes | **Alpha** (feasibility) | future work; would enrich device selection, no manifest change today |
 | 5963 | DRA device compatibility groups | **Alpha** (feasibility) | future work; an additional scheduling predicate, independent of quota math |
