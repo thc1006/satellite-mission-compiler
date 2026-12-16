@@ -289,6 +289,13 @@ EXPERIMENTS = [
         ),
     ),
     Experiment(
+        # Lints with the argo on PATH, and with ARGO_V401 when the caller sets it.
+        name="argo-resource-claims",
+        script=Path("scripts/validate_argo_resource_claims.sh"),
+        inputs=("configs/mission_plans/sample_gpu_cpu_fallback.yaml", ENV_HELPER),
+        result_path=Path("docs/experiments/results/argo-resource-claims/run-{date}-k8s-{k8s}.txt"),
+    ),
+    Experiment(
         # A timeout would kill the restore with the rest of the run, so it is set
         # well above the two controller rollouts the run waits for.
         name="kueue-merged-mapping",

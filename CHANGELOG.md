@@ -368,6 +368,14 @@
   rounds, default 3, under run-specific names. What the `--priority-class`
   entry above says about Kueue v0.21.1 rested on three runs of a script
   outside the repository.
+- `scripts/validate_argo_resource_claims.sh`, registered as
+  `argo-resource-claims`. It renders `render-argo --dra-fallback` in both claim
+  shapes, lints both offline with the argo CLI on PATH (v4.1 or later; both must
+  pass) and, when `ARGO_V401` names a v4.0.1 CLI, with that one (podSpecPatch
+  passes, the template `resourceClaims` field is an unknown field). It then runs
+  `kubectl create --dry-run=server --validate=strict` on both bundles in a
+  run-named namespace and passes when the server returns the claim as sent.
+  The `--argo-resource-claims` entry above rested on two hand-run scripts.
 - `scripts/benchmark_policy_engines.py` times the baseline and OPA engines on
   the same plans. It needs `opa`.
 - `validate_live_cluster.sh` prints the commit, whether the tree was clean, its
