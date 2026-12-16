@@ -86,16 +86,17 @@
 - `metadata` must be JSON data, with YAML dates also accepted: string keys at
   every depth, and no sets, binary values, NaN, infinity or a container that
   holds itself. It may be at most 32 levels deep and hold at most 10000 values.
-  v0.5.0 refused only a non-string top-level key. A set had no stable order and NaN reached the
-  policy as null, so the policy could judge data the plan did not contain.
+  v0.5.0 refused only a non-string top-level key. A set had no stable order and
+  NaN reached the policy as null, so the policy could judge data the plan did
+  not contain.
 - `render-kueue --namespace` and `--queue` are checked before anything is
   written: a namespace as a DNS label, a queue name as a DNS subdomain of at
-  most 63 characters. v0.5.0 copied them into the manifest, so
-  `--queue Bad_Queue` rendered and failed at apply. A bad value currently ends
-  in a Python traceback and exit 1, the exit code of a policy denial. `render_kueue_job` checks
-  `cpu_request` and `memory_request` against the documented `resource.Quantity`
-  grammar and refuses a negative value; v0.5.0 checked only that they were not
-  empty.
+  most 63 characters. v0.5.0 copied them into the manifest, so `--queue
+  Bad_Queue` rendered and failed at apply. A bad value currently ends in a
+  Python traceback and exit 1, the exit code of a policy denial.
+  `render_kueue_job` checks `cpu_request` and `memory_request` against the
+  documented `resource.Quantity` grammar and refuses a negative value; v0.5.0
+  checked only that they were not empty.
 - The MCP tools apply the policy. `validate_plan` reports
   `status: "policy_denied"` for a schema-valid plan the policy denies, where
   v0.5.0 reported `validated`, and adds `policy_allowed` and `violations`.
@@ -200,9 +201,9 @@
 - `validate_live_cluster.sh` passes the Argo step only when every DAG task has a
   Succeeded Pod node, and prints the digest of its plan.
 - `scripts/validate_dra_unified.sh` runs the dra-unified demos 1-3 and the
-  compiler's `--dra-fallback` output as one run with a pass condition each, under
-  run-specific names. A failed teardown ends it at exit 3 with
-  `RESULT: PASS, CLEANUP FAILED`. `run_experiments.py --only dra-unified` runs it.
+  compiler's `--dra-fallback` output as one run with a pass condition each,
+  under run-specific names. A failed teardown ends it at exit 3 with `RESULT:
+  PASS, CLEANUP FAILED`. `run_experiments.py --only dra-unified` runs it.
 - `scripts/kueue_device_class_mappings.py` adds `resources.deviceClassMappings`
   entries to `kueue-manager-config` and keeps the rest; comments outside the
   `resources` block survive whenever the edit parses back. It refuses a
@@ -223,22 +224,23 @@
   manifests and `manifests/k8s` with kubeconform, and the workflows with
   actionlint and zizmor. Dependabot proposes action and `uv.lock` updates once
   a release is 7 days old.
-- `render-argo --argo-lint`, an opt-in gate that renders into a staging directory,
-  lints the set the output directory will hold, and publishes only if the linter
-  accepts. The set linted is what the directory holds afterwards: what is there
-  now, less what `--prune` is about to remove, plus what this render produces.
-  The lock is taken before the directory is read rather than just before it is
-  written, so the state the verdict describes is the state that gets published.
-  Publishing rolls back on a filesystem error it can catch: displaced files are
-  kept aside until the whole set lands and are restored if it does not. It is
-  not crash-atomic to an external reader: a process killed mid-publish still
-  leaves a mixed directory, and a reader, which takes no lock, can observe one. A rejection by the linter exits 1. Exit 2 is
-  everything else, which is two situations and not one. One is a gate that
-  never reached a verdict: CLI absent, timeout, signal, an exit status that is
-  not a verdict, nothing rendered to lint, no `fcntl` on this platform, or a
-  destination that could not be read. The other is a gate whose verdict was a pass but
-  whose publish step did not finish, such as an interrupted rollback or a prune
-  that stopped part-way. The second leaves the output directory changed, so the
+- `render-argo --argo-lint`, an opt-in gate that renders into a staging
+  directory, lints the set the output directory will hold, and publishes only if
+  the linter accepts. The set linted is what the directory holds afterwards:
+  what is there now, less what `--prune` is about to remove, plus what this
+  render produces. The lock is taken before the directory is read rather than
+  just before it is written, so the state the verdict describes is the state
+  that gets published. Publishing rolls back on a filesystem error it can catch:
+  displaced files are kept aside until the whole set lands and are restored if
+  it does not. It is not crash-atomic to an external reader: a process killed
+  mid-publish still leaves a mixed directory, and a reader, which takes no lock,
+  can observe one. A rejection by the linter exits 1. Exit 2 is everything else,
+  which is two situations and not one. One is a gate that never reached a
+  verdict: CLI absent, timeout, signal, an exit status that is not a verdict,
+  nothing rendered to lint, no `fcntl` on this platform, or a destination that
+  could not be read. The other is a gate whose verdict was a pass but whose
+  publish step did not finish, such as an interrupted rollback or a prune that
+  stopped part-way. The second leaves the output directory changed, so the
   report carries `lint` and `output_modified` and a caller reads those rather
   than the exit status alone.
 - A file the linter cannot parse is a failed verdict, not a pass. `argo lint`
@@ -248,9 +250,9 @@
   set containing one the linter never read, and `kubectl apply -f <dir>` would
   choke on it. Measured on v4.0.1, v4.0.8 and v4.1.7.
 - The publish lock file is created with mode 0666, set explicitly rather than
-  left to the umask, so any user can open it, not only the one who created it. A lock file that cannot be opened is reported as
-  `publish-lock-unavailable`, and a destination that cannot be listed is an
-  error, not an empty directory.
+  left to the umask, so any user can open it, not only the one who created it. A
+  lock file that cannot be opened is reported as `publish-lock-unavailable`, and
+  a destination that cannot be listed is an error, not an empty directory.
 - When `--argo-lint` leaves the output directory changed, the report says how.
   `rollback-incomplete` lists the displaced files it could not restore and the
   new files it could not remove. `prune-failed` says the publish succeeded and
@@ -259,11 +261,11 @@
   describes; it does not empty the output directory, so after a plan shrinks the
   manifests for what is gone stay behind and `kubectl apply -f <dir>` redeploys
   them. They are reported under `stale` and removed only when asked, and only
-  when they carry this tool's own labels and belong to a mission the plan
-  names, including one for which it renders nothing. A mission is identified by a fingerprint of its raw id, because the
-  sanitized `mission-id` label is lossy: `foo_bar` and `foo.bar` both become
-  `foo-bar`. A hand-written file is never removed, and the
-  WorkloadPriorityClass file only with `--prune-global`.
+  when they carry this tool's own labels and belong to a mission the plan names,
+  including one for which it renders nothing. A mission is identified by a
+  fingerprint of its raw id, because the sanitized `mission-id` label is lossy:
+  `foo_bar` and `foo.bar` both become `foo-bar`. A hand-written file is never
+  removed, and the WorkloadPriorityClass file only with `--prune-global`.
 - `render-argo --namespace` and `--service-account` set `metadata.namespace`
   and `spec.serviceAccountName` on the rendered objects. Without `--namespace`
   a Workflow has no namespace, as in v0.5.0. The service account is for the
@@ -272,10 +274,10 @@
   document. A namespace is checked as a DNS label and an account name as a DNS
   subdomain; a bad value currently ends in a traceback and exit 1.
 - `render-argo --dra-fallback --argo-resource-claims` declares the step's claim
-  in the template's `resourceClaims` field, which Argo Workflows added in v4.1.0,
-  instead of `podSpecPatch`. It is off by default because v4.0.x has no such
-  field: `argo lint --offline` v4.0.1 rejects it as unknown, and v4.1.7 accepts
-  it.
+  in the template's `resourceClaims` field, which Argo Workflows added in
+  v4.1.0, instead of `podSpecPatch`. It is off by default because v4.0.x has no
+  such field: `argo lint --offline` v4.0.1 rejects it as unknown, and v4.1.7
+  accepts it.
 - `render-kueue --priority-class` labels each Job with
   `kueue.x-k8s.io/priority-class`, so Kueue sorts and preempts by mission
   priority. The four ORCHIDE tiers map to the WorkloadPriorityClasses
@@ -361,15 +363,15 @@
   it got. Where outbound packets are dropped, every start waited: `tools/list`
   answered after 2.5 s instead of 0.5 s.
 - `scripts/ablation_study.py` and `scripts/benchmark_scaling.py` use the CLI's
-  default bundle. They passed OPA the relative path `configs/policies` and failed
-  when run from anywhere but the repository root.
+  default bundle. They passed OPA the relative path `configs/policies` and
+  failed when run from anywhere but the repository root.
 - `scripts/opa_smoke.sh` evaluates the plan the CLI evaluates: validated, with
-  defaults filled in. It sent the raw YAML, so it passed a quoted `priority: "0"`
-  and an accelerated step with no `resource_class`, which the CLI denies.
-- `scripts/kueue_integration_smoke.sh` checks the Workload of the Job it created,
-  found by job uid; any admitted Workload in the namespace used to pass it. It
-  also empties its output directory first: it found the Job file by pattern and
-  could submit the previous run's plan.
+  defaults filled in. It sent the raw YAML, so it passed a quoted `priority:
+  "0"` and an accelerated step with no `resource_class`, which the CLI denies.
+- `scripts/kueue_integration_smoke.sh` checks the Workload of the Job it
+  created, found by job uid; any admitted Workload in the namespace used to pass
+  it. It also empties its output directory first: it found the Job file by
+  pattern and could submit the previous run's plan.
 - `orbital-demo-cq` covers `dra.gpu.nvidia.com`, which is what Kueue counts a
   compiled GPU claim as once `deviceClassMappings` maps `gpu.nvidia.com` to it,
   so the smoke's default GPU plan is admitted. It was not before
@@ -381,13 +383,13 @@
   dra-driver-cpu v0.3.0 and later refuse to prepare, so the Pod stayed in
   ContainerCreating. With `cpuDeviceMode: individual` the leg now matches no
   device. The `dra-unified` templates had the same problem.
-- `docs/17_reproducibility.md` states the rule instead of quoting Kueue, and
-  the `--dra-fallback` help and warning state it too: Kueue does not admit a `firstAvailable` request
-  whose alternatives map to different logical resources, as the GPU and CPU legs
-  do. The quoted message was the one Kueue v0.17.3, v0.18.3 and v0.19.0 give for
-  any `firstAvailable` request. v0.21 counts one whose alternatives ask for the
-  same count and map to a single resource, and refuses this claim with a
-  different message.
+- `docs/17_reproducibility.md` states the rule instead of quoting Kueue, and the
+  `--dra-fallback` help and warning state it too: Kueue does not admit a
+  `firstAvailable` request whose alternatives map to different logical
+  resources, as the GPU and CPU legs do. The quoted message was the one Kueue
+  v0.17.3, v0.18.3 and v0.19.0 give for any `firstAvailable` request. v0.21
+  counts one whose alternatives ask for the same count and map to a single
+  resource, and refuses this claim with a different message.
 - `render-kueue --dra-fallback` renders a `firstAvailable` claim only for an
   accelerator step that falls back to CPU. v0.5.0 also rendered one for a
   `cpu` step with a `gpu` fallback, a claim that prefers the CPU and falls back
