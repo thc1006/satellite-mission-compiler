@@ -1,0 +1,82 @@
+# Round-1 pre-release runs. Each pass condition is written here before its run.
+
+E6 kueue-priority (written 2026-12-12T18:09:43+08:00, before the run)
+  Run: python scripts/run_experiments.py --only kueue-priority, REPS=5 (harness default).
+  Pass: the transcript reports, for each arm, in how many of the 5 races HIGH was
+  admitted first: the priority arm (WorkloadPriorityClass labels) and the control
+  arm (same plans and order, no class). The harness RESULT line is recorded as is.
+  Earlier today (priority-run.txt, 81d966b, not via the runner): priority arm HIGH
+  first 5/5, control arm LOW first 5/5 (HIGH first 0/5).
+
+E8 dra-unified (written 2026-12-12T18:09:43+08:00, before the run)
+  Run: python scripts/run_experiments.py --only dra-unified.
+  Pass: RESULT: PASS. Per check, as pre-registered in plan-review C1: demo 1 both
+  Workloads charged dra.cpu=1 and the second admitted after the first completed;
+  demo 2 drivers gpu.nvidia.com then dra.cpu; demo 3 not admitted, reason and
+  message logged; compiler leg admitted on dra.gpu.nvidia.com=1 and its
+  firstAvailable template gives gpu.nvidia.com then dra.cpu.
+
+E7 dra-quota-cascade (written 2026-12-12T21:35:31+08:00, before the run)
+  Run: python scripts/run_experiments.py --only dra-quota-cascade (REPS=5, then 1 control).
+  Pass: in each of the 5 rounds both Workloads are charged dra.gpu.nvidia.com=1, at
+  most one Workload holds quota at any watched moment, and the second Job's
+  admission is not before the first Job's completion (API timestamps, whole
+  seconds) and is after it (watch times, ms). Each admission and completion time
+  and each gap are printed. Control round (GPU quota 2): both Workloads hold quota
+  at once and the second is admitted before the first completes. RESULT: PASS.
+  Earlier today (run.log 07:44Z, one round, log lines in whole seconds): job-1 done
+  07:45:26, job-2 starting 07:45:31; job-2 WaitingForQuota while job-1 ran.
+
+E18 dra-drivers (written 2026-12-12T21:35:47+08:00, before the run)
+  Run: python scripts/run_experiments.py --only dra-drivers.
+  Pass: RESULT: PASS, i.e. check 1: the gpu.nvidia.com claim is allocated and
+  nvidia-smi -L in the Pod lists the UUID the ResourceSlice gives for that device;
+  check 2: the compiler's --dra-fallback template gives fallback-1 gpu.nvidia.com
+  (no consumed capacity) and fallback-2 dra.cpu with consumedCapacity
+  dra.cpu/cpu=1; fallback-2 and exactly-cpu (dra-unified single-cpu) are each
+  pinned to one CPU, different from each other; fallback-1's current CPU set holds
+  neither; no FailedPrepareDynamicResources event. Then compare with today's
+  earlier logs and list every difference: after.log (p1 gpu-0 consumed <none>, p2
+  cpudevnuma000 consumed dra.cpu/cpu:1, p1 Cpus_allowed_list 1-17, p2 0, both
+  Completed); rerun12.log (single-cpu claim consumed dra.cpu/cpu:1, no
+  FailedPrepareDynamicResources); run.log (nvidia-smi: GPU 0: NVIDIA RTX PRO 2000
+  Blackwell (UUID: GPU-6f688ee8-c24c-1c16-8021-41bc8da67148)).
+
+E17 kueue-merged-mapping (written 2026-12-12T21:35:47+08:00, before the run; exploration, owner approved)
+  Run: KUEUE_BACKUP_DIR=~/cluster-rebuild-20261212/experiments/e17 python
+  scripts/run_experiments.py --only kueue-merged-mapping. The script prints the
+  exact ConfigMap change and the by-hand restore commands before it applies them.
+  Change: kueue-manager-config data.controller_manager_config.yaml, the two
+  mappings dra.gpu.nvidia.com=[gpu.nvidia.com] and dra.cpu=[dra.cpu] replaced by
+  dra.accelerator=[gpu.nvidia.com, dra.cpu]; kubectl rollout restart of
+  kueue-controller-manager. Restore: JSON patch of that key back to the backup
+  string, JSON patch of the template annotation restartedAt back to
+  2026-12-12T15:42:28+08:00 (this rolls the controller again), rollout status,
+  webhook dry run, then compare live ConfigMap .data and Deployment .spec with the
+  backups.
+  Pass: the behaviour of probe A (GPU free) and probe B (GPU held by a Pod outside
+  Kueue) is recorded (conditions, charge, ClusterQueue usage, Pod device), and the
+  restore checks report the ConfigMap data and Deployment spec equal to the
+  backups with the controller Ready; afterwards dra-unified gives RESULT: PASS
+  with demo 3 QuotaReserved=False.
+  Reading fixed in advance (paper4 inventory section 3, L434-436/L745-746):
+  admitted in both probes with charge dra.accelerator=1, Pod on gpu.nvidia.com in A
+  and on dra.cpu in B, supports "a merged mapping gives quota admission, fallback
+  and one charge on the merged coordinate, losing per-pool accounting". Not
+  admitted (QuotaReserved=False) supports the paper's original statement for
+  v0.21.1. A charge of 2 means the claim is charged per alternative. Admitted but
+  the Pod not placed on dra.cpu in B means the fallback is lost.
+
+E8-after-E17 dra-unified (written 2026-12-12T21:48:59+08:00, before the run)
+  Run: python scripts/run_experiments.py --only dra-unified, after the E17 restore.
+  Pass: as E8, RESULT: PASS, and demo 3 shows QuotaReserved=False with reason
+  DRAResourcesUnresolved, which shows the restored controller maps gpu.nvidia.com
+  and dra.cpu to two resources again.
+
+E17-rerun kueue-merged-mapping (written 2026-12-12T21:52:51+08:00, before the run)
+  Rerun at f24cd4f after the harness fix (ClusterQueue usage read after the Pod is
+  Ready), KUEUE_BACKUP_DIR=~/cluster-rebuild-20261212/experiments/e17/run2. Same
+  change, restore and pass condition as E17 above; then dra-unified again.
+
+E8-after-E17-rerun dra-unified (written 2026-12-12T21:56:53+08:00, before the run)
+  Same as E8-after-E17, after the E17 rerun restore.

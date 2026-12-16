@@ -1,0 +1,73 @@
+=== run r1797246830839056 ===
+  namespace=dra-paper-r1797246830839056 clusterQueue=dra-paper-cq-r1797246830839056 rounds=5+1 control
+  JOB_SOURCE=library: cpu quota 4 (control 6), each Job charged 3, gap limit 2.0
+  compiler commit: 06015622e4d797a1c609184bff8cb26650e98c5c
+  working tree   : clean
+  harness sha256 : 7291d9d602c3cffc9c97e72b97efb21aebf07006224a355ac1aad64a324fa387
+  inputs sha256  : 701955fda7eda8b2b8911faaac735c062ad3ed64dd6535fbad0e53bfbd6373c7
+  harness inputs : 01-namespace-and-queue.yaml plan-high.yaml plan-low.yaml experiment_env.py 
+  interpreter    : /home/thc1006/.cache/smc-round2/wt/.venv/bin/python3
+  compiler module: /home/thc1006/.cache/smc-round2/wt/src/orbital_mission_compiler/compiler.py
+=== environment ===
+  kubectl client : v1.38.0-rc.1
+  kube-apiserver : v1.38.0-rc.1
+  nodes          : thc-ubuntu=v1.38.0-rc.1, containerd://2.4.3, kernel 7.0.0-44-generic, Ubuntu 26.04.1 LTS, cpu 20
+  scope          : one node, one GPU, one NUMA node
+  runc           : /usr/local/libexec/runc/v1.6.0/runc: runc version 1.6.0
+  kueue image    : registry.k8s.io/kueue/kueue:v0.21.1
+  kueue args     : --config=/controller_manager_config.yaml --zap-log-level=2
+  kueue deviceClassMappings: dra.gpu.nvidia.com=gpu.nvidia.com dra.cpu=dra.cpu
+  argo controller: argo-server=quay.io/argoproj/argocli:v4.1.7 workflow-controller=quay.io/argoproj/workflow-controller:v4.1.7
+  gpu DRA driver : registry.k8s.io/dra-driver-nvidia/dra-driver-nvidia-gpu:v0.5.1, chart dra-driver-nvidia-gpu-0.5.1, values {"gpuResourcesEnabledOverride":true,"resources":{"computeDomains":{"enabled":false}}}
+  cpu DRA driver : registry.k8s.io/dra-driver-cpu/dra-driver-cpu:v0.3.1, chart dra-driver-cpu-0.3.1, values {"driverConfig":{"reservedCPUs":"18-19"}}
+  devices        : dra.cpu:cpudevnuma000 gpu.nvidia.com:gpu-0
+  GPU driver     : NVIDIA RTX PRO 2000 Blackwell, GPU-6f688ee8-c24c-1c16-8021-41bc8da67148, 595.112.07, 180 MHz, 3090 MHz, 405 MHz, 10251 MHz
+
+=== preconditions ===
+  deviceClassMappings: dra.gpu.nvidia.com=gpu.nvidia.com dra.cpu=dra.cpu
+  gpu.nvidia.com claims already allocated: 0
+  dra.cpu claims already allocated: 0
+
+=== round 1/5: cpu quota 4 ===
+  prio-high-high-2026-04-15t10-00-00z-d8bwp: cpu=3, priority 0, class none, admitted 2026-12-14T11:13:53Z, completed 2026-12-14T11:14:26Z (watch: admitted +0.006s, unsuspended +0.013s, completed +32.795s)
+  prio-low-low-2026-04-15t10-00-00z-8lh6p: cpu=3, priority 0, class none, admitted 2026-12-14T11:14:27Z, completed 2026-12-14T11:15:00Z (watch: admitted +33.803s, unsuspended +33.806s, completed +66.851s)
+  most Workloads holding quota at once (watch): 1
+  second admission minus first completion: API 1s, watch 1.008s
+PASS: round 1: admitted one at a time, the second after the first completed
+=== round 2/5: cpu quota 4 ===
+  prio-high-high-2026-04-15t10-00-00z-jm7zq: cpu=3, priority 0, class none, admitted 2026-12-14T11:15:05Z, completed 2026-12-14T11:15:38Z (watch: admitted +0.010s, unsuspended +0.013s, completed +32.718s)
+  prio-low-low-2026-04-15t10-00-00z-td7mw: cpu=3, priority 0, class none, admitted 2026-12-14T11:15:39Z, completed 2026-12-14T11:16:12Z (watch: admitted +33.727s, unsuspended +33.730s, completed +66.771s)
+  most Workloads holding quota at once (watch): 1
+  second admission minus first completion: API 1s, watch 1.009s
+PASS: round 2: admitted one at a time, the second after the first completed
+=== round 3/5: cpu quota 4 ===
+  prio-high-high-2026-04-15t10-00-00z-r7gg5: cpu=3, priority 0, class none, admitted 2026-12-14T11:16:17Z, completed 2026-12-14T11:16:50Z (watch: admitted +0.008s, unsuspended +0.011s, completed +32.720s)
+  prio-low-low-2026-04-15t10-00-00z-g7sjp: cpu=3, priority 0, class none, admitted 2026-12-14T11:16:51Z, completed 2026-12-14T11:17:24Z (watch: admitted +33.729s, unsuspended +33.732s, completed +66.768s)
+  most Workloads holding quota at once (watch): 1
+  second admission minus first completion: API 1s, watch 1.009s
+PASS: round 3: admitted one at a time, the second after the first completed
+=== round 4/5: cpu quota 4 ===
+  prio-high-high-2026-04-15t10-00-00z-66fch: cpu=3, priority 0, class none, admitted 2026-12-14T11:17:29Z, completed 2026-12-14T11:18:02Z (watch: admitted +0.007s, unsuspended +0.014s, completed +32.718s)
+  prio-low-low-2026-04-15t10-00-00z-lq8qq: cpu=3, priority 0, class none, admitted 2026-12-14T11:18:03Z, completed 2026-12-14T11:18:36Z (watch: admitted +33.727s, unsuspended +33.729s, completed +66.769s)
+  most Workloads holding quota at once (watch): 1
+  second admission minus first completion: API 1s, watch 1.009s
+PASS: round 4: admitted one at a time, the second after the first completed
+=== round 5/5: cpu quota 4 ===
+  prio-high-high-2026-04-15t10-00-00z-cp76r: cpu=3, priority 0, class none, admitted 2026-12-14T11:18:42Z, completed 2026-12-14T11:19:14Z (watch: admitted +0.010s, unsuspended +0.012s, completed +32.719s)
+  prio-low-low-2026-04-15t10-00-00z-mwm7g: cpu=3, priority 0, class none, admitted 2026-12-14T11:19:15Z, completed 2026-12-14T11:19:48Z (watch: admitted +33.727s, unsuspended +33.730s, completed +66.766s)
+  most Workloads holding quota at once (watch): 1
+  second admission minus first completion: API 1s, watch 1.008s
+PASS: round 5: admitted one at a time, the second after the first completed
+=== control: cpu quota 6 ===
+  prio-high-high-2026-04-15t10-00-00z-8c6fj: cpu=3, priority 0, class none, admitted 2026-12-14T11:19:54Z, completed 2026-12-14T11:20:26Z (watch: admitted +0.010s, unsuspended +0.013s, completed +32.688s)
+  prio-low-low-2026-04-15t10-00-00z-22mf4: cpu=3, priority 0, class none, admitted 2026-12-14T11:19:54Z, completed 2026-12-14T11:20:26Z (watch: admitted +0.038s, unsuspended +0.041s, completed +32.693s)
+  most Workloads holding quota at once (watch): 2
+  second admission minus first completion: API -32s, watch -32.650s
+PASS: control: both admitted before the first completed
+
+=== gaps over 5 rounds (second admission minus first completion) ===
+  API, s  : n=5 min=1 median=1 max=1  [1 1 1 1 1]
+  watch, s: n=5 min=1.008 median=1.009 max=1.009  [1.008 1.009 1.009 1.009 1.008]
+
+PASS: 6  FAIL: 0
+RESULT: PASS
