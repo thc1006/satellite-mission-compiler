@@ -55,7 +55,7 @@ def test_cli_render_argo(tmp_path):
 
 @pytest.mark.parametrize("command", ["render-argo", "render-kueue"])
 def test_a_file_the_render_does_not_own_is_exit_2_with_json(tmp_path, command):
-    """Plain render-argo raised a traceback and exited 1, the code for a denial."""
+    """Exit 1 means a policy denial, so an unowned file is exit 2 with a reason."""
     args = (command, "--input", "configs/mission_plans/sample_maritime_surveillance.yaml",
             "--output-dir", str(tmp_path), "--policy-engine", "baseline")
     assert _run_cli(*args).returncode == 0
@@ -129,7 +129,7 @@ def test_cli_no_command():
          "argo-service-account", "argo-lint-service-account"],
 )
 def test_a_bad_name_flag_is_exit_2_with_json_before_anything_is_written(tmp_path, flags):
-    """These ended in a traceback and exit 1, the code for a policy denial."""
+    """Exit 1 means a policy denial, so a bad flag is exit 2 with a reason."""
     out = tmp_path / "out"
     result = _run_cli(*flags, "--input", "configs/mission_plans/sample_gpu_cpu_fallback.yaml",
                       "--output-dir", str(out), "--policy-engine", "baseline")
@@ -137,3 +137,11 @@ def test_a_bad_name_flag_is_exit_2_with_json_before_anything_is_written(tmp_path
     assert result.returncode == 2, result.stderr
     assert json.loads(result.stderr)["reason"] == "argument_invalid"
     assert not out.exists()
+
+
+def test_an_unused_priority_class_prefix_is_not_checked(tmp_path):
+    """The prefix names classes only with --priority-class or --emit-priority-classes."""
+    result = _run_cli("render-kueue", "--input", "configs/mission_plans/sample_gpu_cpu_fallback.yaml",
+                      "--output-dir", str(tmp_path), "--policy-engine", "baseline",
+                      "--priority-class-prefix", "Bad_")
+    assert result.returncode == 0, result.stderr

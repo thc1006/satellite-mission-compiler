@@ -47,23 +47,27 @@ the claim serves the scheduler route (Argo, plain Pods). The Job that
 `render-kueue --dra-fallback` writes uses an `exactly` GPU claim.
 
 dra-driver-cpu 0.4.0 renames the driver from `dra.cpu` to `cpu.kubernetes.io`
-([kubernetes-sigs/dra-driver-cpu#422](https://github.com/kubernetes-sigs/dra-driver-cpu/pull/422),
-merged 2026-12-14; v0.3.1 is the latest release on 2026-12-16). The DeviceClass
-becomes `cpu.kubernetes.io` and the capacity request `dra.cpu/cpu: "1"` becomes
+([kubernetes-sigs/dra-driver-cpu#422][dra-cpu-422], merged 2026-12-14; v0.3.1
+is the latest release on 2026-12-16). The DeviceClass becomes
+`cpu.kubernetes.io` and the capacity request `dra.cpu/cpu: "1"` becomes
 `cpu: "1"`. The compiler defaults to the 0.3.x names. To render for 0.4.0:
 
 ```bash
-python -m orbital_mission_compiler.cli render-argo --input <plan> --output-dir <dir> \
-  --dra-fallback --dra-cpu-device-class cpu.kubernetes.io --dra-cpu-capacity-key cpu
+python -m orbital_mission_compiler.cli render-argo \
+  --input <plan> --output-dir <dir> --dra-fallback \
+  --dra-cpu-device-class cpu.kubernetes.io --dra-cpu-capacity-key cpu
 ```
 
 `render-kueue --dra-fallback` takes the same two flags. Kueue's
 `deviceClassMappings` entry for CPU claims (`--map dra.cpu=dra.cpu` above) has
-to name `cpu.kubernetes.io` after the upgrade too. No claim survives the driver upgrade, so the upstream notes
-([docs/user/upgrade.md](https://github.com/kubernetes-sigs/dra-driver-cpu/blob/a862024cc25f9721ff09646942763210548c1ce2/docs/user/upgrade.md),
+to name `cpu.kubernetes.io` after the upgrade too. No claim survives the
+driver upgrade, so the upstream notes ([docs/user/upgrade.md][dra-cpu-upgrade],
 "Upgrade from 0.3.0 to 0.4.0") delete the workloads that use CPU claims first.
 The 0.4.0 render has been checked only offline, with kubeconform against the
 Kubernetes 1.37.3 schema; no cluster here runs 0.4.0.
+
+[dra-cpu-422]: https://github.com/kubernetes-sigs/dra-driver-cpu/pull/422
+[dra-cpu-upgrade]: https://github.com/kubernetes-sigs/dra-driver-cpu/blob/a862024cc25f9721ff09646942763210548c1ce2/docs/user/upgrade.md
 
 
 ## Dependencies discussed but not included in default scaffold

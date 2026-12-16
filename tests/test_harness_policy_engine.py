@@ -67,3 +67,15 @@ def test_the_list_covers_the_cluster_harnesses_that_render():
         "scripts/validate_kueue_demo.sh",
         "scripts/validate_argo_resource_claims.sh",
     }
+
+
+@pytest.mark.parametrize("script", _cluster_harnesses())
+def test_each_library_policy_call_names_the_opa_engine(script):
+    text = (REPO / script).read_text(encoding="utf-8")
+    for call in re.findall(r"enforce_policy_or_raise\([^)]*\)", text):
+        assert 'engine="opa"' in call, (script, call)
+
+
+def test_the_cascade_library_path_is_covered():
+    text = (REPO / "scripts/validate_dra_quota_cascade.sh").read_text(encoding="utf-8")
+    assert re.findall(r"enforce_policy_or_raise\([^)]*\)", text)
