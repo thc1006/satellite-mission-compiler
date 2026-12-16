@@ -8,11 +8,10 @@ set -uo pipefail
 PYTHON_BIN="${PYTHON_BIN:-python3}"
 HERE="$(cd "$(dirname "$0")/.." && pwd)"
 REPS="${REPS:-3}"
-# Kueue retries the classless Job with a per-item backoff (5 ms doubling), about 82 s and
-# 164 s after it is created. A class created at 90 s leaves 74 s in which only the class
-# can produce the Workload, so LIMIT must stay well below that.
 OBSERVE="${OBSERVE:-90}"
-LIMIT=10
+# Seconds between the class's and the Workload's creationTimestamp, which have one-second
+# resolution, so a pass means the Workload came less than LIMIT + 1 s after the class.
+LIMIT=2
 WAIT_MAX=120
 RUN_ID="r$(date +%s)$$"
 NS="wpc-${RUN_ID}"
@@ -33,13 +32,32 @@ esac
 if [ "${REPS}" -lt 1 ] || [ "${OBSERVE}" -lt 1 ]; then
   echo "REPS and OBSERVE must be positive integers" >&2; echo "RESULT: FAIL"; exit 2
 fi
+# Kueue retries the classless Job with a per-item backoff (5 ms doubling, at most 1000 s a
+# step): about 20, 41, 82, 164, 328 and 655 s after it is created. A retry in the seconds after
+# the class could produce the Workload too, so OBSERVE must keep every retry out of them.
+RETRY="$("${PYTHON_BIN}" -c 'import sys
+observe, limit = int(sys.argv[1]), int(sys.argv[2])
+t, d = 0.0, 0.005
+while t < observe + limit + 20:
+    t, d = t + d, min(d * 2, 1000.0)
+    if observe - 2 <= t <= observe + limit + 15:
+        print(f"{t:.0f}")
+        break' "${OBSERVE}" "${LIMIT}")"
+if [ -n "${RETRY}" ]; then
+  echo "OBSERVE=${OBSERVE} puts Kueue's retry at about ${RETRY} s in the window after the class" >&2
+  echo "RESULT: FAIL"; exit 2
+fi
 
 report() {
   if [ "$1" = PASS ]; then PASS=$((PASS + 1)); else FAIL=$((FAIL + 1)); fi
   printf '%s: %s\n' "$1" "$2"
 }
 
-ts() { date -u +%Y-%m-%dT%H:%M:%S.%3NZ; }
+# UTC now with microseconds; date's %N is GNU-only.
+ts() {
+  "${PYTHON_BIN}" -c 'from datetime import datetime, timezone
+print(datetime.now(timezone.utc).isoformat(timespec="microseconds").replace("+00:00", "Z"))'
+}
 
 # Signals are ignored from here on, and every delete (cluster-scoped first) is sent before
 # any wait. Kueue keeps the ClusterQueue until no Workload in it holds quota.
@@ -187,7 +205,7 @@ for round in $(seq 1 "${REPS}"); do
   JOB="wpc-job-${round}"
   CLASS="wpc-class-${RUN_ID}-${round}"
   echo "=== round ${round}/${REPS}: Job ${JOB} names ${CLASS}, which does not exist $(ts) ==="
-  # Added to CLASSES only once this run creates it, so cleanup never deletes another's class.
+  # A class that already exists never enters CLASSES, so cleanup cannot delete it.
   if ! before="$(kubectl get workloadpriorityclass "${CLASS}" --ignore-not-found -o name 2>&1)"; then
     report FAIL "round ${round}: could not read ${CLASS}: ${before}"; continue
   elif [ -n "${before}" ]; then
@@ -252,7 +270,8 @@ EOF
     report FAIL "round ${round}: expected no Workload, suspend=true and a WorkloadPriorityClassNotFound event for ${OBSERVE}s (workload ${seen:-none}, ${unreadable} unreadable polls, suspend ${unsuspended:-true})"
   fi
 
-  echo "  $(ts) creating ${CLASS}"
+  BEFORE="$(ts)"
+  echo "  ${BEFORE} creating ${CLASS}"
   CLASSES="${CLASSES} ${CLASS}"
   if ! CLASS_CREATED="$(kubectl create -f - -o jsonpath='{.metadata.creationTimestamp}' 2>"${WORK}/class.err" <<EOF
 apiVersion: kueue.x-k8s.io/v1beta2
@@ -265,13 +284,12 @@ EOF
     sed 's/^/  /' "${WORK}/class.err"
     report FAIL "round ${round}: could not create ${CLASS}"; continue
   fi
-  start="$(date +%s.%N)"
   wl="" admitted="" polled=""
   end=$((SECONDS + WAIT_MAX))
   while [ "${SECONDS}" -lt "${end}" ]; do
     wl="$(workload_of "${JOB_UID}")" || wl=""
     if [ -n "${wl}" ]; then
-      [ -n "${polled}" ] || polled="$("${PYTHON_BIN}" -c "print(f'{$(date +%s.%N) - ${start}:.1f}')")"
+      [ -n "${polled}" ] || polled="$(seconds_between "${BEFORE}" "$(ts)")"
       admitted="$(kubectl get workload "${wl}" -n "${NS}" -o jsonpath='{.status.conditions[?(@.type=="Admitted")].status}' 2>/dev/null)"
       [ "${admitted}" = True ] && break
     fi
@@ -283,8 +301,14 @@ EOF
   WL="$(kubectl get workload "${wl}" -n "${NS}" -o jsonpath='{.metadata.creationTimestamp} {.spec.priority} {.spec.priorityClassRef.name}' 2>/dev/null)"
   read -r WL_CREATED WL_PRIORITY WL_CLASS <<<"${WL}"
   DELAY="$(seconds_between "${CLASS_CREATED}" "${WL_CREATED:-}")"
-  echo "  class created ${CLASS_CREATED}, Workload ${wl} created ${WL_CREATED:-unknown} (${DELAY:-?} s, server clock;"
-  echo "    first listed ${polled} s after the create returned), priority ${WL_PRIORITY:-none} from ${WL_CLASS:-none}, Admitted=${admitted:-none}"
+  # Kueue's events carry a microsecond eventTime, read by the controller's clock.
+  EVENT="$(kubectl get events -n "${NS}" --field-selector "involvedObject.name=${JOB},reason=CreatedWorkload" \
+    -o jsonpath='{.items[0].eventTime}' 2>/dev/null)"
+  echo "  class created ${CLASS_CREATED}, Workload ${wl} created ${WL_CREATED:-unknown} (${DELAY:-?} s, server clock)"
+  echo "  CreatedWorkload event ${EVENT:-not found} by the controller's clock," \
+    "$(seconds_between "${BEFORE}" "${EVENT:-}" || echo ?) s after this host's clock read before the create;" \
+    "Workload first listed ${polled:-?} s after that read"
+  echo "  priority ${WL_PRIORITY:-none} from ${WL_CLASS:-none}, Admitted=${admitted:-none}"
   DELAYS="${DELAYS} ${DELAY:-?}"
   if [ -n "${DELAY}" ] && "${PYTHON_BIN}" -c "import sys; sys.exit(not 0 <= ${DELAY} <= ${LIMIT})" \
      && [ "${admitted}" = True ] && [ "${WL_CLASS:-}" = "${CLASS}" ] && [ "${WL_PRIORITY:-}" = 100 ]; then

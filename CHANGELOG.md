@@ -318,8 +318,9 @@
   `orbital/priority-mapping-version: v2`. In v0.5.0 priority was only a label
   and annotation that Kueue does not read. Apply the classes first. On Kueue
   v0.21.1 a Job that names a class that does not exist is created and stays
-  suspended with no Workload; in three runs the Workload appeared 0.51 to
-  1.04 s after `kubectl create` of the class started.
+  suspended with no Workload until the class exists.
+  `validate_kueue_missing_priority_class.sh` checks that the Workload then
+  appears within 2 s by the API server's one-second timestamps.
 - `render-argo --dra-fallback` writes the Workflow and a `firstAvailable`
   ResourceClaimTemplate into one file. The step that falls back requests the
   claim, and `podSpecPatch` adds it to the Pod. Both documents get a namespace,
@@ -378,11 +379,13 @@
   `kueue-missing-priority-class`. A CPU-only Job names a WorkloadPriorityClass
   that does not exist. It passes when the Job gets no Workload, stays
   suspended and has a `WorkloadPriorityClassNotFound` event for 90 s, and when,
-  after the class is created, its Workload appears within 10 s by the server's
-  timestamps, takes priority 100 from that class and is admitted. `REPS`
-  rounds, default 3, under run-specific names. What the `--priority-class`
-  entry above says about Kueue v0.21.1 rested on three runs of a script
-  outside the repository.
+  after the class is created, its Workload appears within 2 s by the server's
+  timestamps, takes priority 100 from that class and is admitted. It also
+  prints the `CreatedWorkload` event's microsecond time, which is not checked
+  because it is read by the controller's clock. `OBSERVE` is refused when one
+  of Kueue's retries (about 20, 41, 82 and 164 s after the Job) would fall in
+  the seconds after the class. `REPS` rounds, default 3, under run-specific
+  names.
 - `scripts/validate_argo_resource_claims.sh`, registered as
   `argo-resource-claims`. It renders `render-argo --dra-fallback` in both claim
   shapes, lints both offline with the argo CLI on PATH (v4.1 or later; both must
@@ -482,9 +485,6 @@
   (`docs/10_agents_and_mcp.md`), and a README table of the output-directory and
   lock flags. There is no console script; the CLI runs as
   `python -m orbital_mission_compiler.cli`.
-- Two comments in `compiler.py` said no released version emits a priority
-  class. They now say v0.5.0 and earlier emit none, which stays true once a
-  release that emits one is tagged.
 
 ## v0.5.0 (2026-07-29)
 
