@@ -121,3 +121,16 @@ Amendment (written before run 14, committed at 2026-12-16T14:56:23Z)
   calls a difference a leak, and can resume at a given run against the starting
   snapshot (sha256 81cc48f8683d77a7). It resumes at run 14; runs 1 to 13 stand as run. Pass
   conditions are unchanged.
+
+Amendment 2 (written before the resumed run 23, committed at 2026-12-16T23:30:44Z)
+  Run 23, the first E17 run, failed before either probe: after the merged
+  mapping was applied, the new controller Pod could not pull
+  registry.k8s.io/kueue/kueue:v0.21.1 (the Deployment's imagePullPolicy is
+  Always; the registry answered "Service Unavailable", per the kubelet log). The
+  harness then restored the backup and its three restore checks passed; the
+  sweep stopped by its E17 rule, and the cluster snapshot equalled the starting
+  one. The registry answered normally again at 23:30Z. The failed run's transcript
+  and backup are kept under *.image-pull-failed and are not a result. The sweep
+  resumes at run 23 (E17 runs 1 to 3, each with its dra-unified check) with the
+  same script and pass conditions. Kubernetes v1.38.0 was released at
+  2026-12-16T16:26Z, during this sweep; the host stays on v1.38.0-rc.1 for it.
