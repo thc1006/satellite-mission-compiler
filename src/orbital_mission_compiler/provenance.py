@@ -29,7 +29,7 @@ from pathlib import Path
 
 __all__ = [
     "git_state", "file_digest", "inputs_digest", "emit", "timing_environment", "load_average",
-    "dra_cpu_claims",
+    "dra_cpu_claims", "opa_version",
 ]
 
 # dra-driver-cpu's driver name before and after 0.4.0.
@@ -109,8 +109,8 @@ def inputs_digest(*paths: Path) -> str:
 def opa_version() -> str:
     """The Version line of `opa version` and the binary it came from, resolved.
 
-    A failure is reported, not raised: the runner refuses a transcript whose opa
-    line starts with "unknown", and the reason helps whoever reads it.
+    A failure is reported, not raised, with its reason; the runner refuses an opa
+    line that starts with "unknown" for every experiment that records one.
     """
     binary = shutil.which("opa")
     if binary is None:

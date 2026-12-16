@@ -244,7 +244,8 @@
 - The scaling benchmark's transcript names the opa build its policy column
   timed, as the policy-engine benchmark, the ablation and the MCP demo do; it
   said only "available". All four read it the same way, with the binary's
-  resolved path.
+  resolved path. The runner now refuses a scaling transcript without that line,
+  and for all four an opa line that does not start with a version number.
 - CI checks the Rego bundle with `opa check --strict` and `opa fmt`, rendered
   manifests and `manifests/k8s` with kubeconform, and the workflows with
   actionlint and zizmor. Dependabot proposes action and `uv.lock` updates once

@@ -28,7 +28,6 @@ from orbital_mission_compiler.provenance import emit, opa_version
 REPO = Path(__file__).resolve().parent.parent
 
 
-
 def main() -> None:
     if not opa_available():
         print("ERROR: OPA CLI not found. Install OPA to run the ablation study.")

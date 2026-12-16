@@ -39,7 +39,6 @@ INPUTS = (
 )
 
 
-
 async def _call(server, name: str, args: dict) -> dict:
     result = await server.call_tool(name, args)
     return result.structured_content

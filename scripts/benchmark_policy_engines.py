@@ -41,7 +41,6 @@ from orbital_mission_compiler.schemas import MissionPlan
 REPO = Path(__file__).resolve().parent.parent
 
 
-
 def _time(fn: Any, iterations: int, warmup: int = 0) -> tuple[float, float]:
     """Mean and population stdev in milliseconds, after `warmup` untimed calls.
 
