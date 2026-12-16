@@ -22,6 +22,7 @@ import hashlib
 import json
 import os
 import platform
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -103,6 +104,28 @@ def inputs_digest(*paths: Path) -> str:
     """
     parts = sorted(f"{file_digest(Path(p))}  {Path(p).name}" for p in paths)
     return hashlib.sha256(("\n".join(parts) + "\n").encode("utf-8")).hexdigest()
+
+
+def opa_version() -> str:
+    """The Version line of `opa version` and the binary it came from, resolved.
+
+    A failure is reported, not raised: the runner refuses a transcript whose opa
+    line starts with "unknown", and the reason helps whoever reads it.
+    """
+    binary = shutil.which("opa")
+    if binary is None:
+        return "not on PATH"
+    real = os.path.realpath(binary)
+    try:
+        proc = subprocess.run([binary, "version"], capture_output=True, text=True, timeout=30)
+    except (OSError, subprocess.SubprocessError) as exc:
+        return f"unknown ({exc}) ({real})"
+    if proc.returncode != 0:
+        return f"unknown (opa version exited {proc.returncode}) ({real})"
+    for line in proc.stdout.splitlines():
+        if line.startswith("Version:"):
+            return f"{line.split(':', 1)[1].strip()} ({real})"
+    return f"unknown (no Version line) ({real})"
 
 
 def _cpu_model() -> str:

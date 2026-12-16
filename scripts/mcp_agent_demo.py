@@ -18,12 +18,10 @@ from __future__ import annotations
 
 import asyncio
 import json
-import shutil
-import subprocess
 from pathlib import Path
 
 from orbital_mission_compiler.mcp.server import build_server
-from orbital_mission_compiler.provenance import emit
+from orbital_mission_compiler.provenance import emit, opa_version
 
 BAD = "demo_gpu_no_fallback.yaml"
 FIXED = "demo_gpu_fallback_fixed.yaml"
@@ -41,24 +39,6 @@ INPUTS = (
 )
 
 
-def _opa_version() -> str:
-    """The OPA build behind steps 2 and 4, which are the substance of the demo."""
-    binary = shutil.which("opa")
-    if binary is None:
-        return "not on PATH"
-    try:
-        proc = subprocess.run(
-            [binary, "version"], capture_output=True, text=True, timeout=30
-        )
-    except (OSError, subprocess.SubprocessError) as exc:
-        return f"unknown ({exc})"
-    if proc.returncode != 0:
-        return f"unknown (opa version exited {proc.returncode})"
-    for line in proc.stdout.splitlines():
-        if line.lower().startswith("version:"):
-            return f"{line.split(':', 1)[1].strip()} ({binary})"
-    return f"unknown (unrecognised output) ({binary})"
-
 
 async def _call(server, name: str, args: dict) -> dict:
     result = await server.call_tool(name, args)
@@ -74,7 +54,7 @@ async def main() -> None:
         Path(__file__),
         repo=REPO,
         inputs=INPUTS,
-        environment=(("opa", _opa_version()),),
+        environment=(("opa", opa_version()),),
         # A transcript of tool calls, not a measurement: the CPU it ran on has no
         # bearing on which plan the policy denies.
         include_host=False,
