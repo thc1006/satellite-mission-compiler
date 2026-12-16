@@ -19,8 +19,8 @@ Usage:
     PYTHONPATH=src:. python3 scripts/benchmark_policy_engines.py
     PYTHONPATH=src:. python3 scripts/benchmark_policy_engines.py --sizes 10,50 --iterations 5
 
-Pin it with `taskset -c 2-7` (CPUs no dra.cpu claim holds); the transcript records the
-affinity, governor, frequency and load it ran with.
+Run it pinned with taskset while no dra.cpu claim is allocated; the transcript records the
+affinity, governor, frequency, load and the dra.cpu claims kubectl can read.
 """
 
 from __future__ import annotations

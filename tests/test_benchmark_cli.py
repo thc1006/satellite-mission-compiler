@@ -256,7 +256,10 @@ def test_warmup_iterations_run_and_are_not_timed(monkeypatch):
     assert row["total_mean"] == 5.0
 
 
-def test_the_transcript_records_warmup_and_what_the_timing_depends_on(capsys, tmp_path):
+def test_the_transcript_records_warmup_and_what_the_timing_depends_on(capsys, tmp_path, monkeypatch):
+    from orbital_mission_compiler import provenance
+
+    monkeypatch.setattr(provenance, "dra_cpu_claims", lambda: "0 allocated")
     out_file = tmp_path / "r.json"
     main(["--sizes", "5", "--iterations", "1", "--warmup", "2", "--skip-policy",
           "--output", str(out_file)])
@@ -265,6 +268,7 @@ def test_the_transcript_records_warmup_and_what_the_timing_depends_on(capsys, tm
     assert "iterations=1, warmup=2" in out
     assert "cpu affinity" in out and "cpufreq" in out
     assert "(before timing)" in out and "load average after timing:" in out
+    assert "dra.cpu claims : 0 allocated" in out
     assert json.loads(out_file.read_text())["metadata"]["warmup"] == 2
 
 

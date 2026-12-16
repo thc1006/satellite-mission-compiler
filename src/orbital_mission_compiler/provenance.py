@@ -19,13 +19,20 @@ One implementation, imported by all of them.
 from __future__ import annotations
 
 import hashlib
+import json
 import os
 import platform
 import subprocess
 import sys
 from pathlib import Path
 
-__all__ = ["git_state", "file_digest", "inputs_digest", "emit", "timing_environment", "load_average"]
+__all__ = [
+    "git_state", "file_digest", "inputs_digest", "emit", "timing_environment", "load_average",
+    "dra_cpu_claims",
+]
+
+# dra-driver-cpu's driver name before and after 0.4.0.
+CPU_DRA_DRIVERS = ("dra.cpu", "cpu.kubernetes.io")
 
 
 def git_state(repo: Path) -> tuple[str, str]:
@@ -136,18 +143,51 @@ def load_average() -> str:
         return "unknown"
 
 
+def dra_cpu_claims() -> str:
+    """The allocated dra-driver-cpu claims, read-only through kubectl, or "not read".
+
+    Each is listed with its device, consumed capacity and any status data the driver
+    published for it. A timing run is meant to have none.
+    """
+    try:
+        proc = subprocess.run(
+            ["kubectl", "--request-timeout=10s", "get", "resourceclaims", "-A", "-o", "json"],
+            capture_output=True, text=True, timeout=30,
+        )
+        items = json.loads(proc.stdout)["items"] if proc.returncode == 0 else None
+    except (OSError, subprocess.TimeoutExpired, ValueError, KeyError, TypeError):
+        items = None
+    if items is None:
+        return "not read (kubectl could not read the cluster)"
+    held = []
+    for claim in items:
+        meta, status = claim.get("metadata") or {}, claim.get("status") or {}
+        published = {d.get("device"): d.get("data") for d in status.get("devices") or []}
+        for r in ((status.get("allocation") or {}).get("devices") or {}).get("results") or []:
+            if r.get("driver") in CPU_DRA_DRIVERS:
+                held.append(
+                    f"{meta.get('namespace')}/{meta.get('name')} {r.get('driver')} {r.get('device')} "
+                    f"consumed {r.get('consumedCapacity')} data {published.get(r.get('device'))}"
+                )
+    return f"{len(held)} allocated" + "".join(f"; {h}" for h in held)
+
+
 def timing_environment(
     cpufreq_root: Path = Path("/sys/devices/system/cpu"),
 ) -> tuple[tuple[str, str], ...]:
     """The CPUs this process may run on, their governor and frequency, and the load.
 
-    The affinity is read, not set: the operator pins a run with taskset to CPUs no
-    dra.cpu claim holds, and this line is how a reader checks which ones it got.
+    The affinity is read, not set; these lines and the dra.cpu claims are how a reader
+    checks what the run shared its CPUs with.
     """
     try:
         cpus = sorted(os.sched_getaffinity(0))
     except (AttributeError, OSError):
-        return (("cpu affinity", "unknown"), ("load average", load_average()))
+        return (
+            ("cpu affinity", "unknown"),
+            ("load average", f"{load_average()} (before timing)"),
+            ("dra.cpu claims", dra_cpu_claims()),
+        )
     rows = [("cpu affinity", _cpu_list(cpus))]
     for cpu in cpus:
         freq = cpufreq_root / f"cpu{cpu}" / "cpufreq"
@@ -158,6 +198,7 @@ def timing_environment(
             f"current {khz}{' kHz' if khz.isdigit() else ''}",
         ))
     rows.append(("load average", f"{load_average()} (before timing)"))
+    rows.append(("dra.cpu claims", dra_cpu_claims()))
     return tuple(rows)
 
 

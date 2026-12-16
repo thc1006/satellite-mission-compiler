@@ -150,7 +150,7 @@ EXPERIMENTS = [
         # are a property of: the paper's Table V backing data names a host but not
         # the commit it measured, so a reader re-running it cannot tell a
         # regression from a different codebase. The runner does not pin CPUs; the
-        # operator runs it under taskset, and the transcript records the affinity.
+        # transcript records the affinity and any allocated dra.cpu claims.
         name="scaling",
         script=Path("scripts/benchmark_scaling.py"),
         args=("--sizes", "10,50,100,500,1000", "--iterations", "30", "--warmup", "3"),
@@ -298,8 +298,8 @@ EXPERIMENTS = [
         result_path=Path("docs/experiments/results/argo-resource-claims/run-{date}-k8s-{k8s}.txt"),
     ),
     Experiment(
-        # Plan E1 and E2. No cluster version in the path: only the kubectl parity tests
-        # read one, and the transcript says whether they ran.
+        # The suite and the offline smokes. No cluster version in the path: only the
+        # kubectl parity tests read one, and the transcript says whether they ran.
         name="offline-checks",
         script=Path("scripts/record_offline_checks.sh"),
         inputs=(

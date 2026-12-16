@@ -236,9 +236,11 @@
   `--warmup` untimed iterations (default 3) before the timed ones and print the
   count in their header. Neither had a warm-up, so the first iterations were
   timed with the rest. Each transcript also records the CPU affinity, the
-  scaling governor and current frequency of each allowed CPU, and the load
-  average before and after timing. The runner does not pin CPUs; these lines
-  show whether a run was pinned with `taskset` to CPUs no dra.cpu claim holds.
+  scaling governor and current frequency of each allowed CPU, the load average
+  before and after timing, and, when kubectl can read the cluster, each
+  allocated dra.cpu claim; otherwise that line says "not read". The runner does
+  not pin CPUs. dra-driver-cpu can give any unreserved CPU to a claim, so a
+  timing run is meant to have none allocated.
 - CI checks the Rego bundle with `opa check --strict` and `opa fmt`, rendered
   manifests and `manifests/k8s` with kubeconform, and the workflows with
   actionlint and zizmor. Dependabot proposes action and `uv.lock` updates once
