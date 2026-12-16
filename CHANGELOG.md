@@ -92,8 +92,9 @@
 - `render-kueue --namespace` and `--queue` are checked before anything is
   written: a namespace as a DNS label, a queue name as a DNS subdomain of at
   most 63 characters. v0.5.0 copied them into the manifest, so `--queue
-  Bad_Queue` rendered and failed at apply. A bad value currently ends in a
-  Python traceback and exit 1, the exit code of a policy denial.
+  Bad_Queue` rendered and failed at apply. A bad value, or a bad
+  `--priority-class-prefix`, exits 2 with `"reason": "argument_invalid"` on
+  stderr.
   `render_kueue_job` checks `cpu_request` and `memory_request` against the
   documented `resource.Quantity` grammar and refuses a negative value; v0.5.0
   checked only that they were not empty.
@@ -279,7 +280,8 @@
   kubectl path: `argo submit --serviceaccount` cannot be used on the
   `--dra-fallback` file, because `argo submit` drops the ResourceClaimTemplate
   document. A namespace is checked as a DNS label and an account name as a DNS
-  subdomain; a bad value currently ends in a traceback and exit 1.
+  subdomain; a bad value exits 2 with `"reason": "argument_invalid"` on stderr
+  before the output directory is created.
 - `render-argo --dra-fallback --argo-resource-claims` declares the step's claim
   in the template's `resourceClaims` field, which Argo Workflows added in
   v4.1.0, instead of `podSpecPatch`. It is off by default because v4.0.x has no

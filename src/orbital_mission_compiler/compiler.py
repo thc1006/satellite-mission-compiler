@@ -1061,6 +1061,29 @@ def _priority_class_name(orchide_priority: int, prefix: str = ORCHIDE_PRIORITY_C
     return name
 
 
+def check_operator_names(
+    *,
+    namespace: str | None = None,
+    queue: str | None = None,
+    service_account: str | None = None,
+    priority_class_prefix: str | None = None,
+) -> None:
+    """Raise ValueError for an operator-supplied name a renderer would refuse.
+
+    The renderers make the same checks; running them first lets a caller report a
+    bad flag before it has created anything.
+    """
+    if namespace is not None:
+        _require_k8s_label(namespace, "namespace")
+    if queue is not None:
+        _require_k8s_subdomain(queue, "queue", max_len=63)
+    if service_account is not None:
+        _require_k8s_subdomain(service_account, "service_account")
+    if priority_class_prefix is not None:
+        for tier in _PRIORITY_CLASS_TIERS:
+            _priority_class_name(tier, priority_class_prefix)
+
+
 def render_workload_priority_classes(
     prefix: str = ORCHIDE_PRIORITY_CLASS_PREFIX,
 ) -> list[dict[str, Any]]:

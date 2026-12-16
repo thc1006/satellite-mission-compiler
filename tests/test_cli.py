@@ -113,3 +113,27 @@ def test_cli_missing_input(tmp_path):
 def test_cli_no_command():
     result = _run_cli()
     assert result.returncode != 0
+
+
+@pytest.mark.parametrize(
+    "flags",
+    [
+        ("render-kueue", "--namespace", "Bad.NS"),
+        ("render-kueue", "--queue", "Bad_Queue"),
+        ("render-kueue", "--priority-class", "--priority-class-prefix", "Bad_"),
+        ("render-argo", "--namespace", "Bad_NS"),
+        ("render-argo", "--service-account", "Bad_SA"),
+        ("render-argo", "--argo-lint", "--service-account", "Bad_SA"),
+    ],
+    ids=["kueue-namespace", "kueue-queue", "kueue-prefix", "argo-namespace",
+         "argo-service-account", "argo-lint-service-account"],
+)
+def test_a_bad_name_flag_is_exit_2_with_json_before_anything_is_written(tmp_path, flags):
+    """These ended in a traceback and exit 1, the code for a policy denial."""
+    out = tmp_path / "out"
+    result = _run_cli(*flags, "--input", "configs/mission_plans/sample_gpu_cpu_fallback.yaml",
+                      "--output-dir", str(out), "--policy-engine", "baseline")
+
+    assert result.returncode == 2, result.stderr
+    assert json.loads(result.stderr)["reason"] == "argument_invalid"
+    assert not out.exists()

@@ -39,6 +39,7 @@ from .compiler import (
     preflight_writable,
     ArtifactNotOwned,
     DraCpuNames,
+    check_operator_names,
     DRA_CPU_CAPACITY_KEY,
     DRA_CPU_DEVICE_CLASS,
     resolve_argo_bin,
@@ -1967,6 +1968,31 @@ def main() -> None:
     for flag in ("dra_cpu_device_class", "dra_cpu_capacity_key"):
         if getattr(args, flag, None) is not None and not args.dra_fallback:
             parser.error(f"--{flag.replace('_', '-')} needs --dra-fallback")
+    uses_prefix = getattr(args, "priority_class", False) or getattr(
+        args, "emit_priority_classes", False
+    )
+    try:
+        check_operator_names(
+            namespace=getattr(args, "namespace", None),
+            queue=getattr(args, "queue", None),
+            service_account=getattr(args, "service_account", None),
+            priority_class_prefix=args.priority_class_prefix if uses_prefix else None,
+        )
+    except ValueError as exc:
+        # The renderers refuse the same names, but only after the output directory
+        # exists, and as a traceback with exit 1, which is a policy denial's code.
+        print(
+            json.dumps(
+                {
+                    "status": "error",
+                    "reason": "argument_invalid",
+                    "error": str(exc),
+                    "hint": "use a name the Kubernetes API server accepts",
+                }
+            ),
+            file=sys.stderr,
+        )
+        raise SystemExit(2) from exc
     try:
         args.func(args)
     except StagingUnavailable as exc:
