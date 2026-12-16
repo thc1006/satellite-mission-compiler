@@ -279,6 +279,16 @@ EXPERIMENTS = [
         result_path=Path("docs/experiments/results/dra-drivers/run-{date}-k8s-{k8s}.txt"),
     ),
     Experiment(
+        # Three rounds of 90 s without the class, then the class; inline manifests only.
+        name="kueue-missing-priority-class",
+        script=Path("scripts/validate_kueue_missing_priority_class.sh"),
+        inputs=(ENV_HELPER,),
+        result_path=Path(
+            "docs/experiments/results/kueue-missing-priority-class/"
+            "run-{date}-k8s-{k8s}-kueue-{kueue}.txt"
+        ),
+    ),
+    Experiment(
         # A timeout would kill the restore with the rest of the run, so it is set
         # well above the two controller rollouts the run waits for.
         name="kueue-merged-mapping",

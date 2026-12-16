@@ -359,6 +359,15 @@
   to one Kueue resource, submits the dra-unified demo 3 Job, and restores the
   Kueue configuration on exit. It changes the cluster's Kueue configuration,
   so the runner starts it only with `--only kueue-merged-mapping`.
+- `scripts/validate_kueue_missing_priority_class.sh`, registered as
+  `kueue-missing-priority-class`. A CPU-only Job names a WorkloadPriorityClass
+  that does not exist. It passes when the Job gets no Workload, stays
+  suspended and has a `WorkloadPriorityClassNotFound` event for 90 s, and when,
+  after the class is created, its Workload appears within 10 s by the server's
+  timestamps, takes priority 100 from that class and is admitted. `REPS`
+  rounds, default 3, under run-specific names. What the `--priority-class`
+  entry above says about Kueue v0.21.1 rested on three runs of a script
+  outside the repository.
 - `scripts/benchmark_policy_engines.py` times the baseline and OPA engines on
   the same plans. It needs `opa`.
 - `validate_live_cluster.sh` prints the commit, whether the tree was clean, its
