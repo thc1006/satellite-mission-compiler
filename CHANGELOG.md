@@ -376,6 +376,15 @@
   `kubectl create --dry-run=server --validate=strict` on both bundles in a
   run-named namespace and passes when the server returns the claim as sent.
   The `--argo-resource-claims` entry above rested on two hand-run scripts.
+- `scripts/record_offline_checks.sh`, registered as `offline-checks`. It runs
+  the test suite on every Python from 3.12 to 3.15 that uv can find, under
+  umask 0002 and 0022, and says whether the kubectl parity tests ran or were
+  skipped. Then `make demo-phase2`, `render-samples` and `compile-sample`, and
+  the OPA and Argo smokes over every plan: `demo_gpu_no_fallback.yaml` must be
+  denied for OMP-004 alone, and every other plan allowed and linted. Each step
+  prints its exit status and a PASS or FAIL line. The environments go in
+  `.venv-3.N`, which uv keeps out of git, so the statement that the suite
+  passes on 3.12 to 3.15 can be checked against a transcript.
 - `scripts/benchmark_policy_engines.py` times the baseline and OPA engines on
   the same plans. It needs `opa`.
 - `validate_live_cluster.sh` prints the commit, whether the tree was clean, its

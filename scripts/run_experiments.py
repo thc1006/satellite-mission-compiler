@@ -296,6 +296,27 @@ EXPERIMENTS = [
         result_path=Path("docs/experiments/results/argo-resource-claims/run-{date}-k8s-{k8s}.txt"),
     ),
     Experiment(
+        # Plan E1 and E2. No cluster version in the path: only the kubectl parity tests
+        # read one, and the transcript says whether they ran.
+        name="offline-checks",
+        script=Path("scripts/record_offline_checks.sh"),
+        inputs=(
+            "Makefile",
+            "scripts/demo_phase2.sh",
+            "scripts/render_demo_samples.sh",
+            "scripts/opa_smoke.sh",
+            "scripts/argo_smoke.sh",
+            "pyproject.toml",
+            "uv.lock",
+            "configs/mission_plans/*.yaml",
+            "configs/policies/*.rego",
+        ),
+        timeout_s=3600,
+        environment_marker=r"^[^\S\n]*python 3\.\d+[^\S\n]*:[^\S\n]*/",
+        environment_description="a Python interpreter it tested",
+        result_path=Path("docs/experiments/results/{date}/offline-checks.txt"),
+    ),
+    Experiment(
         # A timeout would kill the restore with the rest of the run, so it is set
         # well above the two controller rollouts the run waits for.
         name="kueue-merged-mapping",
