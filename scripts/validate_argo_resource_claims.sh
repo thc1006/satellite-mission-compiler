@@ -95,6 +95,7 @@ case "${V41}" in
   *" v4."[1-9]*|*" v4."[1-9][0-9]*|*" v"[5-9]*) ;;
   *) echo "  ARGO_BIN must be an argo CLI v4.1 or later, got '${V41:-nothing}'"; PRE_OK=0 ;;
 esac
+command -v opa >/dev/null 2>&1 || { echo "  no opa on PATH (the policy gate needs it)"; PRE_OK=0; }
 if [ -n "${ARGO_V401}" ] && [ "${V401:-}" != "argo: v4.0.1" ]; then
   echo "  ARGO_V401 must be an argo v4.0.1 CLI, got '${V401:-nothing}'"; PRE_OK=0
 fi
@@ -111,7 +112,7 @@ for shape in podSpecPatch native; do
   [ "${shape}" = native ] && flag=(--argo-resource-claims)
   if ! PYTHONPATH="${HERE}/src" "${PYTHON_BIN}" -m orbital_mission_compiler.cli render-argo \
       --input "${PLAN}" --output-dir "${WORK}/${shape}" --dra-fallback "${flag[@]}" \
-      --namespace "${NS}" --policy-engine baseline >/dev/null 2>"${WORK}/render.err"; then
+      --namespace "${NS}" --policy-engine opa >/dev/null 2>"${WORK}/render.err"; then
     sed 's/^/  /' "${WORK}/render.err"
     report FAIL "render-argo --dra-fallback ${flag[*]} failed; nothing was run"
     echo "PASS: ${PASS}  FAIL: ${FAIL}"

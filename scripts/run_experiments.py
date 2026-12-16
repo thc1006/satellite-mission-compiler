@@ -139,7 +139,7 @@ EXPERIMENTS = [
         # experiment's meaning is in these four files as much as in the script.
         # The glob is *.yaml and the transcripts land under results/, so a filed
         # result cannot feed back into the digest of the run that produced it.
-        inputs=("manifests/k8s/kueue/priority-ordering/*.yaml",),
+        inputs=("manifests/k8s/kueue/priority-ordering/*.yaml", ENV_HELPER),
         result_path=Path(
             "manifests/k8s/kueue/priority-ordering/results/"
             "run-{date}-k8s-{k8s}-kueue-{kueue}.txt"
@@ -166,6 +166,7 @@ EXPERIMENTS = [
         inputs=(
             "manifests/k8s/kueue/dra-unified/0[1235]-*.yaml",
             "configs/mission_plans/demo_gpu_fallback_fixed.yaml",
+            ENV_HELPER,
         ),
         result_path=Path(
             "manifests/k8s/kueue/dra-unified/results/run-{date}-k8s-{k8s}-kueue-{kueue}.txt"
@@ -275,6 +276,7 @@ EXPERIMENTS = [
         inputs=(
             "configs/mission_plans/sample_gpu_cpu_fallback.yaml",
             "manifests/k8s/kueue/dra-unified/02-resourceclaimtemplates.yaml",
+            ENV_HELPER,
         ),
         result_path=Path("docs/experiments/results/dra-drivers/run-{date}-k8s-{k8s}.txt"),
     ),

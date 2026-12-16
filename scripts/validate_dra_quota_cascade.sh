@@ -235,7 +235,7 @@ prepare_jobs() {
     compiler)
       PYTHONPATH="${HERE}/src" "${PYTHON_BIN}" -m orbital_mission_compiler.cli render-kueue \
         --input "${GPU_PLAN}" --output-dir "${WORK}/render" --namespace "${NS}" \
-        --queue dra-paper-lq >/dev/null 2>"${WORK}/render.err" || return 1
+        --queue dra-paper-lq --policy-engine opa >/dev/null 2>"${WORK}/render.err" || return 1
       "${PYTHON_BIN}" - "$(ls "${WORK}"/render/*-kueue.yaml)" "${WORK}/jobs" <<'PY'
 import sys, yaml
 docs = [d for d in yaml.safe_load_all(open(sys.argv[1], encoding="utf-8")) if d]
@@ -254,7 +254,7 @@ from orbital_mission_compiler.compiler import (
 ns, out, plans = sys.argv[1], sys.argv[2], sys.argv[3:]
 for i, path in enumerate(plans, 1):
     plan = load_mission_plan(path)
-    enforce_policy_or_raise(plan)
+    enforce_policy_or_raise(plan, engine="opa")
     (intent,) = compile_plan_to_intents(plan)
     job = render_kueue_job(intent, queue_name="dra-paper-lq", namespace=ns, cpu_request="3")
     open(f"{out}/job-{i}.yaml", "w").write(yaml.safe_dump(job, sort_keys=False))

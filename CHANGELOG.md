@@ -199,6 +199,17 @@
   two 3-CPU Jobs under a CPU quota of 4. `scripts/experiment_env.py` prints the
   stack lines these and `validate_live_cluster.sh` record: containerd, runc,
   kernel, driver charts and values, GPU driver and Kueue's deviceClassMappings.
+- Every cluster harness that renders through the CLI passes
+  `--policy-engine opa`, and the library path of `validate_dra_quota_cascade.sh`
+  passes `engine="opa"`, so the harness checksum pins the engine; a successful
+  render does not say which engine judged the plan. `scripts/experiment_env.py`
+  prints the `opa version` Version line and the resolved path of the binary,
+  and `experiment_env.py opa` prints that line alone for
+  `validate_dra_unified.sh`, `validate_dra_drivers.sh` and
+  `validate_kueue_priority.sh`, which keep their own environment blocks.
+  `validate_kueue_priority.sh` rendered with the baseline engine and now needs
+  `opa`. `validate_kueue_compiled_jobs.sh` prints the engine behind the
+  `demo_gpu_no_fallback.yaml` denial; the CLI's denial report does not name one.
 - `validate_live_cluster.sh` passes the Argo step only when every DAG task has a
   Succeeded Pod node, and prints the digest of its plan.
 - `scripts/validate_dra_unified.sh` runs the dra-unified demos 1-3 and the

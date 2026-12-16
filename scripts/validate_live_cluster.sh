@@ -152,7 +152,7 @@ mkdir -p "${OUT_DIR}"
 
 COMPILE_LOG="${OUT_DIR}/compile.log"
 if PYTHONPATH="${PYTHONPATH:-src}" ${PYTHON_BIN} -m orbital_mission_compiler.cli compile \
-    --input "${MISSION_FILE}" \
+    --input "${MISSION_FILE}" --policy-engine opa \
     --output "${OUT_DIR}/compiled.yaml" >"${COMPILE_LOG}" 2>&1; then
   report PASS "Mission plan compiled"
 else
@@ -205,7 +205,7 @@ ARGO_GATE_OK="false"
 if PYTHONPATH="${PYTHONPATH:-src}" ${PYTHON_BIN} -m orbital_mission_compiler.cli render-argo \
     --input "${MISSION_FILE}" \
     --namespace "${NAMESPACE}" \
-    --output-dir "${ARGO_OUT}" \
+    --output-dir "${ARGO_OUT}" --policy-engine opa \
     --argo-lint >"${ARGO_GATE_JSON}" 2>"${ARGO_RENDER_LOG}"; then
   ARGO_GATE_RC=0
 else
@@ -334,7 +334,7 @@ KUEUE_RENDER_LOG="${OUT_DIR}/kueue-render.log"
 if PYTHONPATH="${PYTHONPATH:-src}" ${PYTHON_BIN} -m orbital_mission_compiler.cli render-kueue \
     --input "${MISSION_FILE}" \
     --output-dir "${KUEUE_OUT}" \
-    --queue "${QUEUE}" \
+    --queue "${QUEUE}" --policy-engine opa \
     --namespace "${NAMESPACE}" >"${KUEUE_RENDER_LOG}" 2>&1; then
   report PASS "Kueue Job rendered"
 else
