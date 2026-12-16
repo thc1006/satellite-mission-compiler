@@ -2040,6 +2040,10 @@ def _rendered_owner_id(rendered: str | list[Any]) -> str | None:
     return owners.pop() if len(owners) == 1 else None
 
 
+class ArtifactNotOwned(ValueError):
+    """A planned output path holds a file this render may not replace."""
+
+
 def preflight_writable(planned: list[tuple[Path, Any]]) -> None:
     """Refuse to overwrite an artifact this render does not own.
 
@@ -2084,7 +2088,7 @@ def preflight_writable(planned: list[tuple[Path, Any]]) -> None:
         if not same_owner:
             conflicts.append(f"{path} belongs to a different mission")
     if conflicts:
-        raise ValueError(
+        raise ArtifactNotOwned(
             "refusing to overwrite output this render does not own: "
             + "; ".join(conflicts)
         )

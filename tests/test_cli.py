@@ -9,6 +9,8 @@ import os
 import subprocess
 import sys
 
+import pytest
+
 
 def _run_cli(*args: str) -> subprocess.CompletedProcess:
     """Run CLI as subprocess with PYTHONPATH set, inheriting real environment."""
@@ -49,6 +51,24 @@ def test_cli_render_argo(tmp_path):
 
 # ── render-kueue ──────────────────────────────────────────────────────
 
+
+
+@pytest.mark.parametrize("command", ["render-argo", "render-kueue"])
+def test_a_file_the_render_does_not_own_is_exit_2_with_json(tmp_path, command):
+    """Plain render-argo raised a traceback and exited 1, the code for a denial."""
+    args = (command, "--input", "configs/mission_plans/sample_maritime_surveillance.yaml",
+            "--output-dir", str(tmp_path), "--policy-engine", "baseline")
+    assert _run_cli(*args).returncode == 0
+    foreign = "apiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: not-ours\n"
+    for path in tmp_path.glob("*.yaml"):
+        path.write_text(foreign, encoding="utf-8")
+
+    result = _run_cli(*args)
+
+    assert result.returncode == 2, result.stderr
+    assert json.loads(result.stdout)["reason"] == "not-owned"
+    assert "Traceback" not in result.stderr
+    assert all(p.read_text(encoding="utf-8") == foreign for p in tmp_path.glob("*.yaml"))
 
 def test_cli_render_kueue(tmp_path):
     result = _run_cli("render-kueue", "--input", "configs/mission_plans/sample_gpu_cpu_fallback.yaml", "--output-dir", str(tmp_path))

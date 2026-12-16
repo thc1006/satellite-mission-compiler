@@ -37,6 +37,7 @@ from .compiler import (
     atomic_write,
     preflight_unique,
     preflight_writable,
+    ArtifactNotOwned,
     resolve_argo_bin,
     argo_lint_path,
     RENDERER_ARGO,
@@ -637,7 +638,14 @@ def cmd_render_argo(args: argparse.Namespace) -> None:
         )
         raise SystemExit(2) from exc
     with lock_stack:
-        written = _render_argo(args, args.output_dir, plan)
+        try:
+            written = _render_argo(args, args.output_dir, plan)
+        except ArtifactNotOwned as exc:
+            # Exit 1 is a policy denial; this is the gate's and render-kueue's exit 2.
+            print(json.dumps({
+                "status": "error", "reason": "not-owned", "message": str(exc),
+            }, indent=2))
+            raise SystemExit(2) from exc
         result: dict[str, object] = {"status": "ok", "files": [str(p) for p in written]}
         try:
             _report_stale(

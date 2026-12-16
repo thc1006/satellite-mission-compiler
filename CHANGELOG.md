@@ -37,9 +37,9 @@
   none of the ownership labels described below, and a symlink at an artifact's
   path, which v0.5.0 followed and wrote through. Missions `foo_bar` and
   `foo.bar` render to the same file name; in v0.5.0 the second replaced the
-  first, and now it is refused. `render-kueue` and `render-argo --argo-lint`
-  exit 2 with `reason: not-owned`; plain `render-argo` exits 1 with a
-  traceback. Render into an empty directory, or remove the v0.5.0 files first.
+  first, and now it is refused. `render-argo` and `render-kueue` exit 2 with
+  `reason: not-owned`. Render into an empty directory, or remove the v0.5.0
+  files first.
 - `render-kueue` builds its output in a staging directory beside the output
   directory and renames it into place, so the parent must be writable and on
   the same filesystem. Where it is not, the command exits 2 with
