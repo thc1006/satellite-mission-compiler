@@ -974,9 +974,9 @@ _PRIORITY_CLASS_BUCKETS = {1: "76-100", 2: "51-75", 3: "26-50", 4: "1-25"}
 ORCHIDE_PRIORITY_CLASS_PREFIX = "orbital-"
 # Bump when the tier->name/value mapping above changes, so a cluster can detect a Job
 # labelled against a stale class set. v1 named the tiers after the bare ORCHIDE numbers
-# and v2 names them after what they mean; no released version emits a priority class at
-# all, so v1 exists only in this repository's own history and no cluster can be holding
-# one. The label is here for the next rename, not for that one.
+# and v2 names them after what they mean. v1 was never released (v0.5.0 and earlier emit
+# no priority class), so no cluster can be holding one. The label is here for the next
+# rename, not for that one.
 #
 # Bumping it is not optional bookkeeping. It is the only signal separating two class
 # sets that share a name, and the live proof compares the value on a Job against the
@@ -1269,8 +1269,8 @@ def render_kueue_job(
         # than an annotation because selecting on it is the use -- `kubectl get jobs
         # -A -l orbital/priority-mapping-version=v2` is how a cluster would find the
         # Jobs still on this mapping once a later one renames the classes under them.
-        # v2 because no released version emits a priority class at all, so nothing
-        # older than this can be in the field to search for.
+        # It starts at v2 because v1 was never released, so no Job in the field
+        # carries an older value to search for.
         job["metadata"]["labels"]["orbital/priority-mapping-version"] = (
             PRIORITY_CLASS_MAPPING_VERSION
         )

@@ -426,6 +426,9 @@
   (`docs/10_agents_and_mcp.md`), and a README table of the output-directory and
   lock flags. There is no console script; the CLI runs as
   `python -m orbital_mission_compiler.cli`.
+- Two comments in `compiler.py` said no released version emits a priority
+  class. They now say v0.5.0 and earlier emit none, which stays true once a
+  release that emits one is tagged.
 
 ## v0.5.0 (2026-07-29)
 
