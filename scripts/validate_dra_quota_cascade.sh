@@ -1,14 +1,25 @@
 #!/usr/bin/env bash
-# validate_dra_quota_cascade.sh -- dra-paper-test with a verdict: under a GPU quota of 1
-# the two Jobs are admitted one at a time, the second after the first completes (REPS
-# rounds); at quota 2 (control) both at once. Needs a free GPU and Kueue's
-# dra.gpu.nvidia.com mapping; changes no cluster configuration.
+# validate_dra_quota_cascade.sh -- dra-paper-test with a verdict: two Jobs the quota fits
+# one at a time are admitted in turn, the second after the first completes (REPS rounds);
+# with quota for both (control), at once. JOB_SOURCE: manifest (03-jobs.yaml), compiler
+# (render-kueue Jobs, GPU) or library (render_kueue_job, 3 CPUs each). Needs a free GPU
+# and Kueue's dra.gpu.nvidia.com mapping; changes no cluster configuration.
 set -uo pipefail
 
 PYTHON_BIN="${PYTHON_BIN:-python3}"
 REPS="${REPS:-5}"
+JOB_SOURCE="${JOB_SOURCE:-manifest}"
 HERE="$(cd "$(dirname "$0")/.." && pwd)"
 SRC="${HERE}/manifests/k8s/kueue/dra-paper-test"
+GPU_PLAN="${HERE}/configs/mission_plans/validation_gpu_real.yaml"
+CPU_PLANS=("${HERE}/manifests/k8s/kueue/priority-ordering/plan-high.yaml"
+           "${HERE}/manifests/k8s/kueue/priority-ordering/plan-low.yaml")
+# The quota that admits one Job at a time, the control's that admits both, the index of
+# the resource in 01's queue, and the longest second-admission gap accepted (none: any).
+case "${JOB_SOURCE}" in
+  library) RES=cpu; CHARGE=3; RES_INDEX=0; QUOTA=4; CONTROL=6; MAX_GAP=2.0 ;;
+  *) RES=dra.gpu.nvidia.com; CHARGE=1; RES_INDEX=2; QUOTA=1; CONTROL=2; MAX_GAP=none ;;
+esac
 RUN_ID="r$(date +%s)$$"
 NS="dra-paper-${RUN_ID}"
 CQ="dra-paper-cq-${RUN_ID}"
@@ -75,7 +86,7 @@ for line in iter(sys.stdin.readline, ""):
 }
 
 WL_FIELDS='{.metadata.ownerReferences[0].name}|{.status.conditions[?(@.type=="QuotaReserved")].status}|{.status.conditions[?(@.type=="Admitted")].status}|{.status.conditions[?(@.type=="Finished")].status}{"\n"}'
-JOB_FIELDS='{.metadata.name}|{.status.conditions[?(@.type=="Complete")].status}{"\n"}'
+JOB_FIELDS='{.metadata.name}|{.status.conditions[?(@.type=="Complete")].status}|{.spec.suspend}{"\n"}'
 
 # $1 is the round's directory. $! is kubectl, so killing it also ends the stamp.
 start_watchers() {
@@ -89,9 +100,9 @@ start_watchers() {
 # Per Job: charge, admission and completion, from the API and from the watch.
 # $1 is cascade or control, $2 the round's directory. Last line is the verdict.
 analyse() {
-  "${PYTHON_BIN}" - "$1" "$2" "${WORK}/gaps.txt" <<'PY'
+  "${PYTHON_BIN}" - "$1" "$2" "${WORK}/gaps.txt" "${RES}" "${CHARGE}" "${MAX_GAP}" <<'PY'
 import datetime, json, sys
-mode, d, gaps = sys.argv[1], sys.argv[2], sys.argv[3]
+mode, d, gaps, res, charge, max_gap = sys.argv[1:7]
 
 def api(ts):
     return datetime.datetime.strptime(ts, "%Y-%m-%dT%H:%M:%SZ").replace(
@@ -101,7 +112,7 @@ def events(name):
     out = []
     for line in open(f"{d}/{name}", encoding="utf-8"):
         t, *fields = line.rstrip("\n").split("|")
-        if len(fields) == (4 if name == "wl.log" else 2):
+        if len(fields) == (4 if name == "wl.log" else 3):
             out.append((float(t), fields))
     return out
 
@@ -111,7 +122,9 @@ for w in json.load(open(f"{d}/workloads.json"))["items"]:
     adm = next((c["lastTransitionTime"] for c in w["status"].get("conditions", [])
                 if c["type"] == "Admitted" and c["status"] == "True"), None)
     use = ((w["status"].get("admission") or {}).get("podSetAssignments") or [{}])[0]
-    jobs[job] = {"admitted": adm, "charge": use.get("resourceUsage", {}).get("dra.gpu.nvidia.com")}
+    jobs[job] = {"admitted": adm, "charge": use.get("resourceUsage", {}).get(res),
+                 "priority": w["spec"].get("priority"),
+                 "class": w["spec"].get("priorityClassName") or "none"}
 for j in json.load(open(f"{d}/jobs.json"))["items"]:
     jobs.setdefault(j["metadata"]["name"], {})["completed"] = j["status"].get("completionTime")
 
@@ -123,17 +136,20 @@ for t, (job, qr, adm, fin) in wl:
     most = max(most, sum(holding.values()))
     if adm == "True":
         jobs.setdefault(job, {}).setdefault("seen_admitted", t - t0)
-for t, (job, complete) in jb:
+for t, (job, complete, suspend) in jb:
     if complete == "True":
         jobs.setdefault(job, {}).setdefault("seen_completed", t - t0)
+    if suspend == "false":
+        jobs.setdefault(job, {}).setdefault("seen_unsuspended", t - t0)
 
 def fmt(x):
     return "never" if x is None else f"+{x:.3f}s"
 
 for job in sorted(jobs):
     v = jobs[job]
-    print(f"  {job}: dra.gpu.nvidia.com={v.get('charge')}, admitted {v.get('admitted')}, "
-          f"completed {v.get('completed')} (watch: admitted {fmt(v.get('seen_admitted'))}, "
+    print(f"  {job}: {res}={v.get('charge')}, priority {v.get('priority')}, class {v.get('class')}, "
+          f"admitted {v.get('admitted')}, completed {v.get('completed')} (watch: admitted "
+          f"{fmt(v.get('seen_admitted'))}, unsuspended {fmt(v.get('seen_unsuspended'))}, "
           f"completed {fmt(v.get('seen_completed'))})")
 print(f"  most Workloads holding quota at once (watch): {most}")
 
@@ -142,7 +158,7 @@ order = sorted(jobs, key=lambda j: (api(jobs[j].get("admitted")) or 1e18,
                                      jobs[j].get("seen_admitted") or 1e18))
 for job in order:
     v = jobs[job]
-    if v.get("charge") != "1":
+    if v.get("charge") != charge:
         bad.append(f"{job} charged {v.get('charge')}")
     if None in (v.get("admitted"), v.get("completed"), v.get("seen_admitted"), v.get("seen_completed")):
         bad.append(f"{job} has no admission or completion")
@@ -158,6 +174,10 @@ if not bad:
             bad.append(f"{most} Workloads held quota at once")
         if gap_api < 0 or gap_seen <= 0:
             bad.append("the second Job was admitted before the first completed")
+        if max_gap != "none" and gap_seen > float(max_gap):
+            bad.append(f"the second Job was admitted {gap_seen:.3f}s after, over {max_gap}s")
+        if (second.get("seen_unsuspended") or -1) <= first["seen_completed"]:
+            bad.append("the second Job was not suspended until the first completed")
         with open(gaps, "a", encoding="utf-8") as f:
             f.write(f"{gap_api:.0f} {gap_seen:.3f}\n")
     else:
@@ -174,13 +194,20 @@ round() {
   local dir="${WORK}/$2" verdict
   mkdir -p "${dir}"
   start_watchers "${dir}"
-  render 03-jobs.yaml | kubectl create -f - >/dev/null || echo "  could not create the Jobs"
-  for j in dra-paper-job-1 dra-paper-job-2; do
-    kubectl wait --for=condition=complete "job/${j}" -n "${NS}" --timeout=300s >/dev/null 2>&1 \
-      || echo "  ${j} did not complete within 300s"
-  done
+  create_jobs || echo "  could not create the Jobs"
+  kubectl wait --for=condition=complete jobs --all -n "${NS}" --timeout=300s >/dev/null 2>&1 \
+    || echo "  not every Job completed within 300s"
   sleep 3  # for the Finished events to reach the watch
   stop_watchers
+  if [ "${JOB_SOURCE}" = compiler ]; then
+    for j in $(kubectl get jobs -n "${NS}" -o jsonpath='{.items[*].metadata.name}'); do
+      if kubectl logs -n "${NS}" "job/${j}" 2>/dev/null | grep -qx '\[gpu-detect\] PATH=GPU'; then
+        echo "  ${j} log: [gpu-detect] PATH=GPU"
+      else
+        echo "  ${j} log has no PATH=GPU line" | tee -a "${dir}/log-problems"
+      fi
+    done
+  fi
   kubectl get workloads -n "${NS}" -o json >"${dir}/workloads.json"
   kubectl get jobs -n "${NS}" -o json >"${dir}/jobs.json"
   kubectl delete jobs --all -n "${NS}" --cascade=foreground --wait=true --timeout=120s >/dev/null 2>&1
@@ -188,6 +215,7 @@ round() {
   analyse "$1" "${dir}" >"${dir}/analysis.txt" 2>&1
   grep -v '^VERDICT ' "${dir}/analysis.txt"
   verdict="$(sed -n 's/^VERDICT //p' "${dir}/analysis.txt")"
+  [ -s "${dir}/log-problems" ] && verdict="bad: a Job log has no PATH=GPU line (${verdict})"
   if [ "${verdict}" = ok ]; then
     if [ "$1" = cascade ]; then
       report PASS "$2: admitted one at a time, the second after the first completed"
@@ -199,9 +227,59 @@ round() {
   fi
 }
 
-INPUTS=("${SRC}"/0[1-3]-*.yaml)
+# Writes the two Jobs a round creates, once, into ${WORK}/jobs.
+prepare_jobs() {
+  mkdir -p "${WORK}/jobs"
+  case "${JOB_SOURCE}" in
+    manifest) render 03-jobs.yaml >"${WORK}/jobs/both.yaml" ;;
+    compiler)
+      PYTHONPATH="${HERE}/src" "${PYTHON_BIN}" -m orbital_mission_compiler.cli render-kueue \
+        --input "${GPU_PLAN}" --output-dir "${WORK}/render" --namespace "${NS}" \
+        --queue dra-paper-lq >/dev/null 2>"${WORK}/render.err" || return 1
+      "${PYTHON_BIN}" - "$(ls "${WORK}"/render/*-kueue.yaml)" "${WORK}/jobs" <<'PY'
+import sys, yaml
+docs = [d for d in yaml.safe_load_all(open(sys.argv[1], encoding="utf-8")) if d]
+(job,) = [d for d in docs if d["kind"] == "Job"]
+open(f"{sys.argv[2]}/claims.yaml", "w").write(yaml.safe_dump_all([d for d in docs if d is not job]))
+# The rendered Job has a generateName, so creating it twice gives the two contenders.
+for i in (1, 2):
+    open(f"{sys.argv[2]}/job-{i}.yaml", "w").write(yaml.safe_dump(job, sort_keys=False))
+PY
+      kubectl apply -f "${WORK}/jobs/claims.yaml" >/dev/null ;;
+    library)
+      PYTHONPATH="${HERE}/src" "${PYTHON_BIN}" - "${NS}" "${WORK}/jobs" "${CPU_PLANS[@]}" <<'PY'
+import sys, yaml
+from orbital_mission_compiler.compiler import (
+    compile_plan_to_intents, enforce_policy_or_raise, load_mission_plan, render_kueue_job)
+ns, out, plans = sys.argv[1], sys.argv[2], sys.argv[3:]
+for i, path in enumerate(plans, 1):
+    plan = load_mission_plan(path)
+    enforce_policy_or_raise(plan)
+    (intent,) = compile_plan_to_intents(plan)
+    job = render_kueue_job(intent, queue_name="dra-paper-lq", namespace=ns, cpu_request="3")
+    open(f"{out}/job-{i}.yaml", "w").write(yaml.safe_dump(job, sort_keys=False))
+PY
+      ;;
+  esac
+}
+
+create_jobs() {
+  local f
+  for f in "${WORK}"/jobs/job-*.yaml "${WORK}"/jobs/both.yaml; do
+    [ -f "$f" ] || continue
+    kubectl create -f "$f" >/dev/null || return 1
+  done
+}
+
+case "${JOB_SOURCE}" in
+  manifest) INPUTS=("${SRC}"/0[1-3]-*.yaml) ;;
+  compiler) INPUTS=("${SRC}/01-namespace-and-queue.yaml" "${GPU_PLAN}") ;;
+  *) INPUTS=("${SRC}/01-namespace-and-queue.yaml" "${CPU_PLANS[@]}") ;;
+esac
+INPUTS+=("${HERE}/scripts/experiment_env.py")
 echo "=== run ${RUN_ID} ==="
 echo "  namespace=${NS} clusterQueue=${CQ} rounds=${REPS}+1 control"
+echo "  JOB_SOURCE=${JOB_SOURCE}: ${RES} quota ${QUOTA} (control ${CONTROL}), each Job charged ${CHARGE}, gap limit ${MAX_GAP}"
 echo "  compiler commit: $(git -C "$HERE" rev-parse HEAD 2>/dev/null || echo unknown)"
 echo "  working tree   : $( [ -n "$(git -C "$HERE" status --porcelain 2>/dev/null)" ] && echo 'DIRTY -- this capture cannot be rebuilt from a commit' || echo 'clean' )"
 echo "  harness sha256 : $(sha256sum "$0" 2>/dev/null | cut -d' ' -f1 || echo unknown)"
@@ -212,17 +290,13 @@ echo "  harness inputs : $(for _f in "${INPUTS[@]}"; do printf '%s ' "$(basename
 echo "  interpreter    : $("${PYTHON_BIN}" -c 'import sys; print(sys.executable)' 2>/dev/null || echo unknown)"
 echo "  compiler module: $(PYTHONPATH="${HERE}/src" "${PYTHON_BIN}" -c 'import orbital_mission_compiler.compiler as m; print(m.__file__)' 2>/dev/null || echo unresolved)"
 echo "=== environment ==="
-echo "  kubectl client : $(kubectl version --client -o json 2>/dev/null | "${PYTHON_BIN}" -c 'import json,sys; print(json.load(sys.stdin)["clientVersion"]["gitVersion"])' 2>/dev/null || echo unknown)"
-echo "  kube-apiserver : $(kubectl version -o json 2>/dev/null | "${PYTHON_BIN}" -c 'import json,sys; print(json.load(sys.stdin)["serverVersion"]["gitVersion"])' 2>/dev/null || echo unknown)"
-echo "  nodes          : $(kubectl get nodes -o jsonpath='{range .items[*]}{.metadata.name}={.status.nodeInfo.kubeletVersion} {end}' 2>/dev/null || echo unknown)"
-echo "  kueue image    : $(kubectl get deployment -n kueue-system kueue-controller-manager -o jsonpath='{.spec.template.spec.containers[?(@.name=="manager")].image}' 2>/dev/null || echo unknown)"
-echo "  gpu driver     : $(kubectl get pods -A -l app.kubernetes.io/name=dra-driver-nvidia-gpu -o jsonpath='{.items[0].spec.containers[0].image}' 2>/dev/null || echo unknown)"
-echo "  devices        : $(kubectl get resourceslices -o jsonpath='{range .items[*]}{.spec.driver}:{range .spec.devices[*]}{.name},{end} {end}' 2>/dev/null || echo unknown)"
+"${PYTHON_BIN}" "${HERE}/scripts/experiment_env.py"
 echo
 
 echo "=== preconditions ==="
 PRE_OK=1
 case "${REPS}" in ''|*[!0-9]*|0) echo "  REPS must be a positive integer, got '${REPS}'"; PRE_OK=0 ;; esac
+case "${JOB_SOURCE}" in manifest|compiler|library) ;; *) echo "  unknown JOB_SOURCE '${JOB_SOURCE}'"; PRE_OK=0 ;; esac
 kubectl get deviceclass gpu.nvidia.com >/dev/null 2>&1 || { echo "  no DeviceClass gpu.nvidia.com"; PRE_OK=0; }
 MAPPED="$(kubectl get configmap -n kueue-system kueue-manager-config \
   -o jsonpath='{.data.controller_manager_config\.yaml}' 2>/dev/null \
@@ -232,9 +306,13 @@ m = (c.get("resources") or {}).get("deviceClassMappings") or []
 print(" ".join(x["name"] + "=" + ",".join(x["deviceClassNames"]) for x in m))' 2>/dev/null)"
 echo "  deviceClassMappings: ${MAPPED:-none read}"
 case " ${MAPPED} " in *" dra.gpu.nvidia.com=gpu.nvidia.com "*) ;; *) PRE_OK=0 ;; esac
-GPU_HELD="$(kubectl get resourceclaims -A -o jsonpath='{range .items[*]}{range .status.allocation.devices.results[*]}{.driver}{"\n"}{end}{end}' 2>/dev/null | grep -c '^gpu.nvidia.com$')"
-echo "  GPU claims already allocated: ${GPU_HELD}"
-[ "${GPU_HELD}" -eq 0 ] || PRE_OK=0
+HELD="$(kubectl get resourceclaims -A -o jsonpath='{range .items[*]}{range .status.allocation.devices.results[*]}{.driver}{"\n"}{end}{end}' 2>/dev/null)"
+for driver in gpu.nvidia.com dra.cpu; do
+  n="$(printf '%s\n' "${HELD}" | grep -c "^${driver}\$")"
+  echo "  ${driver} claims already allocated: ${n}"
+  [ "${n}" -eq 0 ] || PRE_OK=0
+done
+[ "${JOB_SOURCE}" = manifest ] || command -v opa >/dev/null 2>&1 || { echo "  no opa on PATH (the policy gate needs it)"; PRE_OK=0; }
 if [ "${PRE_OK}" -ne 1 ]; then
   report FAIL "preconditions not met; nothing was run"
   echo "PASS: ${PASS}  FAIL: ${FAIL}"
@@ -244,22 +322,29 @@ fi
 echo
 
 for f in 01-namespace-and-queue.yaml 02-resourceclaimtemplate.yaml; do
+  [ "$f" = 01-namespace-and-queue.yaml ] || [ "${JOB_SOURCE}" = manifest ] || continue
   render "$f" | kubectl apply -f - >/dev/null || { report FAIL "applying $f"; echo "RESULT: FAIL"; exit 1; }
 done
+if ! prepare_jobs; then
+  sed 's/^/  /' "${WORK}/render.err" 2>/dev/null
+  report FAIL "could not prepare the ${JOB_SOURCE} Jobs"
+  echo "RESULT: FAIL"
+  exit 1
+fi
 
 for i in $(seq 1 "${REPS}"); do
-  echo "=== round ${i}/${REPS}: dra.gpu.nvidia.com quota 1 ==="
+  echo "=== round ${i}/${REPS}: ${RES} quota ${QUOTA} ==="
   round cascade "round ${i}"
 done
 
-echo "=== control: dra.gpu.nvidia.com quota 2 ==="
+echo "=== control: ${RES} quota ${CONTROL} ==="
 # The test op makes the patch fail rather than raise some other resource's quota.
-if kubectl patch clusterqueue "${CQ}" --type=json -p '[
-  {"op": "test", "path": "/spec/resourceGroups/0/flavors/0/resources/2/name", "value": "dra.gpu.nvidia.com"},
-  {"op": "replace", "path": "/spec/resourceGroups/0/flavors/0/resources/2/nominalQuota", "value": "2"}]' >/dev/null; then
+if kubectl patch clusterqueue "${CQ}" --type=json -p "[
+  {\"op\": \"test\", \"path\": \"/spec/resourceGroups/0/flavors/0/resources/${RES_INDEX}/name\", \"value\": \"${RES}\"},
+  {\"op\": \"replace\", \"path\": \"/spec/resourceGroups/0/flavors/0/resources/${RES_INDEX}/nominalQuota\", \"value\": \"${CONTROL}\"}]" >/dev/null; then
   round control "control"
 else
-  report FAIL "control: could not raise the quota to 2"
+  report FAIL "control: could not raise the quota to ${CONTROL}"
 fi
 
 echo

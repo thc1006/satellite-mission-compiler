@@ -439,3 +439,86 @@ def test_every_registered_input_pattern_matches_a_file():
     for exp in runner.EXPERIMENTS:
         for pattern in exp.inputs:
             assert sorted(REPO.glob(pattern)), f"{exp.name}: {pattern}"
+
+
+def test_experiments_sharing_a_script_differ_in_how_they_run_it():
+    """The cascade harness runs three experiments; an unset JOB_SOURCE would merge two."""
+    by_script: dict = {}
+    for exp in runner.EXPERIMENTS:
+        by_script.setdefault(exp.script, []).append(exp)
+    for script, exps in by_script.items():
+        if len(exps) > 1:
+            envs = [tuple(sorted(e.env.items())) for e in exps]
+            assert all(envs) and len(set(envs)) == len(envs), script
+
+
+def test_the_argo_lint_experiment_reads_the_cli_version():
+    (exp,) = [e for e in runner.EXPERIMENTS if e.name == "argo-lint-unparseable"]
+    import re
+
+    assert re.search(exp.environment_marker, "  argo CLI       : argo: v4.1.7\n", re.M)
+    assert not re.search(exp.environment_marker, "  argo CLI       : unknown\n", re.M)
+
+
+def test_ctrl_c_on_the_runner_stops_the_harness(tmp_path, monkeypatch):
+    """The harness runs in its own session, so Ctrl-C does not reach it by itself."""
+    marker = tmp_path / "trap-ran"
+    repo = _tiny_repo(
+        tmp_path,
+        # Short sleeps: one that misses the SIGTERM must not hold the pipe for long.
+        f"#!/bin/bash\ntrap 'echo done > {marker}' EXIT\necho started\n"
+        "while :; do sleep 0.1; done\n",
+    )
+    real_popen = subprocess.Popen
+
+    class InterruptedPopen(real_popen):
+        interrupted = False
+
+        def communicate(self, *args, **kwargs):
+            # Only the harness's first wait; git runs through Popen as well.
+            if self.args[0] == "bash" and not InterruptedPopen.interrupted:
+                InterruptedPopen.interrupted = True
+                self.stdout.readline()  # the harness is up and has set its trap
+                raise KeyboardInterrupt
+            return super().communicate(*args, **kwargs)
+
+    monkeypatch.setattr(runner, "REPO", repo)
+    monkeypatch.setattr(runner.subprocess, "Popen", InterruptedPopen)
+    with pytest.raises(KeyboardInterrupt):
+        runner.run(runner.Experiment(name="x", script=Path("scripts/x.sh")), repo / "out")
+    assert marker.read_text(encoding="utf-8") == "done\n"
+
+
+def test_a_second_ctrl_c_does_not_cut_the_harness_cleanup_short(tmp_path, monkeypatch):
+    """The cleanup takes time, and the transcript is kept with a warning, as on a timeout."""
+    import signal
+    import threading
+
+    marker = tmp_path / "trap-ran"
+    repo = _tiny_repo(
+        tmp_path,
+        f"#!/bin/bash\ntrap 'sleep 1; echo cleaned up; echo done > {marker}' EXIT\n"
+        "echo started\nwhile :; do sleep 0.1; done\n",
+    )
+    real_popen = subprocess.Popen
+
+    class InterruptedPopen(real_popen):
+        interrupted = False
+
+        def communicate(self, *args, **kwargs):
+            if self.args[0] == "bash" and not InterruptedPopen.interrupted:
+                InterruptedPopen.interrupted = True
+                self.stdout.readline()
+                # The second Ctrl-C lands while the runner waits for the cleanup.
+                threading.Timer(0.3, os.kill, (os.getpid(), signal.SIGINT)).start()
+                raise KeyboardInterrupt
+            return super().communicate(*args, **kwargs)
+
+    import os
+
+    monkeypatch.setattr(runner, "REPO", repo)
+    monkeypatch.setattr(runner.subprocess, "Popen", InterruptedPopen)
+    with pytest.raises(runner.Interrupted, match="check for leftover objects"):
+        runner.run(runner.Experiment(name="x", script=Path("scripts/x.sh")), repo / "out")
+    assert marker.read_text(encoding="utf-8") == "done\n"
+    assert "cleaned up" in (repo / "out" / "x.interrupted.txt").read_text(encoding="utf-8")

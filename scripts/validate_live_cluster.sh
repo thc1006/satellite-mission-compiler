@@ -75,14 +75,16 @@ else
   echo "  working tree   : unknown -- git could not answer, so this capture cannot be rebuilt"
 fi
 echo "  harness sha256 : $(sha256sum "$0" 2>/dev/null | cut -d' ' -f1 || echo unknown)"
+INPUTS=("${HERE_REPO}/${MISSION_FILE}" "${HERE_REPO}/scripts/experiment_env.py")
+echo "  inputs sha256  : $( { sha256sum "${INPUTS[@]}" 2>/dev/null \
+  | while read -r _h _p; do printf '%s  %s\n' "$_h" "$(basename "$_p")"; done \
+  | sort | sha256sum | cut -d' ' -f1; } || echo unknown)"
+echo "  harness inputs : $(for _f in "${INPUTS[@]}"; do printf '%s ' "$(basename "$_f")"; done)"
 echo "  interpreter    : $("${PYTHON_BIN}" -c 'import sys; print(sys.executable)' 2>/dev/null || echo unknown)"
 echo "  compiler module: $(PYTHONPATH="${HERE_REPO}/src" "${PYTHON_BIN}" -c 'import orbital_mission_compiler.compiler as m; print(m.__file__)' 2>/dev/null || echo unresolved)"
 echo "=== environment ==="
-echo "  kube-apiserver : $(kubectl version -o json 2>/dev/null | "${PYTHON_BIN}" -c 'import json,sys; print(json.load(sys.stdin)["serverVersion"]["gitVersion"])' 2>/dev/null || echo unknown)"
-echo "  nodes          : $(kubectl get nodes -o jsonpath='{range .items[*]}{.metadata.name}={.status.nodeInfo.kubeletVersion} {end}' 2>/dev/null || echo unknown)"
+"${PYTHON_BIN}" "${HERE_REPO}/scripts/experiment_env.py" || echo "  kube-apiserver : unknown"
 echo "  argo CLI       : $(argo version --short 2>/dev/null | head -1 || echo unknown)"
-echo "  argo controller: $(kubectl get deployment -n argo -o jsonpath='{range .items[*]}{.metadata.name}={.spec.template.spec.containers[0].image} {end}' 2>/dev/null || echo unknown)"
-echo "  kueue image    : $(kubectl get deployment -n kueue-system kueue-controller-manager -o jsonpath='{.spec.template.spec.containers[?(@.name=="manager")].image}' 2>/dev/null || echo unknown)"
 echo "  kueue imageID  : $(kubectl get pods -n kueue-system -l control-plane=controller-manager -o jsonpath='{.items[0].status.containerStatuses[?(@.name=="manager")].imageID}' 2>/dev/null || echo unknown)"
 
 # ── Step 1: Check prerequisites ────────────────────────────────────────
@@ -266,7 +268,24 @@ if [ "${ARGO_GATE_OK}" = "true" ] && [ -n "${ARGO_FILE}" ] && command -v argo >/
           2>/dev/null || echo "Unknown"
       )"
       if [ "${WF_STATUS}" = "Succeeded" ]; then
-        report PASS "Argo Workflow completed: ${WF_STATUS}"
+        # Succeeded alone does not say every step ran: count the Pod nodes against the DAG.
+        WF_NODES="$(
+          argo get "${WF_NAME}" -n "${NAMESPACE}" -o json 2>/dev/null | ${PYTHON_BIN} -c '
+import json, sys
+wf = json.load(sys.stdin)
+main = next(t for t in wf["spec"]["templates"] if t["name"] == wf["spec"]["entrypoint"])
+pods = [n for n in wf["status"].get("nodes", {}).values() if n.get("type") == "Pod"]
+ok = sum(n.get("phase") == "Succeeded" for n in pods)
+print("%d/%d %d" % (ok, len(main["dag"]["tasks"]), len(pods)))' 2>/dev/null || echo "unknown"
+        )"
+        # "3/3 3": Succeeded Pod nodes / DAG tasks, then Pod nodes.
+        read -r WF_FRACTION WF_PODS <<<"${WF_NODES}"
+        if [ "${WF_FRACTION%%/*}" = "${WF_FRACTION#*/}" ] && [ "${WF_PODS:-}" = "${WF_FRACTION#*/}" ] \
+           && [ "${WF_PODS}" -gt 0 ] 2>/dev/null; then
+          report PASS "Argo Workflow completed: ${WF_STATUS}, ${WF_FRACTION} Pod nodes Succeeded"
+        else
+          report FAIL "Argo Workflow ${WF_STATUS}, but Pod nodes Succeeded/tasks, Pods: ${WF_NODES}"
+        fi
         ARGO_TIMED_OUT="false"
         break
       fi
