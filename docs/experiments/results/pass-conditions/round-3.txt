@@ -110,3 +110,14 @@ for this sweep on 2026-12-16)
   3 (at f24cd4f: admitted in A and B, charged dra.accelerator=1 once, Pod on
   gpu.nvidia.com in A and on dra.cpu in B). A run that differs is reported with its
   transcript, not dropped.
+
+Amendment (written before run 14, committed at 2026-12-16T14:56:23Z)
+  The sweep stopped before run 14 (kueue-missing-priority-class) by its own rule:
+  namespace prio-r17974326413703011 was in the cluster but not in the starting
+  snapshot. The E6 harness had deleted it with --wait=false at 14:53:34Z, the
+  second the snapshot was read; it was gone at 14:54:18Z, and the snapshot then
+  equalled the starting one. E6 itself reported PASS 22, cleanup included.
+  The sweep script now waits up to 300 s for the snapshot to match before it
+  calls a difference a leak, and can resume at a given run against the starting
+  snapshot (sha256 81cc48f8683d77a7). It resumes at run 14; runs 1 to 13 stand as run. Pass
+  conditions are unchanged.
