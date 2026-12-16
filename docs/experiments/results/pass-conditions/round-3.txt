@@ -2,8 +2,9 @@
 # runs and committed at 2026-12-16T14:40:28Z; times are UTC.
 # Commit 98db60c (main after #111), a clean worktree, each experiment through
 # `python scripts/run_experiments.py --only NAME`, one invocation each, in the order
-# below, by a sweep script kept outside the repository (sha256 1b84fe01bd210f9d). A result the runner files
-# is moved out of the tree after its run, so the next run starts from a clean tree.
+# below, by a sweep script kept outside the repository (sha256 1b84fe01bd210f9d).
+# A result the runner files is moved out of the tree after its run, so the next run
+# starts from a clean tree.
 # Stack as in round-2.txt: k8s v1.38.0-rc.1, Kueue v0.21.1, Argo Workflows v4.1.7,
 # NVIDIA DRA driver chart 0.5.1, dra-driver-cpu chart 0.3.1 (reservedCPUs 18-19).
 # opa 1.15.1 and argo CLI v4.1.7 from ~/.cache/smc-tools; argo CLI v4.0.1 (release
