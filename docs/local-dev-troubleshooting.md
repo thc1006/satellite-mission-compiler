@@ -188,5 +188,9 @@ once instead of twice; nothing was dropped. A thirteenth check exists for applyi
 a `ResourceClaimTemplate` and does not fire here, because the plan this script uses
 renders a Job and nothing else.
 
+On the rebuilt host (Kubernetes v1.38.0-rc.1, Kueue v0.21.1, Argo Workflows v4.1.7)
+the script printed `PASS: 12  FAIL: 0` in three runs on 2026-12-14; the transcripts
+are in `docs/experiments/results/live-cluster/`.
+
 This independently validates paper §V-D claim "Rendered Argo Workflow
 YAML is validated by argo lint" and "live cluster validation."

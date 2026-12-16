@@ -81,16 +81,16 @@ Kubernetes 1.37.3 schema; no cluster here runs 0.4.0.
 
 ## Upstream currency and forward compatibility
 
-Validated stack last exercised 2026-08-02; upstream tags last checked 2026-07-30.
+Validated stack last exercised 2026-12-16; upstream tags last checked 2026-12-16.
 The two dates move independently, and the column headings below say which is which.
 
 The "Version used in scaffold" column above is the **install pin** — what the
 bootstrap scripts and CI fetch. Separately, the **validated** record is what the
-host kubeadm cluster has actually been exercised against, which as of 2026-08-02
-is K8s **v1.36.3**, Kueue **v0.19.0**, and Argo Workflows controller **v4.0.8**
-linted by CLI **v4.0.1**. `scripts/validate_live_cluster.sh` was run end to end on
-that stack, and now prints its own provenance and the versions it read from the
-cluster, so this line is checkable against a transcript rather than taken on trust.
+host kubeadm cluster has actually been exercised against, which as of 2026-12-16
+is K8s **v1.38.0-rc.1**, Kueue **v0.21.1**, and Argo Workflows controller and CLI
+**v4.1.7**. `scripts/validate_live_cluster.sh` passed three times on that stack, and
+the other cluster experiments at least once; their transcripts, with the versions each
+read from the cluster, are listed in `docs/experiments/results/README.md`.
 
 The Argo Workflows v4.1.7, Kueue v0.21.1 and dra-driver-cpu v0.3.1 pins, and the
 scripts that install them, have not been run on the dev host: on its cluster
@@ -100,21 +100,16 @@ scripts that install them, have not been run on the dev host: on its cluster
 `install-dra-driver-cpu.sh`, because the kind job uses dra-example-driver for
 `dra.cpu`.
 
-The CLI version is worth stating separately: this host has two argo binaries, and
-the validation run resolves the v4.0.1 one -- the same pin CI installs. An earlier
-revision of this paragraph said the local CLI was v4.0.8, which is the other binary
-on the box and not the one the run used.
-
 Neither is bumped to the newest upstream tag on sight, because doing so would claim
 a validation that has not been run; the validated line moves when a run moves it.
 This section tracks the **current upstream** and the repo's **forward
 compatibility**, so the two concerns stay separate.
 
-| Concern | Validated against (scaffold) | Current upstream (2026-07-30) | Notes |
+| Concern | Validated against (scaffold) | Current upstream (2026-12-16) | Notes |
 |---|---|---|---|
-| Kubernetes | host kubeadm **v1.36.3** / K3s pin v1.34.5+k3s1 | latest stable **v1.36.3** (2026-07-23); supported minors **1.34–1.36**; **no v1.37 GA yet** (GA ~2026-08-26) — a `v1.37.0-beta.0` **pre-release** exists and is installable for early testing only (not for production, feature/API surface may still change) | sources: https://kubernetes.io/releases/ ; https://github.com/kubernetes/kubernetes/releases/tag/v1.37.0-beta.0 |
-| Kueue | live cluster **v0.19.0** / scaffold pin v0.17.0 | **v0.19.0** (latest tag) | source: https://github.com/kubernetes-sigs/kueue/releases ; API `kueue.x-k8s.io/v1beta2` is served+storage across v0.17–v0.19 |
-| Argo Workflows | live cluster **v4.0.8** (Helm chart 1.0.23; upgraded from v3.5.11) / CLI v4.0.1 | **v4.0.8** (2026-07-22) | CRD group `argoproj.io/v1alpha1`; end-to-end DRA (pod-level `resourceClaims` via `podSpecPatch`, used by `render-argo --dra-fallback`) needs Argo **>= v4.0**; v3.5.x prunes the DRA fields and drops the claim. source: https://github.com/argoproj/argo-workflows/releases |
+| Kubernetes | host kubeadm **v1.38.0-rc.1** | latest stable **v1.37.4** (2026-12-09); patch releases on 2026-12-09 for **1.35–1.37**; **v1.38.0-rc.1** (2026-12-10) is a pre-release | sources: https://kubernetes.io/releases/ ; https://github.com/kubernetes/kubernetes/releases/tag/v1.38.0-rc.1 |
+| Kueue | live cluster **v0.21.1** / scaffold pin v0.21.1 | **v0.21.1** (2026-12-10) | source: https://github.com/kubernetes-sigs/kueue/releases ; the repo's manifests use API `kueue.x-k8s.io/v1beta2`, which v0.21.1 serves |
+| Argo Workflows | live cluster **v4.1.7** / CLI v4.1.7 | **v4.1.7** (2026-11-25) | CRD group `argoproj.io/v1alpha1`; `render-argo --dra-fallback` puts the pod-level claim in `podSpecPatch`, which needs Argo **>= v4.0**; `--argo-resource-claims` uses the Template `resourceClaims` field, which needs **>= v4.1.0**. source: https://github.com/argoproj/argo-workflows/releases |
 
 ### Emitted API versions (still current on the latest stable stack)
 

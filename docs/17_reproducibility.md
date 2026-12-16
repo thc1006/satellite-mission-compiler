@@ -69,3 +69,33 @@ Captured environment: `manifests/k8s/kueue/dra-unified/results-v0.18.3-20260716/
   scheduler-level fallback (firstAvailable, plain Pod / Argo route) and Kueue quota
   (exactly) are therefore disjoint for this claim; the compiler renders the
   `exactly` claim for the Kueue route.
+
+## Re-run on the rebuilt host (2026-12)
+
+The checks above were repeated on a new host in December 2026, each through
+`scripts/run_experiments.py` with a pass condition written before the run. Every
+run printed RESULT: PASS; `docs/experiments/results/README.md` lists the
+transcripts and the commit each ran on.
+
+| Component | Version |
+|---|---|
+| Kubernetes | v1.38.0-rc.1 (kubeadm, one node, one NUMA node) |
+| GPU | NVIDIA RTX PRO 2000 Blackwell, driver 595.112.07 |
+| containerd | 2.4.3 |
+| Kueue | v0.21.1 |
+| NVIDIA DRA driver | chart 0.5.1 |
+| kubernetes-sigs/dra-driver-cpu | chart 0.3.1 (`reservedCPUs` 18-19) |
+| Argo Workflows | v4.1.7 |
+| OPA | v1.15.1 |
+
+| Check above | Transcript |
+|---|---|
+| GPU admission cascade | `manifests/k8s/kueue/dra-paper-test/results/run-2026-12-12-k8s-1.38.0-rc.1-kueue-0.21.1.txt`, and with Jobs from `render-kueue`, `compiler-jobs-run-2026-12-14-…` in the same directory |
+| Unified CPU quota cascade, scheduler-level fallback, `firstAvailable` under Kueue, compiler output admitted | `manifests/k8s/kueue/dra-unified/results/run-2026-12-14-k8s-1.38.0-rc.1-kueue-0.21.1.txt` |
+
+Two results differ from the captures above. On Kueue v0.21.1 the `firstAvailable`
+Job is still not admitted, but the reason is `DRAResourcesUnresolved` and the
+message names the alternative that maps to `dra.cpu`, not "FirstAvailable device
+selection is not supported". dra-driver-cpu 0.3.1 takes the kubelet root
+directory as the chart value `kubeletRootDir`, so the install script no longer
+patches the DaemonSet.
