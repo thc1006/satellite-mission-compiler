@@ -86,9 +86,8 @@
   not kept in the checkout, and a new push to a pull request cancels its older
   run. A weekly run adds 3.13, 3.14 and a run without xdist. The Argo CLI in CI
   is v4.1.7 (was v4.0.1).
-- A YAML merge key followed by an explicit key is accepted again. Scanning for
-  duplicates after the merge source was flattened in conflated an override with a
-  key written twice, and rejected a document whose meaning YAML defines. The
+- The duplicate-key check accepts a YAML merge key followed by an explicit key,
+  which YAML defines as an override, and refuses a key written twice. The
   source a `<<:` pulls from is scanned in its own right, since it is a mapping
   the author wrote and is spliced in without ever being constructed: a step
   shared through an anchor could carry `resource_class` twice and load as the
@@ -143,10 +142,10 @@
   runs. They came from the whole service, so a GPU step followed by an FPGA step
   was rejected as one Pod asking for both, although the Job holds only the GPU
   step. That service is legal and the Argo render expresses it as separate Pods.
-- `render-argo` leaves an ordinary Workflow namespace-less again, so the
+- `render-argo` leaves an ordinary Workflow without a namespace, so the
   namespace is chosen at `argo submit -n` or `kubectl apply -n` time.
-  `--dra-fallback` still stamps one, because a claim template is namespaced and
-  the Workflow that references it has to match.
+  `--dra-fallback` sets one, because a claim template is namespaced and the
+  Workflow that references it has to match.
 - Mission-plan models reject non-finite numbers, and blank mission, service and
   instrument identifiers. `duration_seconds: .inf` is valid YAML, satisfies
   `ge=0`, and made the timeline analysis report a conflict with an event months
@@ -156,19 +155,17 @@
   `fallback_resource_clas: cpu` left an accelerator step with no fallback, and the
   plan was still reported schema-valid. `priority` also rejects a boolean, since
   YAML reads `yes`/`on` as one and Python reads it as 1, the lowest ORCHIDE tier.
-- The Kueue Job is labelled `standalone-primary-step`, not `admission-proxy`. It
-  is a workload of its own: it reserves quota for itself, does not gate the Argo
+- The Kueue Job is labelled `standalone-primary-step`. It is a workload of its
+  own: it reserves quota for itself, does not gate the Argo
   Workflow, and applying both artifacts runs the primary step twice. Kueue's own
   Argo integration works the other way round, admitting each Pod Argo creates via
   a queue-name label, and is per-Pod rather than whole-workflow atomic.
 - `--prune` deletes only artifacts belonging to the missions the current render
-  wrote, identified by a `managed-by` label this tool stamps rather than by the
-  `orbital/` prefix an operator may also use. Another mission's output in the
+  wrote, identified by a `managed-by` label this tool stamps, not by file name.
+  Another mission's output in the
   same directory, the cluster-scoped priority classes, and a hand-written file
   are all out of scope.
-- `render-argo --namespace` is stamped on the Workflow in every mode. It was
-  applied only when a DRA claim template was also emitted, so a plain render
-  accepted the flag and produced a namespace-less manifest.
+- `render-argo --namespace` sets the Workflow's namespace in every mode.
 - A resource request may not be negative, a ServiceAccount name is validated
   label by label, and step images, names and node-selector keys and values are
   checked when the plan loads.
