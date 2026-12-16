@@ -109,8 +109,8 @@ def inputs_digest(*paths: Path) -> str:
 def opa_version() -> str:
     """The Version line of `opa version` and the binary it came from, resolved.
 
-    A failure is reported, not raised, with its reason; the runner refuses an opa
-    line that starts with "unknown" for every experiment that records one.
+    A failure is reported, not raised, with its reason. The runner refuses an opa
+    line without a version number for the four scripts that use this reader.
     """
     binary = shutil.which("opa")
     if binary is None:
