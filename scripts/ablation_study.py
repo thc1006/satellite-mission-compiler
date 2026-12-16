@@ -15,8 +15,6 @@ different measurement, and without these lines nothing in the output says so.
 
 from __future__ import annotations
 
-import shutil
-import subprocess
 from pathlib import Path
 
 from orbital_mission_compiler.ablation import (
@@ -25,33 +23,9 @@ from orbital_mission_compiler.ablation import (
     run_ablation_study,
 )
 from orbital_mission_compiler.policy import opa_available
-from orbital_mission_compiler.provenance import emit
+from orbital_mission_compiler.provenance import emit, opa_version
 
 REPO = Path(__file__).resolve().parent.parent
-
-
-def opa_version() -> str:
-    """The OPA build that produced the policy arm, read from the binary.
-
-    Returns "unknown" rather than raising, and says which failure it was: a table
-    whose engine version is unrecorded is still worth printing, but it must not be
-    printed as though the version had been confirmed.
-    """
-    binary = shutil.which("opa")
-    if binary is None:
-        return "not on PATH"
-    try:
-        proc = subprocess.run(
-            [binary, "version"], capture_output=True, text=True, timeout=30
-        )
-    except (OSError, subprocess.SubprocessError) as exc:
-        return f"unknown ({exc})"
-    if proc.returncode != 0:
-        return f"unknown (opa version exited {proc.returncode})"
-    for line in proc.stdout.splitlines():
-        if line.lower().startswith("version:"):
-            return f"{line.split(':', 1)[1].strip()} ({binary})"
-    return f"unknown (unrecognised output) ({binary})"
 
 
 def main() -> None:

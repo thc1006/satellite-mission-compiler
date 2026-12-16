@@ -541,3 +541,31 @@ def test_a_second_ctrl_c_does_not_cut_the_harness_cleanup_short(tmp_path, monkey
         runner.run(runner.Experiment(name="x", script=Path("scripts/x.sh")), repo / "out")
     assert marker.read_text(encoding="utf-8") == "done\n"
     assert "cleaned up" in (repo / "out" / "x.interrupted.txt").read_text(encoding="utf-8")
+
+
+def test_scaling_needs_the_cpu_and_the_opa_build():
+    scaling = next(e for e in runner.EXPERIMENTS if e.name == "scaling")
+    cpu = "  cpu            : Intel(R) Core(TM) Ultra 7 265"
+    for opa, citable in [
+        ("  opa            : 1.15.1 (/opt/opa)", True),
+        ("  opa            : unknown (opa version exited 1) (/opt/opa)", False),
+        ("  opa            : not on PATH", False),
+        ("  opa            : available", False),
+        (None, False),
+    ]:
+        env = cpu if opa is None else f"{cpu}\n{opa}"
+        problems = _problems(scaling, _transcript(env=env))
+        assert any("OPA build" in p for p in problems) is not citable, opa
+
+
+@pytest.mark.parametrize("name", ["ablation", "policy-engines", "mcp-agent-demo"])
+def test_the_opa_marker_needs_a_version_number(name):
+    exp = next(e for e in runner.EXPERIMENTS if e.name == name)
+    for opa, citable in [
+        ("  opa            : 1.15.1 (/opt/opa)", True),
+        ("  opa            : unknown (opa version exited 1) (/opt/opa)", False),
+        ("  opa            : not on PATH", False),
+        ("  opa            : available", False),
+    ]:
+        problems = _problems(exp, _transcript(env=opa))
+        assert any("OPA build" in p for p in problems) is not citable, (name, opa)

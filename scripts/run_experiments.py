@@ -104,8 +104,8 @@ class Experiment:
     # What "recorded the environment it ran against" means here. Not every
     # experiment has a cluster: a timing measurement's environment is the CPU, and
     # demanding an apiserver version of it would either fail a sound measurement or
-    # teach the harness to print a line it does not mean.
-    environment_marker: str = r"^[^\S\n]*kube-apiserver[^\S\n]*:[^\S\n]*v\d"
+    # teach the harness to print a line it does not mean. Several markers must all match.
+    environment_marker: str | tuple[str, ...] = r"^[^\S\n]*kube-apiserver[^\S\n]*:[^\S\n]*v\d"
     environment_description: str = "the apiserver version it read from the cluster"
     # Runs only when named with --only: it changes cluster-wide configuration, which
     # a bare invocation must not do as a side effect of running everything else.
@@ -154,8 +154,13 @@ EXPERIMENTS = [
         name="scaling",
         script=Path("scripts/benchmark_scaling.py"),
         args=("--sizes", "10,50,100,500,1000", "--iterations", "30", "--warmup", "3"),
-        environment_marker=r"^[^\S\n]*cpu[^\S\n]*:[^\S\n]*(?!unknown[^\S\n]*$)\S",
-        environment_description="the CPU it measured on",
+        environment_marker=(
+            r"^[^\S\n]*cpu[^\S\n]*:[^\S\n]*(?!unknown[^\S\n]*$)\S",
+            r"^[^\S\n]*opa[^\S\n]*:[^\S\n]*\d",
+        ),
+        environment_description=(
+            "the CPU it measured on and the OPA build its policy column timed"
+        ),
         result_path=Path("docs/experiments/results/{date}/scaling.txt"),
     ),
     Experiment(
@@ -346,7 +351,7 @@ EXPERIMENTS = [
         name="ablation",
         script=Path("scripts/ablation_study.py"),
         inputs=("configs/policies/*.rego",),
-        environment_marker=r"^[^\S\n]*opa[^\S\n]*:[^\S\n]*(?!unknown|not on PATH)\S",
+        environment_marker=r"^[^\S\n]*opa[^\S\n]*:[^\S\n]*\d",
         environment_description="the OPA build it evaluated against",
         result_path=Path("docs/experiments/results/{date}/ablation.txt"),
     ),
@@ -358,7 +363,7 @@ EXPERIMENTS = [
         name="policy-engines",
         script=Path("scripts/benchmark_policy_engines.py"),
         inputs=("configs/policies/*.rego",),
-        environment_marker=r"^[^\S\n]*opa[^\S\n]*:[^\S\n]*(?!unknown|not on PATH)\S",
+        environment_marker=r"^[^\S\n]*opa[^\S\n]*:[^\S\n]*\d",
         environment_description="the OPA build it timed",
         result_path=Path("docs/experiments/results/{date}/policy-engines.txt"),
     ),
@@ -373,7 +378,7 @@ EXPERIMENTS = [
             "configs/mission_plans/demo_gpu_fallback_fixed.yaml",
             "configs/policies/*.rego",
         ),
-        environment_marker=r"^[^\S\n]*opa[^\S\n]*:[^\S\n]*(?!unknown|not on PATH)\S",
+        environment_marker=r"^[^\S\n]*opa[^\S\n]*:[^\S\n]*\d",
         environment_description="the OPA build it evaluated against",
         result_path=Path("docs/experiments/results/{date}/mcp-agent-demo.txt"),
     ),
@@ -544,7 +549,10 @@ def citability_problems(
                 "names, so a template was edited while it ran"
             )
 
-    if not re.search(exp.environment_marker, transcript, re.M):
+    markers = exp.environment_marker
+    if isinstance(markers, str):
+        markers = (markers,)
+    if not all(re.search(m, transcript, re.M) for m in markers):
         problems.append(f"does not record {exp.environment_description}")
 
     module = _field(transcript, "compiler module")

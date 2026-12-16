@@ -134,16 +134,25 @@ def _runc() -> str:
 
 
 def opa_version() -> str:
-    """The Version line of `opa version` and the binary it came from, resolved."""
+    """The Version line of `opa version` and the binary it came from, resolved.
+
+    The same as provenance.opa_version; this script runs without the package on
+    sys.path, so it keeps its own copy.
+    """
     binary = shutil.which("opa")
     if binary is None:
         return "not on PATH"
-    out = _run(binary, "version") or ""
-    version = next(
-        (line.split(":", 1)[1].strip() for line in out.splitlines() if line.startswith("Version:")),
-        UNKNOWN,
-    )
-    return f"{version} ({os.path.realpath(binary)})"
+    real = os.path.realpath(binary)
+    try:
+        proc = subprocess.run([binary, "version"], capture_output=True, text=True, timeout=30)
+    except (OSError, subprocess.SubprocessError) as exc:
+        return f"unknown ({exc}) ({real})"
+    if proc.returncode != 0:
+        return f"unknown (opa version exited {proc.returncode}) ({real})"
+    for line in proc.stdout.splitlines():
+        if line.startswith("Version:"):
+            return f"{line.split(':', 1)[1].strip()} ({real})"
+    return f"unknown (no Version line) ({real})"
 
 
 def _host_gpu() -> str:

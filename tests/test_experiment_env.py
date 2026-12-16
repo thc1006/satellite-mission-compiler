@@ -92,7 +92,7 @@ def test_opa_line_says_when_there_is_no_opa_or_no_version(tmp_path, monkeypatch)
     monkeypatch.setenv("PATH", str(tmp_path))
     assert env.opa_version() == "not on PATH"
     broken = _fake_opa(tmp_path, "exit 1")
-    assert env.opa_version() == f"unknown ({broken})"
+    assert env.opa_version() == f"unknown (opa version exited 1) ({broken})"
 
 
 def test_the_opa_argument_prints_only_the_opa_line(tmp_path, monkeypatch, capsys):

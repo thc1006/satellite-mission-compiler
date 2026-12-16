@@ -26,9 +26,7 @@ affinity, governor, frequency, load and the dra.cpu claims kubectl can read.
 from __future__ import annotations
 
 import argparse
-import shutil
 import statistics
-import subprocess
 import time
 from pathlib import Path
 from typing import Any
@@ -37,29 +35,10 @@ from orbital_mission_compiler.ablation import POLICY_BUNDLE, POLICY_DECISION
 from orbital_mission_compiler.baseline_validator import evaluate as baseline_evaluate
 from orbital_mission_compiler.benchmark import generate_synthetic_plan
 from orbital_mission_compiler.policy import eval_policy, opa_available
-from orbital_mission_compiler.provenance import emit, load_average, timing_environment
+from orbital_mission_compiler.provenance import emit, load_average, opa_version, timing_environment
 from orbital_mission_compiler.schemas import MissionPlan
 
 REPO = Path(__file__).resolve().parent.parent
-
-
-def opa_version() -> str:
-    """The OPA build one of the two columns is a property of."""
-    binary = shutil.which("opa")
-    if binary is None:
-        return "not on PATH"
-    try:
-        proc = subprocess.run(
-            [binary, "version"], capture_output=True, text=True, timeout=30
-        )
-    except (OSError, subprocess.SubprocessError) as exc:
-        return f"unknown ({exc})"
-    if proc.returncode != 0:
-        return f"unknown (opa version exited {proc.returncode})"
-    for line in proc.stdout.splitlines():
-        if line.lower().startswith("version:"):
-            return f"{line.split(':', 1)[1].strip()} ({binary})"
-    return f"unknown (unrecognised output) ({binary})"
 
 
 def _time(fn: Any, iterations: int, warmup: int = 0) -> tuple[float, float]:

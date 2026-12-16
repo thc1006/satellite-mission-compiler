@@ -22,13 +22,14 @@ import hashlib
 import json
 import os
 import platform
+import shutil
 import subprocess
 import sys
 from pathlib import Path
 
 __all__ = [
     "git_state", "file_digest", "inputs_digest", "emit", "timing_environment", "load_average",
-    "dra_cpu_claims",
+    "dra_cpu_claims", "opa_version",
 ]
 
 # dra-driver-cpu's driver name before and after 0.4.0.
@@ -103,6 +104,28 @@ def inputs_digest(*paths: Path) -> str:
     """
     parts = sorted(f"{file_digest(Path(p))}  {Path(p).name}" for p in paths)
     return hashlib.sha256(("\n".join(parts) + "\n").encode("utf-8")).hexdigest()
+
+
+def opa_version() -> str:
+    """The Version line of `opa version` and the binary it came from, resolved.
+
+    A failure is reported, not raised, with its reason. The runner refuses an opa
+    line without a version number for the four scripts that use this reader.
+    """
+    binary = shutil.which("opa")
+    if binary is None:
+        return "not on PATH"
+    real = os.path.realpath(binary)
+    try:
+        proc = subprocess.run([binary, "version"], capture_output=True, text=True, timeout=30)
+    except (OSError, subprocess.SubprocessError) as exc:
+        return f"unknown ({exc}) ({real})"
+    if proc.returncode != 0:
+        return f"unknown (opa version exited {proc.returncode}) ({real})"
+    for line in proc.stdout.splitlines():
+        if line.startswith("Version:"):
+            return f"{line.split(':', 1)[1].strip()} ({real})"
+    return f"unknown (no Version line) ({real})"
 
 
 def _cpu_model() -> str:

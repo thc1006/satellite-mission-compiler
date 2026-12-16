@@ -241,6 +241,11 @@
   allocated dra.cpu claim; otherwise that line says "not read". The runner does
   not pin CPUs. dra-driver-cpu can give any unreserved CPU to a claim, so a
   timing run is meant to have none allocated.
+- The scaling benchmark's transcript names the opa build its policy column
+  timed, as the policy-engine benchmark, the ablation and the MCP demo do; it
+  said only "available". All four read it the same way, with the binary's
+  resolved path. The runner now refuses a scaling transcript without that line,
+  and for all four an opa line that does not start with a version number.
 - CI checks the Rego bundle with `opa check --strict` and `opa fmt`, rendered
   manifests and `manifests/k8s` with kubeconform, and the workflows with
   actionlint and zizmor. Dependabot proposes action and `uv.lock` updates once

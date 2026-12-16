@@ -36,7 +36,7 @@ from orbital_mission_compiler.compiler import (
     render_kueue_job,
 )
 from orbital_mission_compiler.policy import eval_policy, opa_available
-from orbital_mission_compiler.provenance import emit, load_average, timing_environment
+from orbital_mission_compiler.provenance import emit, load_average, opa_version, timing_environment
 from orbital_mission_compiler.schemas import MissionPlan
 
 BUNDLE = DEFAULT_POLICY_BUNDLE
@@ -382,7 +382,7 @@ def print_provenance() -> None:
     emit(
         Path(__file__),
         environment=(
-            ("opa", "available" if opa_available() else "not on PATH"),
+            ("opa", opa_version()),
             *timing_environment(),
         ),
     )
