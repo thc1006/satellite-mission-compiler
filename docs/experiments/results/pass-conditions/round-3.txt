@@ -148,3 +148,17 @@ Amendment 3 (written before the resumed run 24, committed at 2026-12-16T23:35:57
   run 1, then E17 runs 2 and 3 with their checks). The script now treats a run
   skipped on resume as already judged (sha256 8a84eafed184b8be). Pass conditions unchanged;
   the reading across the three runs reports each probe's outcome per run.
+
+Amendment 4 (written after run 25, committed at 2026-12-16T23:39:17Z): E17 runs 2 and 3 withheld
+  Run 24 (dra-unified after E17 run 1) passed, with demo 3 QuotaReserved=False
+  and reason DRAResourcesUnresolved. Before run 25 started, a file was put in
+  its backup directory so that the E17 harness refused at its preconditions;
+  run 25 reports "preconditions not met; nothing was changed", and the sweep
+  stopped there. Reasons, from the review of this sweep: the Kueue Deployment
+  pulls its image on every rollout, so a registry failure during a restore
+  would leave the merged-mapping controller running while the ConfigMap and
+  Deployment spec, which the restore checks compare, already match the backup;
+  and probe B reads ClusterQueue usage once, racing a 20 s Job. The harness is
+  to check the image pull before the change, the restored ReplicaSet and lease
+  holder after it, and poll the usage; E17 then runs three times on the GA
+  stack under a new entry. Round 3 has one E17 result, run 23, as recorded.
