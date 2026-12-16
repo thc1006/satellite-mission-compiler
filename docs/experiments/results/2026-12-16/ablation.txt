@@ -1,11 +1,11 @@
 === provenance ===
-  compiler commit: 878723fcfbdfa069b11d373e405c6ec30b8e56ac
+  compiler commit: 98db60caffb8d09b880e6c5d522a954d89fdab9c
   working tree   : clean
   harness sha256 : a795e0f37f8e4b97e9d8d85e9ec75e2023369df4aef25302328f85334a3709ea
   inputs sha256  : 9ce5b65a3775deb196e317892b2ed610a15a2617821e82d1cd4ff78a49e7d229
   harness inputs : mission_plan.rego
-  interpreter    : /home/thc1006/dev/satellite-mission-compiler/.claude/worktrees/e4main/.venv/bin/python
-  compiler module: /home/thc1006/dev/satellite-mission-compiler/.claude/worktrees/e4main/src/orbital_mission_compiler/compiler.py
+  interpreter    : /home/thc1006/.cache/smc-sweep/wt/.venv/bin/python
+  compiler module: /home/thc1006/.cache/smc-sweep/wt/src/orbital_mission_compiler/compiler.py
   python         : 3.12.16
 === environment ===
   opa            : 1.15.1 (/home/thc1006/.cache/smc-tools/opa)

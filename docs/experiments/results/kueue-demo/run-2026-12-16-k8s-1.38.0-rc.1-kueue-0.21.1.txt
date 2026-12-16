@@ -1,12 +1,12 @@
 === run ===
   namespace=orbital-demo
-  compiler commit: ca2ac2f9ada8166ff9613d2476e21ca44bbe53e5
+  compiler commit: 98db60caffb8d09b880e6c5d522a954d89fdab9c
   working tree   : clean
   harness sha256 : 9c8775e12304ca768bd3566a766f1fd6a35d1b82034899b1ff85998070a3975e
-  inputs sha256  : c35da41959180042790dec57f6f370cd3a2e45ea80c8307ecb6bec3ec216503a
+  inputs sha256  : 7eff4b3316b53b947c240b823db416a603e90be37a521ff2ba61f1c9db13705c
   harness inputs : 00-namespace.yaml 01-resourceflavor-default.yaml 02-resourceflavor-gpu.yaml 03-clusterqueue.yaml 04-localqueue.yaml 00-workflow-executor-rbac.yaml 05-sample-job-cpu.yaml 06-sample-job-gpu.yaml kueue_demo_apply.sh kueue_integration_smoke.sh sample_gpu_cpu_fallback.yaml experiment_env.py 
-  interpreter    : /home/thc1006/.cache/smc-round2/wt/.venv/bin/python3
-  compiler module: /home/thc1006/.cache/smc-round2/wt/src/orbital_mission_compiler/compiler.py
+  interpreter    : /home/thc1006/.cache/smc-sweep/wt/.venv/bin/python
+  compiler module: /home/thc1006/.cache/smc-sweep/wt/src/orbital_mission_compiler/compiler.py
 === environment ===
   kubectl client : v1.38.0-rc.1
   kube-apiserver : v1.38.0-rc.1
@@ -21,6 +21,7 @@
   cpu DRA driver : registry.k8s.io/dra-driver-cpu/dra-driver-cpu:v0.3.1, chart dra-driver-cpu-0.3.1, values {"driverConfig":{"reservedCPUs":"18-19"}}
   devices        : dra.cpu:cpudevnuma000 gpu.nvidia.com:gpu-0
   GPU driver     : NVIDIA RTX PRO 2000 Blackwell, GPU-6f688ee8-c24c-1c16-8021-41bc8da67148, 595.112.07, 180 MHz, 3090 MHz, 405 MHz, 10251 MHz
+  opa            : 1.15.1 (/home/thc1006/.cache/smc-tools/opa)
 
 === preconditions ===
   gpu.nvidia.com claims already allocated: 0
@@ -64,25 +65,25 @@ PASS: kueue_demo_apply.sh exited 0; created:
   | [smoke] Applying claim template(s) ...
   | resourceclaimtemplate.resource.k8s.io/mission-beta-wildfire-detection-2026-04-16t09-15-00z-gpu-claim created
   | [smoke] Submitting Job to cluster ...
-  | [smoke] Created Job: mission-beta-wildfire-detection-2026-04-16t09-15-00z-jdvsl
+  | [smoke] Created Job: mission-beta-wildfire-detection-2026-04-16t09-15-00z-6d4h2
   | [smoke] Waiting for Kueue admission (up to 60s) ...
-  | [smoke] Workload job-mission-beta-wildfire-detection-2026-04-16t09-15-00z-jdvsl-ebfa6 admitted.
+  | [smoke] Workload job-mission-beta-wildfire-detection-2026-04-16t09-15-00z-6d4h2-cf860 admitted.
   | [smoke] Waiting for Job completion (up to 120s) ...
-  | [smoke] Job mission-beta-wildfire-detection-2026-04-16t09-15-00z-jdvsl did not complete within 120s.
+  | [smoke] Job mission-beta-wildfire-detection-2026-04-16t09-15-00z-6d4h2 did not complete within 120s.
   | [smoke] Kueue integration smoke test passed.
-  | [smoke] Cleaning up Job mission-beta-wildfire-detection-2026-04-16t09-15-00z-jdvsl ...
+  | [smoke] Cleaning up Job mission-beta-wildfire-detection-2026-04-16t09-15-00z-6d4h2 ...
 PASS: kueue_integration_smoke.sh exited 0 with its Workload admitted
 === 05-sample-job-cpu ===
-  orbital-demo-cpu-g2b8s: Admitted=True {"cpu":"1","memory":"256Mi"}
-  Job Complete; Pod orbital-demo-cpu-g2b8s-98dtc: Succeeded 
+  orbital-demo-cpu-czzjv: Admitted=True {"cpu":"1","memory":"256Mi"}
+  Job Complete; Pod orbital-demo-cpu-czzjv-vt6dh: Succeeded 
   log: cpu-workload 
 PASS: 05-sample-job-cpu: admitted, charged cpu=1, Complete
 === 06-sample-job-gpu ===
-  orbital-demo-gpu-c825n: Admitted=True {"cpu":"1","dra.gpu.nvidia.com":"1","memory":"256Mi"}
-  Job Complete; Pod orbital-demo-gpu-c825n-bjv92: Succeeded {"requestMappings":[{"containerName":"gpu-job","requestName":"container-0-request-2","resourceName":"nvidia.com/gpu"}],"resourceClaimName":"orbital-demo-gpu-c825n-bjv92-extended-resources-92wnp"}
+  orbital-demo-gpu-qp2ms: Admitted=True {"cpu":"1","dra.gpu.nvidia.com":"1","memory":"256Mi"}
+  Job Complete; Pod orbital-demo-gpu-qp2ms-jdk9v: Succeeded {"requestMappings":[{"containerName":"gpu-job","requestName":"container-0-request-2","resourceName":"nvidia.com/gpu"}],"resourceClaimName":"orbital-demo-gpu-qp2ms-jdk9v-extended-resources-f8rlb"}
   log: gpu-workload 
 PASS: 06-sample-job-gpu: admitted, charged dra.gpu.nvidia.com=1 (Job Complete)
-  cleanup: deleted job/orbital-demo-cpu-g2b8s job/orbital-demo-gpu-c825n  
+  cleanup: deleted job/orbital-demo-cpu-czzjv job/orbital-demo-gpu-qp2ms  
   cleanup: removed kubectl apply's annotation from namespace/orbital-demo resourceflavor/default-flavor resourceflavor/gpu-flavor localqueue/orbital-demo-local serviceaccount/orbital-workflow-runner role/argo-workflow-executor rolebinding/argo-workflow-executor-runner 
 
 PASS: 4  FAIL: 0

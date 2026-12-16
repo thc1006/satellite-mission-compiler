@@ -1,0 +1,46 @@
+=== run r17974344383791246 ===
+  namespace=dra-unified-r17974344383791246 clusterQueue=dra-unified-cq-r17974344383791246
+  compiler commit: 98db60caffb8d09b880e6c5d522a954d89fdab9c
+  working tree   : clean
+  harness sha256 : 1c17ab49338c3465925da4eb6812980a56ba414e8df91316bf6bf39b7515a41f
+  inputs sha256  : 3b0e993ebebbed5ef91e58c89a077b63912beefc683476cab6efa89b49a6687a
+  harness inputs : 01-namespace-and-queue.yaml 02-resourceclaimtemplates.yaml 03-jobs-exactly-cpu.yaml 05-firstavailable-job-kueue.yaml demo_gpu_fallback_fixed.yaml experiment_env.py 
+  interpreter    : /home/thc1006/.cache/smc-sweep/wt/.venv/bin/python
+  compiler module: /home/thc1006/.cache/smc-sweep/wt/src/orbital_mission_compiler/compiler.py
+=== environment ===
+  kube-apiserver : v1.38.0-rc.1
+  nodes          : thc-ubuntu=v1.38.0-rc.1 
+  kueue image    : registry.k8s.io/kueue/kueue:v0.21.1
+  gpu driver     : registry.k8s.io/dra-driver-nvidia/dra-driver-nvidia-gpu:v0.5.1
+  cpu driver     : registry.k8s.io/dra-driver-cpu/dra-driver-cpu:v0.3.1
+  devices        : dra.cpu:cpudevnuma000, gpu.nvidia.com:gpu-0, 
+  opa            : 1.15.1 (/home/thc1006/.cache/smc-tools/opa)
+
+=== preconditions ===
+  deviceClassMappings: dra.gpu.nvidia.com=gpu.nvidia.com dra.cpu=dra.cpu
+  GPU claims already allocated: 0
+
+=== demo 1: dra.cpu quota cascade ===
+  dra-unified-cpu-job-1: admitted 2026-12-16T15:20:39Z, dra.cpu request 1
+  dra-unified-cpu-job-2: admitted 2026-12-16T15:21:13Z, dra.cpu request 1
+  first completion 2026-12-16T15:21:12Z; second admission 2026-12-16T15:21:13Z
+PASS: demo 1: both Jobs counted dra.cpu=1 and the second was admitted after the first completed
+=== demo 2: firstAvailable under the scheduler ===
+  accel-demo-1: gpu.nvidia.com compute/gpu gpu-0
+  accel-demo-2: dra.cpu compute/cpu cpudevnuma000
+PASS: demo 2: first Pod on the GPU, second fell back to dra.cpu
+=== demo 3: firstAvailable under a Kueue queue ===
+  QuotaReserved=False DRAResourcesUnresolved: spec.podSets[0].template.spec.resourceClaims[0].devices.requests[0].firstAvailable[1].deviceClassName: Invalid value: "dra.cpu": ResourceClaimTemplate accel-first-available: every alternative must map to "dra.gpu.nvidia.com", this one maps to "dra.cpu"
+  Admitted=False NoReservation: The workload has no reservation
+  Requeued=False DRAResourcesUnresolved: spec.podSets[0].template.spec.resourceClaims[0].devices.requests[0].firstAvailable[1].deviceClassName: Invalid value: "dra.cpu": ResourceClaimTemplate accel-first-available: every alternative must map to "dra.gpu.nvidia.com", this one maps to "dra.cpu"
+  PodsReady=False WaitForStart: Not all pods are ready or succeeded
+PASS: demo 3: Kueue did not admit the firstAvailable Job after 30s
+=== compiler: render-kueue --dra-fallback on demo_gpu_fallback_fixed.yaml ===
+  Job demo-gpu-fallback-fixed-ship-detection-2026-04-15t10-30-00xg7c9: Admitted=True, dra.gpu.nvidia.com=1
+PASS: compiler: the Kueue Job was admitted on dra.gpu.nvidia.com=1
+  compiled-1: gpu.nvidia.com compute/gpu gpu-0
+  compiled-2: dra.cpu compute/cpu cpudevnuma000
+PASS: compiler: first Pod on the GPU, second fell back to dra.cpu
+
+PASS: 5  FAIL: 0
+RESULT: PASS
