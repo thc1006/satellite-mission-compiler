@@ -19,7 +19,8 @@ PYTHONPATH="${PYTHONPATH:-src}" ${PYTHON_BIN} -m orbital_mission_compiler.cli re
   --input "${MISSION_FILE}" \
   --output-dir "${OUT_DIR}" \
   --queue "${QUEUE}" \
-  --namespace "${NAMESPACE}"
+  --namespace "${NAMESPACE}" \
+  --policy-engine opa
 
 JOB_FILE="$(find "${OUT_DIR}" -name '*-kueue.yaml' -print -quit)"
 if [ -z "${JOB_FILE}" ]; then

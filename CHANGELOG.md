@@ -37,9 +37,9 @@
   none of the ownership labels described below, and a symlink at an artifact's
   path, which v0.5.0 followed and wrote through. Missions `foo_bar` and
   `foo.bar` render to the same file name; in v0.5.0 the second replaced the
-  first, and now it is refused. `render-kueue` and `render-argo --argo-lint`
-  exit 2 with `reason: not-owned`; plain `render-argo` exits 1 with a
-  traceback. Render into an empty directory, or remove the v0.5.0 files first.
+  first, and now it is refused. `render-argo` and `render-kueue` exit 2 with
+  `reason: not-owned`. Render into an empty directory, or remove the v0.5.0
+  files first.
 - `render-kueue` builds its output in a staging directory beside the output
   directory and renames it into place, so the parent must be writable and on
   the same filesystem. Where it is not, the command exits 2 with
@@ -92,8 +92,9 @@
 - `render-kueue --namespace` and `--queue` are checked before anything is
   written: a namespace as a DNS label, a queue name as a DNS subdomain of at
   most 63 characters. v0.5.0 copied them into the manifest, so `--queue
-  Bad_Queue` rendered and failed at apply. A bad value currently ends in a
-  Python traceback and exit 1, the exit code of a policy denial.
+  Bad_Queue` rendered and failed at apply. A bad value, or a bad
+  `--priority-class-prefix`, exits 2 with `"reason": "argument_invalid"` on
+  stderr.
   `render_kueue_job` checks `cpu_request` and `memory_request` against the
   documented `resource.Quantity` grammar and refuses a negative value; v0.5.0
   checked only that they were not empty.
@@ -198,6 +199,17 @@
   two 3-CPU Jobs under a CPU quota of 4. `scripts/experiment_env.py` prints the
   stack lines these and `validate_live_cluster.sh` record: containerd, runc,
   kernel, driver charts and values, GPU driver and Kueue's deviceClassMappings.
+- Every cluster harness that renders through the CLI passes
+  `--policy-engine opa`, and the library path of `validate_dra_quota_cascade.sh`
+  passes `engine="opa"`, so the harness checksum pins the engine; a successful
+  render does not say which engine judged the plan. `scripts/experiment_env.py`
+  prints the `opa version` Version line and the resolved path of the binary,
+  and `experiment_env.py opa` prints that line alone for
+  `validate_dra_unified.sh`, `validate_dra_drivers.sh` and
+  `validate_kueue_priority.sh`, which keep their own environment blocks.
+  `validate_kueue_priority.sh` rendered with the baseline engine and now needs
+  `opa`. `validate_kueue_compiled_jobs.sh` prints the engine behind the
+  `demo_gpu_no_fallback.yaml` denial; the CLI's denial report does not name one.
 - `validate_live_cluster.sh` passes the Argo step only when every DAG task has a
   Succeeded Pod node, and prints the digest of its plan.
 - `scripts/validate_dra_unified.sh` runs the dra-unified demos 1-3 and the
@@ -220,6 +232,15 @@
 - pytest-xdist in the dev extra; `pytest -n 4` runs the suite in parallel.
 - `scripts/benchmark_scaling.py` also prints Table V: Render (argo + kueue),
   Total (all phases summed per iteration) and parse share.
+- `scripts/benchmark_scaling.py` and `scripts/benchmark_policy_engines.py` run
+  `--warmup` untimed iterations (default 3) before the timed ones and print the
+  count in their header. Neither had a warm-up, so the first iterations were
+  timed with the rest. Each transcript also records the CPU affinity, the
+  scaling governor and current frequency of each allowed CPU, the load average
+  before and after timing, and, when kubectl can read the cluster, each
+  allocated dra.cpu claim; otherwise that line says "not read". The runner does
+  not pin CPUs. dra-driver-cpu can give any unreserved CPU to a claim, so a
+  timing run is meant to have none allocated.
 - CI checks the Rego bundle with `opa check --strict` and `opa fmt`, rendered
   manifests and `manifests/k8s` with kubeconform, and the workflows with
   actionlint and zizmor. Dependabot proposes action and `uv.lock` updates once
@@ -272,12 +293,21 @@
   kubectl path: `argo submit --serviceaccount` cannot be used on the
   `--dra-fallback` file, because `argo submit` drops the ResourceClaimTemplate
   document. A namespace is checked as a DNS label and an account name as a DNS
-  subdomain; a bad value currently ends in a traceback and exit 1.
+  subdomain; a bad value exits 2 with `"reason": "argument_invalid"` on stderr
+  before the output directory is created.
 - `render-argo --dra-fallback --argo-resource-claims` declares the step's claim
   in the template's `resourceClaims` field, which Argo Workflows added in
   v4.1.0, instead of `podSpecPatch`. It is off by default because v4.0.x has no
   such field: `argo lint --offline` v4.0.1 rejects it as unknown, and v4.1.7
   accepts it.
+- `render-argo` and `render-kueue` take `--dra-cpu-device-class` and
+  `--dra-cpu-capacity-key` with `--dra-fallback`, and the library renderers a
+  `dra_cpu` argument. They set the DeviceClass and the capacity key of the
+  claim's CPU leg. dra-driver-cpu 0.4.0 renames them from `dra.cpu` and
+  `dra.cpu/cpu` to `cpu.kubernetes.io` and `cpu`
+  (kubernetes-sigs/dra-driver-cpu#422). The defaults stay the 0.3.x names, and
+  output without the flags is unchanged. A class that is not a DNS subdomain,
+  or a key that is not a qualified name, is a usage error.
 - `render-kueue --priority-class` labels each Job with
   `kueue.x-k8s.io/priority-class`, so Kueue sorts and preempts by mission
   priority. The four ORCHIDE tiers map to the WorkloadPriorityClasses
@@ -288,8 +318,9 @@
   `orbital/priority-mapping-version: v2`. In v0.5.0 priority was only a label
   and annotation that Kueue does not read. Apply the classes first. On Kueue
   v0.21.1 a Job that names a class that does not exist is created and stays
-  suspended with no Workload; in three runs the Workload appeared 0.51 to
-  1.04 s after `kubectl create` of the class started.
+  suspended with no Workload until the class exists.
+  `validate_kueue_missing_priority_class.sh` checks that the Workload then
+  appears within 2 s by the API server's one-second timestamps.
 - `render-argo --dra-fallback` writes the Workflow and a `firstAvailable`
   ResourceClaimTemplate into one file. The step that falls back requests the
   claim, and `podSpecPatch` adds it to the Pod. Both documents get a namespace,
@@ -344,6 +375,35 @@
   to one Kueue resource, submits the dra-unified demo 3 Job, and restores the
   Kueue configuration on exit. It changes the cluster's Kueue configuration,
   so the runner starts it only with `--only kueue-merged-mapping`.
+- `scripts/validate_kueue_missing_priority_class.sh`, registered as
+  `kueue-missing-priority-class`. A CPU-only Job names a WorkloadPriorityClass
+  that does not exist. It passes when the Job gets no Workload, stays
+  suspended and has a `WorkloadPriorityClassNotFound` event for 90 s, and when,
+  after the class is created, its Workload appears within 2 s by the server's
+  timestamps, takes priority 100 from that class and is admitted. It also
+  prints the `CreatedWorkload` event's microsecond time, which is not checked
+  because it is read by the controller's clock. `OBSERVE` is refused when one
+  of Kueue's retries (about 20, 41, 82 and 164 s after the Job) would fall in
+  the seconds after the class. `REPS` rounds, default 3, under run-specific
+  names.
+- `scripts/validate_argo_resource_claims.sh`, registered as
+  `argo-resource-claims`. It renders `render-argo --dra-fallback` in both claim
+  shapes, lints both offline with the argo CLI on PATH (v4.1 or later; both must
+  pass) and with the v4.0.1 CLI `ARGO_V401` names (podSpecPatch passes, the
+  template `resourceClaims` field is an unknown field). The runner does not cite
+  a run that skipped v4.0.1. It then runs
+  `kubectl create --dry-run=server --validate=strict` on both bundles in a
+  run-named namespace and passes when the server returns the claim as sent.
+  The `--argo-resource-claims` entry above rested on two hand-run scripts.
+- `scripts/record_offline_checks.sh`, registered as `offline-checks`. It runs
+  the test suite on every Python from 3.12 to 3.15 that uv can find, under
+  umask 0002 and 0022, and says whether the kubectl parity tests ran or were
+  skipped. Then `make demo-phase2`, `render-samples` and `compile-sample`, and
+  the OPA and Argo smokes over every plan: `demo_gpu_no_fallback.yaml` must be
+  denied for OMP-004 alone, and every other plan allowed and linted. Each step
+  prints its exit status and a PASS or FAIL line. The environments go in
+  `.venv-3.N`, which uv keeps out of git, so the statement that the suite
+  passes on 3.12 to 3.15 can be checked against a transcript.
 - `scripts/benchmark_policy_engines.py` times the baseline and OPA engines on
   the same plans. It needs `opa`.
 - `validate_live_cluster.sh` prints the commit, whether the tree was clean, its

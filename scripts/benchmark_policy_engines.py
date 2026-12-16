@@ -18,6 +18,9 @@ to OPA, for synthetic plans of 10 to 1000 events.
 Usage:
     PYTHONPATH=src:. python3 scripts/benchmark_policy_engines.py
     PYTHONPATH=src:. python3 scripts/benchmark_policy_engines.py --sizes 10,50 --iterations 5
+
+Run it pinned with taskset while no dra.cpu claim is allocated; the transcript records the
+affinity, governor, frequency, load and the dra.cpu claims kubectl can read.
 """
 
 from __future__ import annotations
@@ -34,7 +37,7 @@ from orbital_mission_compiler.ablation import POLICY_BUNDLE, POLICY_DECISION
 from orbital_mission_compiler.baseline_validator import evaluate as baseline_evaluate
 from orbital_mission_compiler.benchmark import generate_synthetic_plan
 from orbital_mission_compiler.policy import eval_policy, opa_available
-from orbital_mission_compiler.provenance import emit
+from orbital_mission_compiler.provenance import emit, load_average, timing_environment
 from orbital_mission_compiler.schemas import MissionPlan
 
 REPO = Path(__file__).resolve().parent.parent
@@ -59,12 +62,14 @@ def opa_version() -> str:
     return f"unknown (unrecognised output) ({binary})"
 
 
-def _time(fn: Any, iterations: int) -> tuple[float, float]:
-    """Mean and population stdev in milliseconds.
+def _time(fn: Any, iterations: int, warmup: int = 0) -> tuple[float, float]:
+    """Mean and population stdev in milliseconds, after `warmup` untimed calls.
 
     perf_counter, not time(): the baseline runs in tens of microseconds at N=10,
     which is below the resolution `time()` is guaranteed to offer.
     """
+    for _ in range(warmup):
+        fn()
     samples = []
     for _ in range(iterations):
         start = time.perf_counter()
@@ -75,7 +80,7 @@ def _time(fn: Any, iterations: int) -> tuple[float, float]:
     return mean, stdev
 
 
-def measure(sizes: list[int], iterations: int) -> list[dict[str, Any]]:
+def measure(sizes: list[int], iterations: int, warmup: int = 0) -> list[dict[str, Any]]:
     rows = []
     for n in sizes:
         # Through the schema first, deliberately. The doc's equivalence claim holds
@@ -85,10 +90,11 @@ def measure(sizes: list[int], iterations: int) -> list[dict[str, Any]]:
         plan = MissionPlan.model_validate(generate_synthetic_plan(n))
         payload = plan.model_dump(mode="json")
 
-        base_mean, base_sd = _time(lambda: baseline_evaluate(payload), iterations)
+        base_mean, base_sd = _time(lambda: baseline_evaluate(payload), iterations, warmup)
         opa_mean, opa_sd = _time(
             lambda: eval_policy(REPO / POLICY_BUNDLE, payload, POLICY_DECISION),
             iterations,
+            warmup,
         )
         rows.append(
             {
@@ -119,7 +125,10 @@ def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--sizes", default="10,50,100,500,1000")
     ap.add_argument("--iterations", type=int, default=30)
+    ap.add_argument("--warmup", type=int, default=3, help="untimed calls per engine and size")
     args = ap.parse_args(argv)
+    if args.iterations < 1 or args.warmup < 0:
+        ap.error("--iterations must be at least 1 and --warmup not negative")
 
     if not opa_available():
         # Refuse rather than print a table with one real column. A run without OPA
@@ -133,10 +142,14 @@ def main(argv: list[str] | None = None) -> int:
         Path(__file__),
         repo=REPO,
         inputs=tuple(sorted((REPO / POLICY_BUNDLE).glob("*.rego"))),
-        environment=(("opa", opa_version()),),
+        environment=(("opa", opa_version()), *timing_environment()),
     )
-    print(f"Policy-engine benchmark: sizes={sizes}, iterations={args.iterations}\n")
-    rows = measure(sizes, args.iterations)
+    print(
+        f"Policy-engine benchmark: sizes={sizes}, iterations={args.iterations}, "
+        f"warmup={args.warmup}\n"
+    )
+    rows = measure(sizes, args.iterations, args.warmup)
+    print(f"load average after timing: {load_average()}\n")
     print_table(rows)
     print()
     return 0

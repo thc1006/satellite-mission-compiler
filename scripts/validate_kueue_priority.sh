@@ -439,10 +439,10 @@ echo "  harness sha256 : $(sha256sum "$0" 2>/dev/null | cut -d' ' -f1 || echo un
 # repository is cloned elsewhere cannot be compared across the two runs it exists
 # to compare. The glob is *.yaml and the transcripts land under results/, so a
 # filed result cannot feed back into the digest of the run that produced it.
-echo "  inputs sha256  : $( { sha256sum "${MANIFESTS}"/*.yaml 2>/dev/null \
+echo "  inputs sha256  : $( { sha256sum "${MANIFESTS}"/*.yaml "${HERE}/scripts/experiment_env.py" 2>/dev/null \
   | while read -r _h _p; do printf '%s  %s\n' "$_h" "$(basename "$_p")"; done \
   | sort | sha256sum | cut -d' ' -f1; } || echo unknown)"
-echo "  harness inputs : $( { for _f in "${MANIFESTS}"/*.yaml; do
+echo "  harness inputs : $( { for _f in "${MANIFESTS}"/*.yaml "${HERE}/scripts/experiment_env.py"; do
     [ -e "$_f" ] && printf '%s ' "$(basename "$_f")"; done; } 2>/dev/null)"
 # Which interpreter, and which copy of the compiler it actually imported. The commit
 # above names the tree; it does not establish that the tree is what ran. `python -c`
@@ -456,6 +456,7 @@ echo "  compiler module: $(PYTHONPATH="${HERE}/src" "${PYTHON_BIN}" -c 'import o
 # capture afterwards: a version recorded by hand is a claim about the cluster, not
 # evidence from it, and this transcript is what the experiment produces.
 echo "=== environment ==="
+"${PYTHON_BIN}" "${HERE}/scripts/experiment_env.py" opa
 echo "  kubectl client : $(kubectl version --client -o json 2>/dev/null | "${PYTHON_BIN}" -c 'import json,sys; print(json.load(sys.stdin)["clientVersion"]["gitVersion"])' 2>/dev/null || echo unknown)"
 echo "  kube-apiserver : $(kubectl version -o json 2>/dev/null | "${PYTHON_BIN}" -c 'import json,sys; print(json.load(sys.stdin)["serverVersion"]["gitVersion"])' 2>/dev/null || echo unknown)"
 echo "  nodes          : $(kubectl get nodes -o jsonpath='{range .items[*]}{.metadata.name}={.status.nodeInfo.kubeletVersion} {end}' 2>/dev/null || echo unknown)"
@@ -500,6 +501,8 @@ echo "=== 0. prerequisites ==="
 # kubectl` would otherwise find the function and report a missing binary as present.
 [ -n "${KUBECTL_BIN}" ] && report PASS "kubectl available (${KUBECTL_BIN})" \
   || { report FAIL "kubectl missing"; echo "RESULT: FAIL"; exit 2; }
+command -v opa >/dev/null 2>&1 \
+  || { report FAIL "opa missing (the render's policy gate needs it)"; echo "RESULT: FAIL"; exit 2; }
 if kget get deployment -n kueue-system kueue-controller-manager >/dev/null 2>&1; then
   report PASS "Kueue controller present"
 else
@@ -634,7 +637,7 @@ echo "=== 2. emit + apply the WorkloadPriorityClasses from the compiler ==="
 PYTHONPATH="${HERE}/src" "${PYTHON_BIN}" -m orbital_mission_compiler.cli render-kueue \
   --input "${MANIFESTS}/plan-high.yaml" --output-dir "${OUT}/wpc" --queue "$LQ" --namespace "$NS" \
   --emit-priority-classes --priority-class --priority-class-prefix "$CLASS_PREFIX" \
-  --policy-engine baseline >"${OUT}/render-wpc.log" 2>&1
+  --policy-engine opa >"${OUT}/render-wpc.log" 2>&1
 # The compiler does not know about this run, so the ownership label is added here.
 # create for the same reason as the queue above, and more so: these four are
 # cluster-scoped, so adopting one would relabel an object shared with everything
@@ -705,7 +708,7 @@ RENDER_BAD=""
 for p in high low; do
   PYTHONPATH="${HERE}/src" "${PYTHON_BIN}" -m orbital_mission_compiler.cli render-kueue \
     --input "${MANIFESTS}/plan-${p}.yaml" --output-dir "${OUT}/${p}" --queue "$LQ" --namespace "$NS" \
-    --priority-class --priority-class-prefix "$CLASS_PREFIX" --policy-engine baseline \
+    --priority-class --priority-class-prefix "$CLASS_PREFIX" --policy-engine opa \
     >"${OUT}/render-${p}.log" 2>&1 || RENDER_BAD="${RENDER_BAD} ${p}(exit $?)"
 done
 HIGH_JOB_FILE=$(find "${OUT}/high" -name '*-kueue.yaml' | head -1)
@@ -726,7 +729,7 @@ LOW_JOB_FILE=$(find "${OUT}/low" -name '*-kueue.yaml' | head -1)
 for p in high low; do
   PYTHONPATH="${HERE}/src" "${PYTHON_BIN}" -m orbital_mission_compiler.cli render-kueue \
     --input "${MANIFESTS}/plan-${p}.yaml" --output-dir "${OUT}/ctl-${p}" --queue "$LQ" --namespace "$NS" \
-    --policy-engine baseline >"${OUT}/render-ctl-${p}.log" 2>&1 || RENDER_BAD="${RENDER_BAD} ctl-${p}(exit $?)"
+    --policy-engine opa >"${OUT}/render-ctl-${p}.log" 2>&1 || RENDER_BAD="${RENDER_BAD} ctl-${p}(exit $?)"
 done
 CTL_HIGH_FILE=$(find "${OUT}/ctl-high" -name '*-kueue.yaml' | head -1)
 CTL_LOW_FILE=$(find "${OUT}/ctl-low" -name '*-kueue.yaml' | head -1)

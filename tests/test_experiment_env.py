@@ -70,3 +70,45 @@ def test_runc_binary_is_the_default_runtimes():
         "runtimes": {"nvidia": {"options": {"BinaryName": "/usr/bin/nvidia-container-runtime"}}},
     }}}}
     assert env.runc_binary([v2]) == "/usr/bin/nvidia-container-runtime"
+
+
+def _fake_opa(directory: Path, body: str) -> Path:
+    directory.mkdir(parents=True, exist_ok=True)
+    exe = directory / "opa"
+    exe.write_text(f"#!/bin/sh\n{body}\n", encoding="utf-8")
+    exe.chmod(0o755)
+    return exe
+
+
+def test_opa_line_gives_the_version_and_the_resolved_binary(tmp_path, monkeypatch):
+    real = _fake_opa(tmp_path / "real", 'echo "Version: 1.15.1"; echo "Build Commit: x"')
+    (tmp_path / "bin").mkdir()
+    (tmp_path / "bin" / "opa").symlink_to(real)
+    monkeypatch.setenv("PATH", str(tmp_path / "bin"))
+    assert env.opa_version() == f"1.15.1 ({real})"
+
+
+def test_opa_line_says_when_there_is_no_opa_or_no_version(tmp_path, monkeypatch):
+    monkeypatch.setenv("PATH", str(tmp_path))
+    assert env.opa_version() == "not on PATH"
+    broken = _fake_opa(tmp_path, "exit 1")
+    assert env.opa_version() == f"unknown ({broken})"
+
+
+def test_the_opa_argument_prints_only_the_opa_line(tmp_path, monkeypatch, capsys):
+    def no_cluster(*args):
+        raise AssertionError("read the cluster")
+
+    monkeypatch.setattr(env, "_kubectl_json", no_cluster)
+    monkeypatch.setattr(env, "opa_version", lambda: "1.15.1 (/opt/opa)")
+    env.main(["opa"])
+    assert capsys.readouterr().out == "  opa            : 1.15.1 (/opt/opa)\n"
+
+
+def test_the_full_block_ends_with_the_opa_line(monkeypatch, capsys):
+    monkeypatch.setattr(env, "_kubectl_json", lambda *args: None)
+    monkeypatch.setattr(env, "_image", lambda selector: "unknown")
+    monkeypatch.setattr(env, "_helm_release", lambda chart: "no helm release")
+    monkeypatch.setattr(env, "opa_version", lambda: "1.15.1 (/opt/opa)")
+    env.main([])
+    assert capsys.readouterr().out.splitlines()[-1] == "  opa            : 1.15.1 (/opt/opa)"

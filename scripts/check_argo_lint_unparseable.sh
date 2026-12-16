@@ -27,19 +27,21 @@ lint() {
   sed "s|${WORK}/||g; s/\x1b\[[0-9;]*m//g; s/^/  | /" "${WORK}/out"
 }
 
+INPUTS=("${PLAN}" "${HERE}/scripts/experiment_env.py")
 echo "=== run ==="
 echo "  compiler commit: $(git -C "$HERE" rev-parse HEAD 2>/dev/null || echo unknown)"
 echo "  working tree   : $( [ -n "$(git -C "$HERE" status --porcelain 2>/dev/null)" ] && echo 'DIRTY -- this capture cannot be rebuilt from a commit' || echo 'clean' )"
 echo "  harness sha256 : $(sha256sum "$0" 2>/dev/null | cut -d' ' -f1 || echo unknown)"
-echo "  inputs sha256  : $( { sha256sum "${PLAN}" 2>/dev/null \
+echo "  inputs sha256  : $( { sha256sum "${INPUTS[@]}" 2>/dev/null \
   | while read -r _h _p; do printf '%s  %s\n' "$_h" "$(basename "$_p")"; done \
   | sort | sha256sum | cut -d' ' -f1; } || echo unknown)"
-echo "  harness inputs : $(basename "${PLAN}")"
+echo "  harness inputs : $(for _f in "${INPUTS[@]}"; do printf '%s ' "$(basename "$_f")"; done)"
 echo "  interpreter    : $("${PYTHON_BIN}" -c 'import sys; print(sys.executable)' 2>/dev/null || echo unknown)"
 echo "  compiler module: $(PYTHONPATH="${HERE}/src" "${PYTHON_BIN}" -c 'import orbital_mission_compiler.compiler as m; print(m.__file__)' 2>/dev/null || echo unresolved)"
 echo "=== environment ==="
 echo "  argo CLI       : $(argo version --short 2>/dev/null | head -1 || echo unknown)"
 echo "  argo binary    : $(command -v argo || echo 'not on PATH') sha256 $(sha256sum "$(command -v argo)" 2>/dev/null | cut -d' ' -f1)"
+"${PYTHON_BIN}" "${HERE}/scripts/experiment_env.py" opa
 command -v argo >/dev/null 2>&1 || { report FAIL "no argo on PATH"; echo "RESULT: FAIL"; exit 1; }
 command -v opa >/dev/null 2>&1 || { report FAIL "no opa on PATH (the policy gate needs it)"; echo "RESULT: FAIL"; exit 1; }
 echo
@@ -53,7 +55,7 @@ mkdir -p "${WORK}/alone" "${WORK}/beside"
 printf '%s' "${BROKEN}" >"${WORK}/alone/zz-unparseable.yaml"
 printf '%s' "${BROKEN}" >"${WORK}/beside/zz-unparseable.yaml"
 PYTHONPATH="${HERE}/src" "${PYTHON_BIN}" -m orbital_mission_compiler.cli render-argo \
-  --input "${PLAN}" --output-dir "${WORK}/valid" >/dev/null 2>&1
+  --input "${PLAN}" --output-dir "${WORK}/valid" --policy-engine opa >/dev/null 2>&1
 cp "${WORK}"/valid/*.yaml "${WORK}/beside/"
 echo "  the file: $(printf '%s' "${BROKEN}" | tr '\n' '~')"
 echo
@@ -74,7 +76,8 @@ echo "=== render-argo --argo-lint into a directory holding the file ==="
 mkdir -p "${WORK}/gate"
 printf '%s' "${BROKEN}" >"${WORK}/gate/zz-unparseable.yaml"
 PYTHONPATH="${HERE}/src" "${PYTHON_BIN}" -m orbital_mission_compiler.cli render-argo \
-  --input "${PLAN}" --output-dir "${WORK}/gate" --argo-lint >"${WORK}/gate.json" 2>"${WORK}/gate.err"
+  --input "${PLAN}" --output-dir "${WORK}/gate" --argo-lint --policy-engine opa \
+  >"${WORK}/gate.json" 2>"${WORK}/gate.err"
 GATE_RC=$?
 sed "s|${WORK}/||g; s/^/  | /" "${WORK}/gate.json"
 STATUS="$("${PYTHON_BIN}" -c 'import json,sys; print(json.load(open(sys.argv[1])).get("status"))' "${WORK}/gate.json" 2>/dev/null)"

@@ -3,16 +3,19 @@
 
 The harnesses run it inside their environment block and list it among their
 inputs, so its digest is checked like theirs. What it cannot read prints as
-unknown; host-only facts are read only when a node is this host.
+unknown; host-only facts are read only when a node is this host. With the
+argument `opa` it prints only the opa line, for harnesses with their own block.
 """
 
 from __future__ import annotations
 
 import glob
 import json
+import os
 import shutil
 import socket
 import subprocess
+import sys
 import tomllib
 from pathlib import Path
 
@@ -130,13 +133,31 @@ def _runc() -> str:
     return f"{binary}: {version}"
 
 
+def opa_version() -> str:
+    """The Version line of `opa version` and the binary it came from, resolved."""
+    binary = shutil.which("opa")
+    if binary is None:
+        return "not on PATH"
+    out = _run(binary, "version") or ""
+    version = next(
+        (line.split(":", 1)[1].strip() for line in out.splitlines() if line.startswith("Version:")),
+        UNKNOWN,
+    )
+    return f"{version} ({os.path.realpath(binary)})"
+
+
 def _host_gpu() -> str:
     fields = "name,uuid,driver_version,clocks.gr,clocks.max.gr,clocks.mem,clocks.max.mem"
     out = _run("nvidia-smi", f"--query-gpu={fields}", "--format=csv,noheader")
     return out.strip().replace("\n", "; ") if out else "no nvidia-smi output"
 
 
-def main() -> None:
+def main(argv: list[str]) -> None:
+    if argv == ["opa"]:
+        print(f"  {'opa':<15}: {opa_version()}")
+        return
+    if argv:
+        raise SystemExit(f"usage: experiment_env.py [opa], got {' '.join(argv)}")
     version = _kubectl_json("version") or {}
     nodes = (_kubectl_json("get", "nodes") or {"items": []})["items"]
     slices = (_kubectl_json("get", "resourceslices") or {"items": []})["items"]
@@ -203,10 +224,11 @@ def main() -> None:
             or "none",
         ),
         ("GPU driver", _host_gpu() if on_host else "not read: no node is this host"),
+        ("opa", opa_version()),
     ]
     for label, value in rows:
         print(f"  {label:<15}: {value}")
 
 
 if __name__ == "__main__":
-    main()
+    main(sys.argv[1:])

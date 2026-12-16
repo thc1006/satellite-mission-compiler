@@ -62,6 +62,7 @@ for line in open(sys.argv[1], encoding="utf-8"):
     # The plan exists to trip rule 4 (a GPU step with no fallback) and nothing else.
     rules = {v.get("rule_id") for v in r.get("violations") or []} if isinstance(r, dict) else set()
     if isinstance(r, dict) and r.get("status") == "denied" and rules == {"OMP-004"}:
+        print("names " + str(r["engine"]) if r.get("engine") else "does not name an engine")
         sys.exit(0)
 sys.exit(1)' "$1"
 }
@@ -196,9 +197,10 @@ for plan in "${PLANS}"/*.yaml; do
   out="${WORK}/${name%.yaml}"
   if ! PYTHONPATH="${HERE}/src" "${PYTHON_BIN}" -m orbital_mission_compiler.cli render-kueue \
       --input "${plan}" --output-dir "${out}/render" --namespace "${NS}" --queue "${LQ}" \
-      >/dev/null 2>"${out}.err"; then
-    if [ "${name}" = "${DENIED_PLAN}" ] && denied_by_policy "${out}.err" \
+      --policy-engine opa >/dev/null 2>"${out}.err"; then
+    if [ "${name}" = "${DENIED_PLAN}" ] && named="$(denied_by_policy "${out}.err")" \
        && ! ls "${out}"/render/*.yaml >/dev/null 2>&1; then
+      echo "  engine: opa (--policy-engine opa); the denial report ${named}"
       report PASS "${name}: denied by the policy gate, nothing rendered"
     else
       sed 's/^/  /' "${out}.err"

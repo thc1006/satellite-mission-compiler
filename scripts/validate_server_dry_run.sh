@@ -58,7 +58,7 @@ render() {
       flags=(--priority-class --emit-priority-classes --namespace "${NS}" --queue dry-run-lq) ;;
   esac
   PYTHONPATH="${HERE}/src" "${PYTHON_BIN}" -m orbital_mission_compiler.cli "${cmd}" \
-    --input "$2" --output-dir "$3" "${flags[@]}" >/dev/null 2>"$3.err"
+    --input "$2" --output-dir "$3" "${flags[@]}" --policy-engine opa >/dev/null 2>"$3.err"
 }
 
 # Whether the CLI's report on stderr ($1) is a policy denial with at least one violation.

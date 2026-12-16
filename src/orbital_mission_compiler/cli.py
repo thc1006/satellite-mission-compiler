@@ -11,7 +11,7 @@ import stat
 import sys
 import tempfile
 import time
-from collections.abc import Collection, Iterator
+from collections.abc import Callable, Collection, Iterator
 from pathlib import Path
 
 import yaml
@@ -37,6 +37,11 @@ from .compiler import (
     atomic_write,
     preflight_unique,
     preflight_writable,
+    ArtifactNotOwned,
+    DraCpuNames,
+    check_operator_names,
+    DRA_CPU_CAPACITY_KEY,
+    DRA_CPU_DEVICE_CLASS,
     resolve_argo_bin,
     argo_lint_path,
     RENDERER_ARGO,
@@ -405,6 +410,45 @@ def _add_staging_args(p: argparse.ArgumentParser) -> None:
     )
 
 
+def _dra_cpu_field(field: str) -> Callable[[str], str]:
+    """An argparse type checking one DraCpuNames field, so a bad value is a usage error."""
+
+    def parse(raw: str) -> str:
+        try:
+            return str(getattr(DraCpuNames(**{field: raw}), field))
+        except ValueError as exc:
+            raise argparse.ArgumentTypeError(str(exc)) from exc
+
+    return parse
+
+
+def _add_dra_cpu_args(p: argparse.ArgumentParser) -> None:
+    """The CPU leg's names, which dra-driver-cpu 0.4.0 renames."""
+    p.add_argument(
+        "--dra-cpu-device-class",
+        type=_dra_cpu_field("device_class"),
+        default=None,
+        help=f"With --dra-fallback, the DeviceClass of the claim's CPU leg (default "
+        f"{DRA_CPU_DEVICE_CLASS!r}, dra-driver-cpu 0.3.x). dra-driver-cpu 0.4.0 names it "
+        "'cpu.kubernetes.io'.",
+    )
+    p.add_argument(
+        "--dra-cpu-capacity-key",
+        type=_dra_cpu_field("capacity_key"),
+        default=None,
+        help=f"With --dra-fallback, the capacity the CPU leg requests one of (default "
+        f"{DRA_CPU_CAPACITY_KEY!r}, dra-driver-cpu 0.3.x). dra-driver-cpu 0.4.0 names it "
+        "'cpu'.",
+    )
+
+
+def _dra_cpu(args: argparse.Namespace) -> DraCpuNames:
+    return DraCpuNames(
+        device_class=args.dra_cpu_device_class or DRA_CPU_DEVICE_CLASS,
+        capacity_key=args.dra_cpu_capacity_key or DRA_CPU_CAPACITY_KEY,
+    )
+
+
 def _add_policy_args(p: argparse.ArgumentParser) -> None:
     """Add the shared policy-gate flags to an artifact-producing subcommand."""
     p.add_argument("--unsafe-skip-policy", action="store_true", help=_UNSAFE_SKIP_POLICY_HELP)
@@ -482,6 +526,7 @@ def build_parser() -> argparse.ArgumentParser:
         "or later: v4.0.x has no such field, and its 'argo lint' rejects it. Off by "
         "default.",
     )
+    _add_dra_cpu_args(render_p)
     _add_lock_args(render_p)
     _add_staging_args(render_p)
     _add_policy_args(render_p)
@@ -532,6 +577,7 @@ def build_parser() -> argparse.ArgumentParser:
     _add_lock_args(kueue_p)
     _add_staging_args(kueue_p)
     _add_global_prune_args(kueue_p)
+    _add_dra_cpu_args(kueue_p)
     _add_policy_args(kueue_p)
     kueue_p.set_defaults(func=cmd_render_kueue)
 
@@ -570,6 +616,7 @@ def _render_argo(
         dra_fallback=args.dra_fallback, namespace=args.namespace,
         native_resource_claims=args.argo_resource_claims,
         service_account=args.service_account,
+        dra_cpu=_dra_cpu(args),
     )
 
 
@@ -637,7 +684,14 @@ def cmd_render_argo(args: argparse.Namespace) -> None:
         )
         raise SystemExit(2) from exc
     with lock_stack:
-        written = _render_argo(args, args.output_dir, plan)
+        try:
+            written = _render_argo(args, args.output_dir, plan)
+        except ArtifactNotOwned as exc:
+            # Exit 1 is a policy denial; this is the gate's and render-kueue's exit 2.
+            print(json.dumps({
+                "status": "error", "reason": "not-owned", "message": str(exc),
+            }, indent=2))
+            raise SystemExit(2) from exc
         result: dict[str, object] = {"status": "ok", "files": [str(p) for p in written]}
         try:
             _report_stale(
@@ -1659,7 +1713,8 @@ def cmd_render_kueue(args: argparse.Namespace) -> None:
         )
     for intent in intents:
         templates = render_resource_claim_templates(
-            intent, namespace=args.namespace, dra_fallback=args.dra_fallback
+            intent, namespace=args.namespace, dra_fallback=args.dra_fallback,
+            dra_cpu=_dra_cpu(args),
         )
         job = render_kueue_job(
             intent,
@@ -1910,6 +1965,34 @@ def main() -> None:
     args = parser.parse_args()
     if getattr(args, "argo_resource_claims", False) and not args.dra_fallback:
         parser.error("--argo-resource-claims needs --dra-fallback")
+    for flag in ("dra_cpu_device_class", "dra_cpu_capacity_key"):
+        if getattr(args, flag, None) is not None and not args.dra_fallback:
+            parser.error(f"--{flag.replace('_', '-')} needs --dra-fallback")
+    uses_prefix = getattr(args, "priority_class", False) or getattr(
+        args, "emit_priority_classes", False
+    )
+    try:
+        check_operator_names(
+            namespace=getattr(args, "namespace", None),
+            queue=getattr(args, "queue", None),
+            service_account=getattr(args, "service_account", None),
+            priority_class_prefix=args.priority_class_prefix if uses_prefix else None,
+        )
+    except ValueError as exc:
+        # The renderers refuse the same names, but only after the output directory
+        # exists, and as a traceback with exit 1, which is a policy denial's code.
+        print(
+            json.dumps(
+                {
+                    "status": "error",
+                    "reason": "argument_invalid",
+                    "error": str(exc),
+                    "hint": "use a name the Kubernetes API server accepts",
+                }
+            ),
+            file=sys.stderr,
+        )
+        raise SystemExit(2) from exc
     try:
         args.func(args)
     except StagingUnavailable as exc:

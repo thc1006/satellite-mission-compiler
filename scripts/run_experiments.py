@@ -139,7 +139,7 @@ EXPERIMENTS = [
         # experiment's meaning is in these four files as much as in the script.
         # The glob is *.yaml and the transcripts land under results/, so a filed
         # result cannot feed back into the digest of the run that produced it.
-        inputs=("manifests/k8s/kueue/priority-ordering/*.yaml",),
+        inputs=("manifests/k8s/kueue/priority-ordering/*.yaml", ENV_HELPER),
         result_path=Path(
             "manifests/k8s/kueue/priority-ordering/results/"
             "run-{date}-k8s-{k8s}-kueue-{kueue}.txt"
@@ -149,10 +149,11 @@ EXPERIMENTS = [
         # No cluster. Its environment is the CPU, because that is what the numbers
         # are a property of: the paper's Table V backing data names a host but not
         # the commit it measured, so a reader re-running it cannot tell a
-        # regression from a different codebase.
+        # regression from a different codebase. The runner does not pin CPUs; the
+        # transcript records the affinity and any allocated dra.cpu claims.
         name="scaling",
         script=Path("scripts/benchmark_scaling.py"),
-        args=("--sizes", "10,50,100,500,1000", "--iterations", "30"),
+        args=("--sizes", "10,50,100,500,1000", "--iterations", "30", "--warmup", "3"),
         environment_marker=r"^[^\S\n]*cpu[^\S\n]*:[^\S\n]*(?!unknown[^\S\n]*$)\S",
         environment_description="the CPU it measured on",
         result_path=Path("docs/experiments/results/{date}/scaling.txt"),
@@ -165,6 +166,7 @@ EXPERIMENTS = [
         inputs=(
             "manifests/k8s/kueue/dra-unified/0[1235]-*.yaml",
             "configs/mission_plans/demo_gpu_fallback_fixed.yaml",
+            ENV_HELPER,
         ),
         result_path=Path(
             "manifests/k8s/kueue/dra-unified/results/run-{date}-k8s-{k8s}-kueue-{kueue}.txt"
@@ -262,7 +264,7 @@ EXPERIMENTS = [
         # No cluster: its environment is the argo CLI whose lint behaviour it records.
         name="argo-lint-unparseable",
         script=Path("scripts/check_argo_lint_unparseable.sh"),
-        inputs=("configs/mission_plans/validation_live_cluster.yaml",),
+        inputs=("configs/mission_plans/validation_live_cluster.yaml", ENV_HELPER),
         environment_marker=r"^[^\S\n]*argo CLI[^\S\n]*:[^\S\n]*(?:argo:[^\S\n]*)?v\d",
         environment_description="the argo CLI version it ran",
         result_path=Path("docs/experiments/results/{date}/argo-lint-unparseable.txt"),
@@ -274,8 +276,50 @@ EXPERIMENTS = [
         inputs=(
             "configs/mission_plans/sample_gpu_cpu_fallback.yaml",
             "manifests/k8s/kueue/dra-unified/02-resourceclaimtemplates.yaml",
+            ENV_HELPER,
         ),
         result_path=Path("docs/experiments/results/dra-drivers/run-{date}-k8s-{k8s}.txt"),
+    ),
+    Experiment(
+        # Three rounds of 90 s without the class, then the class; inline manifests only.
+        name="kueue-missing-priority-class",
+        script=Path("scripts/validate_kueue_missing_priority_class.sh"),
+        inputs=(ENV_HELPER,),
+        result_path=Path(
+            "docs/experiments/results/kueue-missing-priority-class/"
+            "run-{date}-k8s-{k8s}-kueue-{kueue}.txt"
+        ),
+    ),
+    Experiment(
+        # Lints with the argo on PATH and the v4.0.1 CLI in ARGO_V401; the docs cite both,
+        # so a transcript without the v4.0.1 lint is not citable.
+        name="argo-resource-claims",
+        script=Path("scripts/validate_argo_resource_claims.sh"),
+        inputs=("configs/mission_plans/sample_gpu_cpu_fallback.yaml", ENV_HELPER),
+        environment_marker=r"^[^\S\n]*argo v4\.0\.1 CLI[^\S\n]*:[^\S\n]*argo:[^\S\n]*v4\.0\.1\b",
+        environment_description="the v4.0.1 argo CLI it linted with (set ARGO_V401)",
+        result_path=Path("docs/experiments/results/argo-resource-claims/run-{date}-k8s-{k8s}.txt"),
+    ),
+    Experiment(
+        # The suite and the offline smokes. No cluster version in the path: only the
+        # kubectl parity tests read one, and the transcript says whether they ran.
+        name="offline-checks",
+        script=Path("scripts/record_offline_checks.sh"),
+        inputs=(
+            "Makefile",
+            "scripts/demo_phase2.sh",
+            "scripts/render_demo_samples.sh",
+            "scripts/opa_smoke.sh",
+            "scripts/argo_smoke.sh",
+            "pyproject.toml",
+            "uv.lock",
+            "configs/mission_plans/*.yaml",
+            "configs/policies/*.rego",
+        ),
+        timeout_s=3600,
+        environment_marker=r"^[^\S\n]*python 3\.\d+[^\S\n]*:[^\S\n]*/",
+        environment_description="a Python interpreter it tested",
+        result_path=Path("docs/experiments/results/{date}/offline-checks.txt"),
     ),
     Experiment(
         # A timeout would kill the restore with the rest of the run, so it is set

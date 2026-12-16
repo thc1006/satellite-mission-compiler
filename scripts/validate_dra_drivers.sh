@@ -83,7 +83,7 @@ for d in yaml.safe_load_all(open(sys.argv[1], encoding="utf-8")):
 PY
 }
 
-INPUTS=("${PLAN}" "${TEMPLATES}")
+INPUTS=("${PLAN}" "${TEMPLATES}" "${HERE}/scripts/experiment_env.py")
 echo "=== run ${RUN_ID} ==="
 echo "  namespace=${NS}"
 echo "  compiler commit: $(git -C "$HERE" rev-parse HEAD 2>/dev/null || echo unknown)"
@@ -96,6 +96,7 @@ echo "  harness inputs : $(for _f in "${INPUTS[@]}"; do printf '%s ' "$(basename
 echo "  interpreter    : $("${PYTHON_BIN}" -c 'import sys; print(sys.executable)' 2>/dev/null || echo unknown)"
 echo "  compiler module: $(PYTHONPATH="${HERE}/src" "${PYTHON_BIN}" -c 'import orbital_mission_compiler.compiler as m; print(m.__file__)' 2>/dev/null || echo unresolved)"
 echo "=== environment ==="
+"${PYTHON_BIN}" "${HERE}/scripts/experiment_env.py" opa
 echo "  kube-apiserver : $(kubectl version -o json 2>/dev/null | "${PYTHON_BIN}" -c 'import json,sys; print(json.load(sys.stdin)["serverVersion"]["gitVersion"])' 2>/dev/null || echo unknown)"
 echo "  nodes          : $(kubectl get nodes -o jsonpath='{range .items[*]}{.metadata.name}={.status.nodeInfo.kubeletVersion},{.status.nodeInfo.containerRuntimeVersion},kernel {.status.nodeInfo.kernelVersion},cpu {.status.capacity.cpu} {end}' 2>/dev/null || echo unknown)"
 echo "  gpu driver     : $(kubectl get pods -A -l app.kubernetes.io/name=dra-driver-nvidia-gpu -o jsonpath='{.items[0].spec.containers[0].image}' 2>/dev/null || echo unknown)"
@@ -176,7 +177,7 @@ kubectl delete pod gpu-check -n "${NS}" --wait=true --timeout=120s >/dev/null 2>
 echo "=== check 2: CPU pinning by dra.cpu claims ==="
 if ! PYTHONPATH="${HERE}/src" "${PYTHON_BIN}" -m orbital_mission_compiler.cli render-kueue \
     --input "${PLAN}" --output-dir "${WORK}/render" --dra-fallback \
-    --namespace "${NS}" --queue none >/dev/null 2>"${WORK}/render.err"; then
+    --namespace "${NS}" --queue none --policy-engine opa >/dev/null 2>"${WORK}/render.err"; then
   sed 's/^/  /' "${WORK}/render.err"
   report FAIL "check 2: render-kueue failed"
 else

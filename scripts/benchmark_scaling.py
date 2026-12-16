@@ -10,6 +10,9 @@ Usage:
     PYTHONPATH=src:. python3 scripts/benchmark_scaling.py --sizes 10,50 --iterations 5
     PYTHONPATH=src:. python3 scripts/benchmark_scaling.py --output results.json
     PYTHONPATH=src:. python3 scripts/benchmark_scaling.py --skip-policy
+
+Run it pinned with taskset while no dra.cpu claim is allocated; the transcript records the
+affinity, governor, frequency, load and the dra.cpu claims kubectl can read.
 """
 
 from __future__ import annotations
@@ -33,13 +36,14 @@ from orbital_mission_compiler.compiler import (
     render_kueue_job,
 )
 from orbital_mission_compiler.policy import eval_policy, opa_available
-from orbital_mission_compiler.provenance import emit
+from orbital_mission_compiler.provenance import emit, load_average, timing_environment
 from orbital_mission_compiler.schemas import MissionPlan
 
 BUNDLE = DEFAULT_POLICY_BUNDLE
 DECISION = "data.orbitalmission"
 PLAN_SIZES = [10, 50, 100, 500, 1000]
 ITERATIONS = 10
+WARMUP = 3
 
 
 def _time_parse(plan_yaml: str) -> tuple[MissionPlan, float]:
@@ -105,6 +109,7 @@ def run_benchmark(
     sizes: list[int] | None = None,
     iterations: int = ITERATIONS,
     skip_policy: bool = False,
+    warmup: int = 0,
 ) -> list[dict[str, Any]]:
     """Run the scaling benchmark across plan sizes.
 
@@ -112,6 +117,7 @@ def run_benchmark(
         sizes: List of event counts to benchmark. Defaults to PLAN_SIZES.
         iterations: Number of iterations per size. Defaults to ITERATIONS.
         skip_policy: If True, skip OPA policy phase (when OPA is unavailable).
+        warmup: Untimed iterations run per size before the timed ones.
 
     Returns:
         List of result dicts with timing statistics per plan size.
@@ -136,6 +142,14 @@ def run_benchmark(
         # std of the sum rather than one derived from the phases'.
         render_times = []
         total_times = []
+
+        for _ in range(warmup):
+            plan, _ = _time_parse(plan_yaml)
+            if not skip_policy:
+                _time_policy(plan.model_dump(mode="json"))
+            intents, _ = _time_compile(plan)
+            _time_argo_render(intents)
+            _time_kueue_render(intents)
 
         for _ in range(iterations):
             plan, t_parse = _time_parse(plan_yaml)
@@ -289,6 +303,12 @@ def build_parser() -> argparse.ArgumentParser:
         help=f"Number of timing iterations per size (default: {ITERATIONS})",
     )
     parser.add_argument(
+        "--warmup",
+        type=int,
+        default=WARMUP,
+        help=f"Untimed iterations per size before the timed ones (default: {WARMUP})",
+    )
+    parser.add_argument(
         "--output",
         type=str,
         default=None,
@@ -309,6 +329,7 @@ def write_json_output(
     sizes: list[int],
     iterations: int,
     policy_skipped: bool,
+    warmup: int = 0,
 ) -> None:
     """Write benchmark results to a JSON file.
 
@@ -317,6 +338,7 @@ def write_json_output(
         results: List of per-size result dicts from run_benchmark().
         sizes: The plan sizes used.
         iterations: Number of iterations per size.
+        warmup: Untimed iterations per size.
         policy_skipped: Whether policy evaluation was skipped.
 
     Raises:
@@ -327,6 +349,7 @@ def write_json_output(
             "timestamp": datetime.now(timezone.utc).isoformat(),
             "sizes": sizes,
             "iterations": iterations,
+            "warmup": warmup,
             "policy_skipped": policy_skipped,
             "timing_unit": "seconds",
         },
@@ -358,7 +381,10 @@ def print_provenance() -> None:
     """
     emit(
         Path(__file__),
-        environment=(("opa", "available" if opa_available() else "not on PATH"),),
+        environment=(
+            ("opa", "available" if opa_available() else "not on PATH"),
+            *timing_environment(),
+        ),
     )
 
 
@@ -375,6 +401,8 @@ def main(argv: list[str] | None = None) -> None:
 
     if args.iterations < 1:
         parser.error("--iterations must be at least 1")
+    if args.warmup < 0:
+        parser.error("--warmup must not be negative")
 
     has_opa = opa_available()
     skip_policy = args.skip_policy or not has_opa
@@ -388,10 +416,14 @@ def main(argv: list[str] | None = None) -> None:
         print()
 
     print_provenance()
-    print(f"Scaling benchmark: sizes={sizes}, iterations={args.iterations}")
+    print(f"Scaling benchmark: sizes={sizes}, iterations={args.iterations}, warmup={args.warmup}")
     print()
 
-    results = run_benchmark(sizes=sizes, iterations=args.iterations, skip_policy=skip_policy)
+    results = run_benchmark(
+        sizes=sizes, iterations=args.iterations, skip_policy=skip_policy, warmup=args.warmup
+    )
+    print(f"load average after timing: {load_average()}")
+    print()
     has_policy = not skip_policy
     print_results(results, has_policy=has_policy)
     if has_policy:
@@ -408,6 +440,7 @@ def main(argv: list[str] | None = None) -> None:
                 sizes=sizes,
                 iterations=args.iterations,
                 policy_skipped=skip_policy,
+                warmup=args.warmup,
             )
             print(f"\nResults written to {args.output}")
         except OSError as exc:

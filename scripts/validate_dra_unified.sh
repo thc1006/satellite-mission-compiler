@@ -120,7 +120,7 @@ EOF
   kubectl delete pod "${a}" "${b}" -n "${NS}" --wait=true --timeout=120s >/dev/null 2>&1
 }
 
-INPUTS=("${SRC}"/0[1235]-*.yaml "${PLAN}")
+INPUTS=("${SRC}"/0[1235]-*.yaml "${PLAN}" "${HERE}/scripts/experiment_env.py")
 echo "=== run ${RUN_ID} ==="
 echo "  namespace=${NS} clusterQueue=${CQ}"
 echo "  compiler commit: $(git -C "$HERE" rev-parse HEAD 2>/dev/null || echo unknown)"
@@ -139,6 +139,7 @@ echo "  kueue image    : $(kubectl get deployment -n kueue-system kueue-controll
 echo "  gpu driver     : $(kubectl get pods -A -l app.kubernetes.io/name=dra-driver-nvidia-gpu -o jsonpath='{.items[0].spec.containers[0].image}' 2>/dev/null || echo unknown)"
 echo "  cpu driver     : $(kubectl get pods -A -l app.kubernetes.io/name=dra-driver-cpu -o jsonpath='{.items[0].spec.containers[0].image}' 2>/dev/null || echo unknown)"
 echo "  devices        : $(kubectl get resourceslices -o jsonpath='{range .items[*]}{.spec.driver}:{range .spec.devices[*]}{.name},{end} {end}' 2>/dev/null || echo unknown)"
+"${PYTHON_BIN}" "${HERE}/scripts/experiment_env.py" opa
 echo
 
 echo "=== preconditions ==="
@@ -225,7 +226,7 @@ kubectl delete job dra-unified-firstavailable-job -n "${NS}" --cascade=foregroun
 echo "=== compiler: render-kueue --dra-fallback on $(basename "${PLAN}") ==="
 if PYTHONPATH="${HERE}/src" "${PYTHON_BIN}" -m orbital_mission_compiler.cli render-kueue \
     --input "${PLAN}" --output-dir "${WORK}/render" --dra-fallback \
-    --namespace "${NS}" --queue dra-unified-lq >/dev/null 2>"${WORK}/render.err"; then
+    --namespace "${NS}" --queue dra-unified-lq --policy-engine opa >/dev/null 2>"${WORK}/render.err"; then
   split_docs "$(ls "${WORK}"/render/*-kueue.yaml)" "${WORK}/kueue"
   split_docs "$(ls "${WORK}"/render/*-scheduler-fallback.yaml)" "${WORK}/fallback"
   kubectl apply -n "${NS}" -f "${WORK}"/kueue/resourceclaimtemplate-*.yaml >/dev/null

@@ -460,6 +460,25 @@ def test_the_argo_lint_experiment_reads_the_cli_version():
     assert not re.search(exp.environment_marker, "  argo CLI       : unknown\n", re.M)
 
 
+def test_argo_resource_claims_is_citable_only_with_the_v401_lint():
+    (exp,) = [e for e in runner.EXPERIMENTS if e.name == "argo-resource-claims"]
+    import re
+
+    assert re.search(exp.environment_marker, "  argo v4.0.1 CLI: argo: v4.0.1 (/opt/argo)\n", re.M)
+    assert not re.search(
+        exp.environment_marker, "  argo v4.0.1 CLI: not run (ARGO_V401 is not set)\n", re.M
+    )
+
+
+def test_the_offline_checks_record_an_interpreter_and_no_cluster_version():
+    (exp,) = [e for e in runner.EXPERIMENTS if e.name == "offline-checks"]
+    import re
+
+    assert re.search(exp.environment_marker, "  python 3.12    : /usr/bin/python3.12 (3.12.16)\n", re.M)
+    assert not re.search(exp.environment_marker, "  python 3.13    : not available through uv\n", re.M)
+    assert "{k8s}" not in str(exp.result_path) and "{kueue}" not in str(exp.result_path)
+
+
 def test_ctrl_c_on_the_runner_stops_the_harness(tmp_path, monkeypatch):
     """The harness runs in its own session, so Ctrl-C does not reach it by itself."""
     marker = tmp_path / "trap-ran"

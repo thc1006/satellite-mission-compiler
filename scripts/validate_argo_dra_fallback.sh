@@ -251,7 +251,8 @@ sed -E "s/^([[:space:]]*namespace:) orbital-demo\$/\1 ${NS}/" "${RBAC}" | kubect
 echo "=== render-argo --dra-fallback --service-account ${SA} --argo-lint ==="
 if ! PYTHONPATH="${HERE}/src" "${PYTHON_BIN}" -m orbital_mission_compiler.cli render-argo \
     --input "${PLAN}" --output-dir "${WORK}/render" --dra-fallback --namespace "${NS}" \
-    --service-account "${SA}" --argo-lint >"${WORK}/render.json" 2>"${WORK}/render.err"; then
+    --service-account "${SA}" --argo-lint --policy-engine opa \
+    >"${WORK}/render.json" 2>"${WORK}/render.err"; then
   sed 's/^/  /' "${WORK}/render.json" "${WORK}/render.err"
   report FAIL "render-argo failed"
   echo "PASS: ${PASS}  FAIL: ${FAIL}"

@@ -31,17 +31,19 @@ logger = logging.getLogger(__name__)
 # kubernetes-sigs/dra-driver-cpu (dra.cpu). FPGA is deliberately absent -- no FPGA
 # DRA driver exists -- so FPGA steps keep the legacy static-request path instead of
 # emitting a claim against a nonexistent device class.
+# The CPU names are dra-driver-cpu 0.3.x's and are DraCpuNames's defaults; 0.4.0
+# renames them to cpu.kubernetes.io and cpu (kubernetes-sigs/dra-driver-cpu#422).
+DRA_CPU_DEVICE_CLASS = "dra.cpu"
+DRA_CPU_CAPACITY_KEY = "dra.cpu/cpu"
 DRA_DEVICE_CLASS: dict[ResourceClass, str] = {
     ResourceClass.GPU: "gpu.nvidia.com",
-    ResourceClass.CPU: "dra.cpu",
+    ResourceClass.CPU: DRA_CPU_DEVICE_CLASS,
 }
 
 # A dra.cpu request without a count takes a whole NUMA-node device, which on a
 # one-NUMA node dra-driver-cpu v0.3.0+ will not prepare: it leaves no CPU for other
 # containers. The plan has no CPU count; 1 matches render_kueue_job's cpu_request.
-DRA_CAPACITY_REQUESTS: dict[ResourceClass, dict[str, str]] = {
-    ResourceClass.CPU: {"dra.cpu/cpu": "1"},
-}
+DRA_CPU_COUNT = "1"
 
 
 def sanitize_k8s_name(name: str, max_len: int = 63) -> str:
@@ -112,6 +114,43 @@ def _require_k8s_subdomain(value: str, field: str, max_len: int = 253) -> str:
             f"starting and ending alphanumeric, at most {max_len} characters), got {value!r}"
         )
     return value
+
+
+_C_IDENTIFIER_RE = re.compile(r"[A-Za-z_][A-Za-z0-9_]*\Z")
+
+
+def _require_qualified_name(value: str, field: str) -> str:
+    """Reject a device capacity or attribute name resource.k8s.io/v1 would reject.
+
+    The rule as the v1.38 API server applies it: a C identifier of at most 32
+    characters, optionally after a driver name (a DNS subdomain of at most 63
+    characters, compared in lowercase) and one slash.
+    """
+    domain, slash, ident = value.rpartition("/") if isinstance(value, str) else ("", "", "")
+    ok = bool(_C_IDENTIFIER_RE.fullmatch(ident)) and len(ident) <= 32
+    if ok and slash:
+        try:
+            _require_k8s_subdomain(domain.lower(), field, max_len=63)
+        except ValueError:
+            ok = False
+    if not ok:
+        raise ValueError(
+            f"{field} must be a C identifier of at most 32 characters, optionally after "
+            f"a DNS subdomain of at most 63 characters and '/', got {value!r}"
+        )
+    return value
+
+
+@dataclass(frozen=True)
+class DraCpuNames:
+    """The DeviceClass and capacity key of the CPU leg of a DRA fallback claim."""
+
+    device_class: str = DRA_DEVICE_CLASS[ResourceClass.CPU]
+    capacity_key: str = DRA_CPU_CAPACITY_KEY
+
+    def __post_init__(self) -> None:
+        _require_k8s_subdomain(self.device_class, "the CPU DeviceClass")
+        _require_qualified_name(self.capacity_key, "the CPU capacity key")
 
 
 def _require_k8s_label(value: str, field: str) -> str:
@@ -775,18 +814,21 @@ def _dra_fallback_steps(intent: WorkflowIntent) -> list[WorkflowStep]:
     ]
 
 
-def _dra_sub_request(resource_class: ResourceClass) -> dict[str, Any]:
-    sub: dict[str, Any] = {
-        "name": resource_class.value,
-        "deviceClassName": DRA_DEVICE_CLASS[resource_class],
-    }
-    if resource_class in DRA_CAPACITY_REQUESTS:
-        sub["capacity"] = {"requests": dict(DRA_CAPACITY_REQUESTS[resource_class])}
-    return sub
+def _dra_sub_request(resource_class: ResourceClass, cpu: DraCpuNames) -> dict[str, Any]:
+    if resource_class is ResourceClass.CPU:
+        return {
+            "name": resource_class.value,
+            "deviceClassName": cpu.device_class,
+            "capacity": {"requests": {cpu.capacity_key: DRA_CPU_COUNT}},
+        }
+    return {"name": resource_class.value, "deviceClassName": DRA_DEVICE_CLASS[resource_class]}
 
 
 def _first_available_rct(
-    intent: WorkflowIntent, namespace: str | None, renderer: str
+    intent: WorkflowIntent,
+    namespace: str | None,
+    renderer: str,
+    cpu: DraCpuNames = DraCpuNames(),
 ) -> dict[str, Any] | None:
     """The scheduler-route ``firstAvailable`` ResourceClaimTemplate for the intent's
     driver-backed accelerator-with-fallback step, or ``None`` if no step qualifies.
@@ -840,7 +882,10 @@ def _first_available_rct(
                     "requests": [
                         {
                             "name": "compute",
-                            "firstAvailable": [_dra_sub_request(primary), _dra_sub_request(fallback)],
+                            "firstAvailable": [
+                                _dra_sub_request(primary, cpu),
+                                _dra_sub_request(fallback, cpu),
+                            ],
                         }
                     ],
                 },
@@ -876,6 +921,7 @@ def render_resource_claim_templates(
     intent: WorkflowIntent,
     namespace: str = "orbital-demo",
     dra_fallback: bool = False,
+    dra_cpu: DraCpuNames = DraCpuNames(),
 ) -> list[dict[str, Any]]:
     """Render DRA ResourceClaimTemplates for accelerator steps.
 
@@ -904,7 +950,7 @@ def render_resource_claim_templates(
     _require_k8s_label(namespace, "namespace")
     templates: list[dict[str, Any]] = []
     if dra_fallback:
-        rct = _first_available_rct(intent, namespace, RENDERER_KUEUE)
+        rct = _first_available_rct(intent, namespace, RENDERER_KUEUE, dra_cpu)
         if rct is not None:
             templates.append(rct)
             # Fall through: also emit the exactly GPU RCT below (Kueue route).
@@ -974,9 +1020,9 @@ _PRIORITY_CLASS_BUCKETS = {1: "76-100", 2: "51-75", 3: "26-50", 4: "1-25"}
 ORCHIDE_PRIORITY_CLASS_PREFIX = "orbital-"
 # Bump when the tier->name/value mapping above changes, so a cluster can detect a Job
 # labelled against a stale class set. v1 named the tiers after the bare ORCHIDE numbers
-# and v2 names them after what they mean; no released version emits a priority class at
-# all, so v1 exists only in this repository's own history and no cluster can be holding
-# one. The label is here for the next rename, not for that one.
+# and v2 names them after what they mean. v1 was never released (v0.5.0 and earlier emit
+# no priority class), so no cluster can be holding one. The label is here for the next
+# rename, not for that one.
 #
 # Bumping it is not optional bookkeeping. It is the only signal separating two class
 # sets that share a name, and the live proof compares the value on a Job against the
@@ -1004,6 +1050,29 @@ def _priority_class_name(orchide_priority: int, prefix: str = ORCHIDE_PRIORITY_C
             "alphanumeric) of at most 63 characters"
         )
     return name
+
+
+def check_operator_names(
+    *,
+    namespace: str | None = None,
+    queue: str | None = None,
+    service_account: str | None = None,
+    priority_class_prefix: str | None = None,
+) -> None:
+    """Raise ValueError for an operator-supplied name a renderer would refuse.
+
+    The renderers make the same checks; running them first lets a caller report a
+    bad flag before it has created anything.
+    """
+    if namespace is not None:
+        _require_k8s_label(namespace, "namespace")
+    if queue is not None:
+        _require_k8s_subdomain(queue, "queue", max_len=63)
+    if service_account is not None:
+        _require_k8s_subdomain(service_account, "service_account")
+    if priority_class_prefix is not None:
+        for tier in _PRIORITY_CLASS_TIERS:
+            _priority_class_name(tier, priority_class_prefix)
 
 
 def render_workload_priority_classes(
@@ -1269,8 +1338,8 @@ def render_kueue_job(
         # than an annotation because selecting on it is the use -- `kubectl get jobs
         # -A -l orbital/priority-mapping-version=v2` is how a cluster would find the
         # Jobs still on this mapping once a later one renames the classes under them.
-        # v2 because no released version emits a priority class at all, so nothing
-        # older than this can be in the field to search for.
+        # It starts at v2 because v1 was never released, so no Job in the field
+        # carries an older value to search for.
         job["metadata"]["labels"]["orbital/priority-mapping-version"] = (
             PRIORITY_CLASS_MAPPING_VERSION
         )
@@ -1539,6 +1608,7 @@ def render_workflows_for_file(
     dra_fallback: bool = False,
     native_resource_claims: bool = False,
     namespace: str | None = None,
+    dra_cpu: DraCpuNames = DraCpuNames(),
 ) -> list[dict[str, Any]]:
     """Render the Kubernetes objects for a plan file.
 
@@ -1555,7 +1625,11 @@ def render_workflows_for_file(
     intents = compile_plan_to_intents(plan)
     objects: list[dict[str, Any]] = []
     for intent in intents:
-        rct = _first_available_rct(intent, namespace, RENDERER_ARGO) if dra_fallback else None
+        rct = (
+            _first_available_rct(intent, namespace, RENDERER_ARGO, dra_cpu)
+            if dra_fallback
+            else None
+        )
         if rct is not None:
             objects.append(rct)
         objects.append(
@@ -2040,6 +2114,10 @@ def _rendered_owner_id(rendered: str | list[Any]) -> str | None:
     return owners.pop() if len(owners) == 1 else None
 
 
+class ArtifactNotOwned(ValueError):
+    """A planned output path holds a file this render may not replace."""
+
+
 def preflight_writable(planned: list[tuple[Path, Any]]) -> None:
     """Refuse to overwrite an artifact this render does not own.
 
@@ -2084,7 +2162,7 @@ def preflight_writable(planned: list[tuple[Path, Any]]) -> None:
         if not same_owner:
             conflicts.append(f"{path} belongs to a different mission")
     if conflicts:
-        raise ValueError(
+        raise ArtifactNotOwned(
             "refusing to overwrite output this render does not own: "
             + "; ".join(conflicts)
         )
@@ -2180,6 +2258,7 @@ def write_individual_workflows(
     native_resource_claims: bool = False,
     namespace: str | None = None,
     service_account: str | None = None,
+    dra_cpu: DraCpuNames = DraCpuNames(),
 ) -> list[Path]:
     """Write one Argo manifest file per intent.
 
@@ -2210,7 +2289,11 @@ def write_individual_workflows(
     written: list[Path] = []
     planned: list[tuple[Path, list[dict[str, Any]]]] = []
     for intent in intents:
-        rct = _first_available_rct(intent, namespace, RENDERER_ARGO) if dra_fallback else None
+        rct = (
+            _first_available_rct(intent, namespace, RENDERER_ARGO, dra_cpu)
+            if dra_fallback
+            else None
+        )
         # Stamp the namespace only when the template ships with the Workflow:
         # the two must agree for the Pod to resolve it. A plain render keeps its
         # previous namespace-less output, so a caller that selects the namespace

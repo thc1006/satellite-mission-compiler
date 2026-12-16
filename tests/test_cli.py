@@ -9,6 +9,8 @@ import os
 import subprocess
 import sys
 
+import pytest
+
 
 def _run_cli(*args: str) -> subprocess.CompletedProcess:
     """Run CLI as subprocess with PYTHONPATH set, inheriting real environment."""
@@ -49,6 +51,24 @@ def test_cli_render_argo(tmp_path):
 
 # ── render-kueue ──────────────────────────────────────────────────────
 
+
+
+@pytest.mark.parametrize("command", ["render-argo", "render-kueue"])
+def test_a_file_the_render_does_not_own_is_exit_2_with_json(tmp_path, command):
+    """Exit 1 means a policy denial, so an unowned file is exit 2 with a reason."""
+    args = (command, "--input", "configs/mission_plans/sample_maritime_surveillance.yaml",
+            "--output-dir", str(tmp_path), "--policy-engine", "baseline")
+    assert _run_cli(*args).returncode == 0
+    foreign = "apiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: not-ours\n"
+    for path in tmp_path.glob("*.yaml"):
+        path.write_text(foreign, encoding="utf-8")
+
+    result = _run_cli(*args)
+
+    assert result.returncode == 2, result.stderr
+    assert json.loads(result.stdout)["reason"] == "not-owned"
+    assert "Traceback" not in result.stderr
+    assert all(p.read_text(encoding="utf-8") == foreign for p in tmp_path.glob("*.yaml"))
 
 def test_cli_render_kueue(tmp_path):
     result = _run_cli("render-kueue", "--input", "configs/mission_plans/sample_gpu_cpu_fallback.yaml", "--output-dir", str(tmp_path))
@@ -93,3 +113,35 @@ def test_cli_missing_input(tmp_path):
 def test_cli_no_command():
     result = _run_cli()
     assert result.returncode != 0
+
+
+@pytest.mark.parametrize(
+    "flags",
+    [
+        ("render-kueue", "--namespace", "Bad.NS"),
+        ("render-kueue", "--queue", "Bad_Queue"),
+        ("render-kueue", "--priority-class", "--priority-class-prefix", "Bad_"),
+        ("render-argo", "--namespace", "Bad_NS"),
+        ("render-argo", "--service-account", "Bad_SA"),
+        ("render-argo", "--argo-lint", "--service-account", "Bad_SA"),
+    ],
+    ids=["kueue-namespace", "kueue-queue", "kueue-prefix", "argo-namespace",
+         "argo-service-account", "argo-lint-service-account"],
+)
+def test_a_bad_name_flag_is_exit_2_with_json_before_anything_is_written(tmp_path, flags):
+    """Exit 1 means a policy denial, so a bad flag is exit 2 with a reason."""
+    out = tmp_path / "out"
+    result = _run_cli(*flags, "--input", "configs/mission_plans/sample_gpu_cpu_fallback.yaml",
+                      "--output-dir", str(out), "--policy-engine", "baseline")
+
+    assert result.returncode == 2, result.stderr
+    assert json.loads(result.stderr)["reason"] == "argument_invalid"
+    assert not out.exists()
+
+
+def test_an_unused_priority_class_prefix_is_not_checked(tmp_path):
+    """The prefix names classes only with --priority-class or --emit-priority-classes."""
+    result = _run_cli("render-kueue", "--input", "configs/mission_plans/sample_gpu_cpu_fallback.yaml",
+                      "--output-dir", str(tmp_path), "--policy-engine", "baseline",
+                      "--priority-class-prefix", "Bad_")
+    assert result.returncode == 0, result.stderr
