@@ -27,7 +27,7 @@ def test_each_allowed_cpu_gets_its_governor_and_frequency(tmp_path, monkeypatch)
     assert rows["cpu3 cpufreq"] == "governor powersave, current 800000 kHz"
     assert rows["cpu7 cpufreq"] == "governor unreadable, current unreadable"
     assert rows["load average"].endswith("(before timing)")
-    assert rows["dra.cpu claims"] == "0 allocated"
+    assert rows["dra.cpu claims"] == "0 allocated (before timing)"
 
 
 def test_an_unreadable_affinity_is_reported_not_guessed(monkeypatch):
@@ -37,7 +37,7 @@ def test_an_unreadable_affinity_is_reported_not_guessed(monkeypatch):
     monkeypatch.setattr(os, "sched_getaffinity", refuse)
     monkeypatch.setattr(provenance, "dra_cpu_claims", lambda: "0 allocated")
     rows = dict(provenance.timing_environment())
-    assert rows["cpu affinity"] == "unknown" and rows["dra.cpu claims"] == "0 allocated"
+    assert rows["cpu affinity"] == "unknown" and rows["dra.cpu claims"] == "0 allocated (before timing)"
 
 
 @pytest.mark.parametrize("cpus,expected", [([0], "0"), ([0, 1, 2], "0-2"), ([1, 3, 4], "1,3-4")])

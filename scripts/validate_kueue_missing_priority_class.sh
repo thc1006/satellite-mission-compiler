@@ -19,7 +19,6 @@ FLAVOR="wpc-flavor-${RUN_ID}"
 CQ="wpc-cq-${RUN_ID}"
 LQ="wpc-lq"
 CLASSES=""
-WORK="$(mktemp -d)"
 PASS=0
 FAIL=0
 CLEANED=0
@@ -47,6 +46,7 @@ if [ -n "${RETRY}" ]; then
   echo "OBSERVE=${OBSERVE} puts Kueue's retry at about ${RETRY} s in the window after the class" >&2
   echo "RESULT: FAIL"; exit 2
 fi
+WORK="$(mktemp -d)"
 
 report() {
   if [ "$1" = PASS ]; then PASS=$((PASS + 1)); else FAIL=$((FAIL + 1)); fi

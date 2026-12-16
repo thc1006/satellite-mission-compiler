@@ -147,7 +147,8 @@ def dra_cpu_claims() -> str:
     """The allocated dra-driver-cpu claims, read-only through kubectl, or "not read".
 
     Each is listed with its device, consumed capacity and any status data the driver
-    published for it. A timing run is meant to have none.
+    published for it. dra-driver-cpu 0.3.1 publishes none and its device is a whole
+    NUMA node, so this gives a count, not CPU ids. A timing run is meant to have none.
     """
     try:
         proc = subprocess.run(
@@ -177,8 +178,8 @@ def timing_environment(
 ) -> tuple[tuple[str, str], ...]:
     """The CPUs this process may run on, their governor and frequency, and the load.
 
-    The affinity is read, not set; these lines and the dra.cpu claims are how a reader
-    checks what the run shared its CPUs with.
+    The affinity is read, not set. The claims line is read once before timing and
+    cannot show claims made later or CPU use outside DRA.
     """
     try:
         cpus = sorted(os.sched_getaffinity(0))
@@ -186,7 +187,7 @@ def timing_environment(
         return (
             ("cpu affinity", "unknown"),
             ("load average", f"{load_average()} (before timing)"),
-            ("dra.cpu claims", dra_cpu_claims()),
+            ("dra.cpu claims", f"{dra_cpu_claims()} (before timing)"),
         )
     rows = [("cpu affinity", _cpu_list(cpus))]
     for cpu in cpus:
@@ -198,7 +199,7 @@ def timing_environment(
             f"current {khz}{' kHz' if khz.isdigit() else ''}",
         ))
     rows.append(("load average", f"{load_average()} (before timing)"))
-    rows.append(("dra.cpu claims", dra_cpu_claims()))
+    rows.append(("dra.cpu claims", f"{dra_cpu_claims()} (before timing)"))
     return tuple(rows)
 
 

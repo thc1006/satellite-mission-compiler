@@ -268,7 +268,7 @@ def test_the_transcript_records_warmup_and_what_the_timing_depends_on(capsys, tm
     assert "iterations=1, warmup=2" in out
     assert "cpu affinity" in out and "cpufreq" in out
     assert "(before timing)" in out and "load average after timing:" in out
-    assert "dra.cpu claims : 0 allocated" in out
+    assert "dra.cpu claims : 0 allocated (before timing)" in out
     assert json.loads(out_file.read_text())["metadata"]["warmup"] == 2
 
 
