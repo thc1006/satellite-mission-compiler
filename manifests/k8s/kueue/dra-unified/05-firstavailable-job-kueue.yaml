@@ -16,7 +16,10 @@
 # DRAResourcesUnresolved; the Job stays suspended. Re-capture with:
 #   kubectl -n dra-unified get workloads -o wide
 #   kubectl -n dra-unified describe job dra-unified-firstavailable-job | tail -30
-# Captured: results-v0.18.3-20260716/03-check3-firstavailable-under-kueue.txt
+# Captured: results-v0.18.3-20260716/03-check3-firstavailable-under-kueue.txt (v0.18.3),
+# results/run-2026-12-17-k8s-1.38.0-kueue-0.21.1.txt (v0.21.1). With both classes mapped
+# to one Kueue resource, v0.21.1 admits this Job and charges it once (E17,
+# docs/experiments/results/kueue-merged-mapping/).
 # =========================================================================
 apiVersion: batch/v1
 kind: Job

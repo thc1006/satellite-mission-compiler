@@ -5,10 +5,10 @@
 # Pod K8s instantiates a fresh ResourceClaim that the NVIDIA DRA driver
 # allocates against a gpu.nvidia.com DeviceClass device on the node.
 #
-# Kueue v0.17.3 with DynamicResourceAllocation feature gate enabled
-# AUTOMATICALLY counts these claims against the ClusterQueue quota for
-# the resource name `dra.gpu.nvidia.com` (per the deviceClassMappings entry that
-# scripts/kueue_device_class_mappings.py adds).
+# Kueue counts these claims against the ClusterQueue quota as `dra.gpu.nvidia.com`,
+# the name the deviceClassMappings entry from scripts/kueue_device_class_mappings.py
+# gives gpu.nvidia.com. Kueue v0.17 and v0.18 needed a feature gate for this (see
+# ../dra-unified/README.md); v0.19 and later need none, and v0.21.1 runs without one.
 # =========================================================================
 apiVersion: resource.k8s.io/v1
 kind: ResourceClaimTemplate
