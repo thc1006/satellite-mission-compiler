@@ -1,6 +1,6 @@
-=== run r17970838132358677 ===
-  namespace=dra-unified-r17970838132358677 clusterQueue=dra-unified-cq-r17970838132358677
-  compiler commit: f24cd4fece6c45723e09906615e2942c2c42cd7f
+=== run r17970833392342969 ===
+  namespace=dra-unified-r17970833392342969 clusterQueue=dra-unified-cq-r17970833392342969
+  compiler commit: 08f26ffd1614f7c2a32e91ce53138cf1c0e783da
   working tree   : clean
   harness sha256 : 0dab14d7b0cdb1ff4cb44423c0e71a23801c428b65d7d2408ac2ba3e5b1711c1
   inputs sha256  : f8811fef4dd73f5e83c22154910b53220d05a236bb0dacdccddf8123f80852f3
@@ -20,9 +20,9 @@
   GPU claims already allocated: 0
 
 === demo 1: dra.cpu quota cascade ===
-  dra-unified-cpu-job-1: admitted 2026-12-12T13:57:28Z, dra.cpu request 1
-  dra-unified-cpu-job-2: admitted 2026-12-12T13:56:54Z, dra.cpu request 1
-  first completion 2026-12-12T13:57:27Z; second admission 2026-12-12T13:57:28Z
+  dra-unified-cpu-job-1: admitted 2026-12-12T13:49:00Z, dra.cpu request 1
+  dra-unified-cpu-job-2: admitted 2026-12-12T13:49:34Z, dra.cpu request 1
+  first completion 2026-12-12T13:49:33Z; second admission 2026-12-12T13:49:34Z
 PASS: demo 1: both Jobs counted dra.cpu=1 and the second was admitted after the first completed
 === demo 2: firstAvailable under the scheduler ===
   accel-demo-1: gpu.nvidia.com compute/gpu gpu-0
@@ -35,7 +35,7 @@ PASS: demo 2: first Pod on the GPU, second fell back to dra.cpu
   PodsReady=False WaitForStart: Not all pods are ready or succeeded
 PASS: demo 3: Kueue did not admit the firstAvailable Job after 30s
 === compiler: render-kueue --dra-fallback on demo_gpu_fallback_fixed.yaml ===
-  Job demo-gpu-fallback-fixed-ship-detection-2026-04-15t10-30-00bsng5: Admitted=True, dra.gpu.nvidia.com=1
+  Job demo-gpu-fallback-fixed-ship-detection-2026-04-15t10-30-00z952n: Admitted=True, dra.gpu.nvidia.com=1
 PASS: compiler: the Kueue Job was admitted on dra.gpu.nvidia.com=1
   compiled-1: gpu.nvidia.com compute/gpu gpu-0
   compiled-2: dra.cpu compute/cpu cpudevnuma000

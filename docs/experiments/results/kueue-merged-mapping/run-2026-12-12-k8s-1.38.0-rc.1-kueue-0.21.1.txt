@@ -1,8 +1,8 @@
-=== run r17970835712352517 ===
-  namespace=merged-r17970835712352517 clusterQueue=merged-cq-r17970835712352517 merged resource=dra.accelerator backups=/home/thc1006/cluster-rebuild-20261212/experiments/e17/run2
-  compiler commit: f24cd4fece6c45723e09906615e2942c2c42cd7f
+=== run r17970830762336517 ===
+  namespace=merged-r17970830762336517 clusterQueue=merged-cq-r17970830762336517 merged resource=dra.accelerator backups=/home/thc1006/cluster-rebuild-20261212/experiments/e17
+  compiler commit: 08f26ffd1614f7c2a32e91ce53138cf1c0e783da
   working tree   : clean
-  harness sha256 : 3dbed50e62f5da8a075c9497f4f3412c684d8316ca347af80882079dbda098ae
+  harness sha256 : c190a08a286fa7cc5503cef1eeb745681aa6c5191a108b88fcae44351e68e0ff
   inputs sha256  : a637b698385d7e3b1d6a7876e127de78b0d6b211c8dd3816892f3eddf23c892e
   harness inputs : 02-resourceclaimtemplates.yaml 05-firstavailable-job-kueue.yaml 
   interpreter    : /home/thc1006/dev/satellite-mission-compiler/.claude/worktrees/agent-a7ab737f898bf202c/.venv/bin/python3
@@ -31,42 +31,42 @@
     -    deviceClassNames:
          - dra.cpu
   restartedAt before the run: 2026-12-12T15:42:28+08:00
-  backup 3d43a392ed64a689c819ec0184cf14c913ddabb1cffb5603329de9ffe1c62237  backup-configmap.json
-  backup 1dc4c349e8a793d0b3339d5e6ce7d4fc95cc68126a481577e04cde2020d75e33  backup-configmap.yaml
-  backup 0fb8da579d903a4cbfe08f23bec5791b1c304ea12765ce6d223242b41de44772  backup-deployment.json
-  backup 8f094d066157b99d24e60e970b96f4d4cd9739a4fde14f75ec323c34c66200ce  backup-deployment.yaml
+  backup 3e6ddb9455501976ab0074543b96cc2300ee3b0f18e3c580a086c412b26b2eb3  backup-configmap.json
+  backup 95f30ce0adaf257877ddd02a9b507959190291726a67ffc1a0880f39487ca1f4  backup-configmap.yaml
+  backup 911096416fac18935bdb8ba55fc0e939cb40340a10523e98ce058f61bfc23707  backup-deployment.json
+  backup cc63ee4f47e11fb99b25ee19233b2ccf4cdd90526ae27f285c67531aad49cd42  backup-deployment.yaml
   backup 77e5fd47e25974a4f563d76418f92959439194622f56e1c1eaef71881bfbc21e  restore-configmap.json
   backup e1d39fac55c6de6f18a43b3722c323722cdc643f43b9ad4093c1daa74bcd9165  restore-deployment.json
   restore by hand, if this run cannot:
-    kubectl -n kueue-system patch configmap kueue-manager-config --type=json --patch-file /home/thc1006/cluster-rebuild-20261212/experiments/e17/run2/restore-configmap.json
-    kubectl -n kueue-system patch deployment kueue-controller-manager --type=json --patch-file /home/thc1006/cluster-rebuild-20261212/experiments/e17/run2/restore-deployment.json
+    kubectl -n kueue-system patch configmap kueue-manager-config --type=json --patch-file /home/thc1006/cluster-rebuild-20261212/experiments/e17/restore-configmap.json
+    kubectl -n kueue-system patch deployment kueue-controller-manager --type=json --patch-file /home/thc1006/cluster-rebuild-20261212/experiments/e17/restore-deployment.json
     kubectl -n kueue-system rollout status deployment/kueue-controller-manager
 
 === apply the merged mapping ===
-PASS: controller Ready with dra.accelerator=gpu.nvidia.com,dra.cpu (kueue-controller-manager-55758b99f8-x2kbl)
+PASS: controller Ready with dra.accelerator=gpu.nvidia.com,dra.cpu (kueue-controller-manager-5c575fd74-dqvpg)
 
 === probe A: GPU free ===
   PodsReady=True Started: All pods reached readiness and the workload is running
-  QuotaReserved=True QuotaReserved: Quota reserved in ClusterQueue merged-cq-r17970835712352517
+  QuotaReserved=True QuotaReserved: Quota reserved in ClusterQueue merged-cq-r17970830762336517
   Admitted=True Admitted: The workload is admitted
   charged: {"cpu":"100m","dra.accelerator":"1","memory":"64Mi"}
   requested: 
-  pod dra-unified-firstavailable-job-lpvwv: gpu.nvidia.com compute/gpu gpu-0 
   ClusterQueue usage: cpu=100m dra.accelerator=1 memory=64Mi 
+  pod dra-unified-firstavailable-job-2w9m7: gpu.nvidia.com compute/gpu gpu-0 
 PASS: probe A: GPU free: admitted; charge, usage and allocation recorded
   gpu-holder: gpu.nvidia.com gpu gpu-0 
 === probe B: GPU held by a Pod outside Kueue ===
-  PodsReady=False WaitForStart: Not all pods are ready or succeeded
-  QuotaReserved=True QuotaReserved: Quota reserved in ClusterQueue merged-cq-r17970835712352517
+  QuotaReserved=True QuotaReserved: Quota reserved in ClusterQueue merged-cq-r17970830762336517
   Admitted=True Admitted: The workload is admitted
+  PodsReady=False WaitForStart: Not all pods are ready or succeeded
   charged: {"cpu":"100m","dra.accelerator":"1","memory":"64Mi"}
   requested: 
-  pod dra-unified-firstavailable-job-9vx78: dra.cpu compute/cpu cpudevnuma000 {"dra.cpu/cpu":"1"}
-  ClusterQueue usage: cpu=100m dra.accelerator=1 memory=64Mi 
+  ClusterQueue usage: cpu=0 dra.accelerator=0 memory=0 
+  pod dra-unified-firstavailable-job-w64vg: dra.cpu compute/cpu cpudevnuma000 {"dra.cpu/cpu":"1"}
 PASS: probe B: GPU held by a Pod outside Kueue: admitted; charge, usage and allocation recorded
 
 === restore ===
-PASS: restore: controller Ready (kueue-controller-manager-55758b99f8-x2kbl kueue-controller-manager-7d7b79c7b5-xvsw8)
+PASS: restore: controller Ready (kueue-controller-manager-7d7b79c7b5-shtqs)
   data: backup b47d2f446f6a7345, live b47d2f446f6a7345
 PASS: restore: the live configmap data equals the backup
   spec: backup 149938de2c05de24, live 149938de2c05de24
