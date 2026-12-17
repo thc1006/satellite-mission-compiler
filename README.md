@@ -135,22 +135,21 @@ make argo-smoke  # render that plan and argo lint it (needs opa; skips the lint
                  # when argo is missing)
 ```
 
-Experiments on a cluster run through `scripts/run_experiments.py`
-(`python scripts/run_experiments.py --list` names them). Each run records the commit,
-the harness checksum and the versions it read from the cluster, and the runner
-refuses to file a transcript that lacks them. For the runs since December 2026 the
-pass conditions were written before the runs, except for E4 (the timing benchmarks
-and the ablation), which records numbers and has none; they are filed with the
-transcripts in
-[docs/experiments/results/](docs/experiments/results/README.md); its index says which
-transcript supports which result and which conditions were committed before their
-run. [docs/17_reproducibility.md](docs/17_reproducibility.md) maps the paper's claims
-to experiments.
+Experiments on a cluster run through `scripts/run_experiments.py` (`python
+scripts/run_experiments.py --list` names them). Each run records the commit, the
+harness checksum and the versions it read from the cluster, and the runner refuses
+to file a transcript that lacks them. For the runs since December 2026 the pass
+conditions were written before the runs, except for E4 (the timing benchmarks and
+the ablation), which records numbers and has none; they are filed with the
+transcripts in [docs/experiments/results/](docs/experiments/results/README.md); its
+index says which transcript supports which result and which conditions were
+committed before their run. [docs/17_reproducibility.md](docs/17_reproducibility.md)
+maps the paper's claims to experiments.
 
 The conference paper cites v0.4.2
 ([10.5281/zenodo.21228150](https://doi.org/10.5281/zenodo.21228150)), the latest
-GitHub release and Zenodo version. v0.5.0, which added the DRA fallback, is a git tag
-with no release. The fail-closed CLI and the current experiments are on `main` only;
+GitHub release and Zenodo version. v0.5.0, which added the DRA fallback, has a tag but
+no GitHub release or Zenodo record. The fail-closed CLI and the current experiments are on `main` only;
 [CHANGELOG.md](CHANGELOG.md) lists them under Unreleased.
 
 ## Citing

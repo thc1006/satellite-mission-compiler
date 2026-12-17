@@ -43,7 +43,7 @@ keeps the portable runtime env-var path and needs none of this.
 
 Kueue does not admit a `firstAvailable` request whose alternatives map to
 different logical resources in its `deviceClassMappings`, as these two do with the
-mappings `scripts/kueue_device_class_mappings.py` sets, so the claim serves the
+mappings the Kueue install step above passes to `kueue_device_class_mappings.py`, so the claim serves the
 scheduler route (Argo, plain Pods). The Job that
 `render-kueue --dra-fallback` writes uses an `exactly` GPU claim.
 
@@ -145,14 +145,16 @@ the linked KEPs in kubernetes/enhancements, checked 2026-07-30):
 | 5963 | DRA device compatibility groups | **Alpha** (feasibility) | future work; an additional scheduling predicate, independent of quota math |
 | 5517 | DRA node-allocatable | **Alpha** | intentionally **not** adopted — DRA CPU adds to PodSpec but does not drive QoS/cgroup, so the baseline CPU path is kept |
 
-**Kueue DRA quota caveat:** Kueue charges a `firstAvailable` request only when
-every alternative asks for the same count and maps to one logical resource (on by
-default since v0.21.0; v0.19.0 admits none). With the mappings
-`scripts/kueue_device_class_mappings.py` sets, the `--dra-fallback` claim's
-alternatives map to two, so it is a **scheduler-level** fallback, while the unified quota path uses `exactly` claims of
-each device class. Mapping `gpu.nvidia.com` and `dra.cpu` to one resource lets Kueue
-admit the claim and charge it once, at the cost of separate GPU and CPU quotas (E17,
-three runs on 2026-12-17). See `manifests/k8s/kueue/dra-unified/README.md`.
+**Kueue DRA quota caveat:** Kueue charges a `firstAvailable` request only when every
+alternative asks for the same count and maps to one logical resource (on by default
+since v0.21.0; v0.19.0 admits none). With the mappings the Kueue install step above
+passes to `kueue_device_class_mappings.py` (`--map dra.gpu.nvidia.com=gpu.nvidia.com
+--map dra.cpu=dra.cpu`), the `--dra-fallback` claim's alternatives map to two, so it
+is a **scheduler-level** fallback, while the unified quota path uses `exactly`
+claims of each device class. Mapping `gpu.nvidia.com` and `dra.cpu` to one resource
+lets Kueue admit the claim and charge it once, at the cost of separate GPU and CPU
+quotas (E17, three runs on 2026-12-17). See
+`manifests/k8s/kueue/dra-unified/README.md`.
 
 ## GPU note
 This scaffold does **not** force-install CUDA or PyTorch. GPU support is modeled as a **resource class**, optional scheduling preference, and optional execution path, because:
