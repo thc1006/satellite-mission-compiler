@@ -41,11 +41,11 @@ of `none` (the driver replaces CPUManager and cannot coexist with `static`), and
 the driver's own CPU accounting contract. The default render, without the flag,
 keeps the portable runtime env-var path and needs none of this.
 
-Kueue does not admit a `firstAvailable` request whose alternatives map to
-different logical resources in its `deviceClassMappings`, as these two do with the
-mappings the Kueue install step above passes to `kueue_device_class_mappings.py`, so the claim serves the
-scheduler route (Argo, plain Pods). The Job that
-`render-kueue --dra-fallback` writes uses an `exactly` GPU claim.
+Kueue does not admit a `firstAvailable` request whose alternatives map to different
+logical resources in its `deviceClassMappings`, as these two do with the mappings
+the Kueue install step above passes to `kueue_device_class_mappings.py`, so the
+claim serves the scheduler route (Argo, plain Pods). The Job that `render-kueue
+--dra-fallback` writes uses an `exactly` GPU claim.
 
 dra-driver-cpu 0.4.0 renames the driver from `dra.cpu` to `cpu.kubernetes.io`
 ([kubernetes-sigs/dra-driver-cpu#422][dra-cpu-422], merged 2026-12-14; v0.3.1

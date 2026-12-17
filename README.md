@@ -148,9 +148,10 @@ maps the paper's claims to experiments.
 
 The conference paper cites v0.4.2
 ([10.5281/zenodo.21228150](https://doi.org/10.5281/zenodo.21228150)), the latest
-GitHub release and Zenodo version. v0.5.0, which added the DRA fallback, has a tag but
-no GitHub release or Zenodo record. The fail-closed CLI and the current experiments are on `main` only;
-[CHANGELOG.md](CHANGELOG.md) lists them under Unreleased.
+GitHub release and Zenodo version. v0.5.0, which added the DRA fallback, has a tag
+but no GitHub release or Zenodo record. The fail-closed CLI and the current
+experiments are on `main` only; [CHANGELOG.md](CHANGELOG.md) lists them under
+Unreleased.
 
 ## Citing
 
