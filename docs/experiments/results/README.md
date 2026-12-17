@@ -14,13 +14,13 @@ The stack was one kubeadm node with Kubernetes v1.38.0, containerd 2.4.3, Calico
 
 | Run | File | Experiment | Result | Supersedes |
 |---|---|---|---|---|
-| 01 | [`2026-12-17/scaling.txt`](2026-12-17/scaling.txt) | E4 scaling | recorded; parse share 32.5% at N=10, 85.7% at N=1000 | `2026-12-16/scaling.txt` |
-| 02 | [`2026-12-17/scaling-2.txt`](2026-12-17/scaling-2.txt) | E4 scaling, second run | recorded; 32.4%, 85.5% | none |
-| 03 | [`2026-12-17/scaling-3.txt`](2026-12-17/scaling-3.txt) | E4 scaling, third run | recorded; 31.5%, 85.1% | none |
-| 04 | [`2026-12-17/policy-engines.txt`](2026-12-17/policy-engines.txt) | E4 OPA against the in-process baseline | recorded; OPA/baseline 1361× at N=10, 85× at N=1000 | `2026-12-16/policy-engines.txt` |
-| 05 | [`2026-12-17/policy-engines-2.txt`](2026-12-17/policy-engines-2.txt) | E4 policy engines, second run | recorded; 1367×, 83× | none |
-| 06 | [`2026-12-17/policy-engines-3.txt`](2026-12-17/policy-engines-3.txt) | E4 policy engines, third run | recorded; 1264×, 81× | none |
-| 07 | [`2026-12-17/ablation.txt`](2026-12-17/ablation.txt) | E4 ablation | recorded; table identical to round 3 | `2026-12-16/ablation.txt` |
+| 01 | [`2026-12-17/scaling.txt`](2026-12-17/scaling.txt) | E4 scaling | recorded; parse share 32.5% at N=10, 85.7% at N=1000; [`e4-comparison.md`](2026-12-17/e4-comparison.md) | `2026-12-16/scaling.txt` |
+| 02 | [`2026-12-17/scaling-2.txt`](2026-12-17/scaling-2.txt) | E4 scaling, second run | recorded; 32.4%, 85.5%; [`e4-comparison.md`](2026-12-17/e4-comparison.md) | none |
+| 03 | [`2026-12-17/scaling-3.txt`](2026-12-17/scaling-3.txt) | E4 scaling, third run | recorded; 31.5%, 85.1%; [`e4-comparison.md`](2026-12-17/e4-comparison.md) | none |
+| 04 | [`2026-12-17/policy-engines.txt`](2026-12-17/policy-engines.txt) | E4 OPA against the in-process baseline | recorded; OPA/baseline 1361× at N=10, 85× at N=1000; [`e4-comparison.md`](2026-12-17/e4-comparison.md) | `2026-12-16/policy-engines.txt` |
+| 05 | [`2026-12-17/policy-engines-2.txt`](2026-12-17/policy-engines-2.txt) | E4 policy engines, second run | recorded; 1367×, 83×; [`e4-comparison.md`](2026-12-17/e4-comparison.md) | none |
+| 06 | [`2026-12-17/policy-engines-3.txt`](2026-12-17/policy-engines-3.txt) | E4 policy engines, third run | recorded; 1264×, 81×; [`e4-comparison.md`](2026-12-17/e4-comparison.md) | none |
+| 07 | [`2026-12-17/ablation.txt`](2026-12-17/ablation.txt) | E4 ablation | recorded; table identical to round 3; [`e4-comparison.md`](2026-12-17/e4-comparison.md) | `2026-12-16/ablation.txt` |
 | 08 | [`2026-12-17/offline-checks.txt`](2026-12-17/offline-checks.txt) | E1/E2 offline checks | PASS 42; 1297 passed, 3 skipped and 24 kubectl parity tests run in each of the 8 pytest runs | `2026-12-16/offline-checks.txt` |
 | 09 | [`2026-12-17/mcp-agent-demo.txt`](2026-12-17/mcp-agent-demo.txt) | E3 MCP agent demo | exit 0; each of the five steps checked | `2026-12-16/mcp-agent-demo.txt` |
 | 10 | [`2026-12-17/argo-lint-unparseable.txt`](2026-12-17/argo-lint-unparseable.txt) | `argo lint` v4.1.7 on an unparseable file | PASS 1; case (b) exit 0 | `2026-12-16/argo-lint-unparseable.txt` |
@@ -54,7 +54,7 @@ The sweep ran in three parts. Runs 01 to 29 ran at 14cccd9 and ended at 06:04:55
 
 round-4.txt was committed at 2026-12-17T05:09:27Z, before run 01 started at 05:09:36Z; its header gives 05:09:18Z. Amendment 1 was committed at 06:18:40Z, before run 30 started at 06:18:48Z, and amendment 2 at 06:23:22Z, before run 31 started at 06:23:24Z.
 
-E4 has no pass condition. All six timed runs ran under `taskset -c 2-7` with the performance governor, and each transcript reads `dra.cpu claims : 0 allocated (before timing)` and opa 1.23.3. The readings round-4.txt fixed in advance held in all three runs of each. In every scaling run parse is the largest phase from N=50 up. Its share of the total rises with N, from 31.5% to 32.5% at N=10 to 85.1% to 85.7% at N=1000. The OPA phase rises with N, from 7.78 to 8.29 ms at N=10 to 49.78 to 53.10 ms at N=1000. In every policy-engines run the OPA/baseline ratio falls as N rises, from 1264× to 1367× at N=10 to 81× to 85× at N=1000. The ablation table is identical to round 3's: detection 58%, 83% and 100% for schema, policy and both, and 0% false positives.
+E4 has no pass condition. All six timed runs ran under `taskset -c 2-7` with the performance governor, and each transcript reads `dra.cpu claims : 0 allocated (before timing)` and opa 1.23.3. The readings round-4.txt fixed in advance held in all three runs of each. In every scaling run parse is the largest phase from N=50 up. Its share of the total rises with N, from 31.5% to 32.5% at N=10 to 85.1% to 85.7% at N=1000. The OPA phase rises with N, from 7.78 to 8.29 ms at N=10 to 49.78 to 53.10 ms at N=1000. In every policy-engines run the OPA/baseline ratio falls as N rises, from 1264× to 1367× at N=10 to 81× to 85× at N=1000. The ablation table is identical to round 3's: detection 58%, 83% and 100% for schema, policy and both, and 0% false positives. [`2026-12-17/e4-comparison.md`](2026-12-17/e4-comparison.md) gives the spread of each mean across the three runs and every value against round 3 and Table V. The OPA build changed between the rounds, from 1.15.1 to 1.23.3, and the host load before timing was higher in round 4; at N=10 the scaling policy phase took 14.2% longer than in round 3 and the OPA subprocess column 15.1% longer.
 
 Case (b), the unparseable file beside a valid Workflow, made `argo lint` exit 0 on v4.1.7, v4.0.8 and v4.0.1 (runs 10 to 12). The CHANGELOG states this for those three versions. In each run the compiler's `--argo-lint` gate rejected the directory with `lint-failed` and published nothing.
 
