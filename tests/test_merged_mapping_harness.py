@@ -80,7 +80,13 @@ def test_every_check_passes_when_every_property_holds(tmp_path):
 
     assert result.returncode == 0, out
     assert _fails(out) == []
-    assert "PASS: 8  FAIL: 0" in out
+    assert "PASS: 9  FAIL: 0" in out
+    # The latest of the ConfigMap's managedFields times, which are listed newest first here.
+    assert "ConfigMap last written 2026-12-17T01:00:00Z" in out
+    assert (
+        "PASS: restore: every controller container predates the change or started after the"
+        " ConfigMap was restored" in out
+    )
     assert "  kueue image    : registry.k8s.io/kueue/kueue:v0.21.1" in out
     assert "pulled registry.k8s.io/kueue/kueue:v0.21.1 on node-1" in out
     for when in ("before the change", "after the change", "after the restore"):
@@ -189,6 +195,48 @@ def test_a_merged_mapping_pod_left_by_the_restore_is_not_restored(tmp_path):
     assert _fails(out) == [NOT_BACK + " after 300s"]
     assert f"{NEW_POD} {NEW} Ready=True; lease {BACK_POD}" in out
     assert "Kueue configuration: NOT restored" in out
+
+
+STALE = "started its container after the change and before the ConfigMap was restored"
+
+
+@pytest.mark.parametrize(
+    ("stuck", "stale_pod"),
+    [
+        # The original container, untouched since before the change.
+        ("none", None),
+        # Restarted after the restore: it read the restored text.
+        ("restarted_late", None),
+        # Restarted, or its Pod recreated by the ReplicaSet, while the ConfigMap was merged.
+        ("restarted", f"kueue-controller-manager-{ORIG}-xvsw8"),
+        ("recreated", f"kueue-controller-manager-{ORIG}-q2w8r"),
+    ],
+)
+def test_a_controller_started_on_the_merged_configmap_is_not_restored(tmp_path, stuck, stale_pod):
+    """The merged rollout is stuck on a pull, so the original Pod serves through the change.
+
+    Kueue mounts its configuration with subPath, which kubelet binds to the current file at
+    each container start; a container started in the merged window loads the merged mapping
+    though its Pod has the original pod-template-hash and leads.
+    """
+    result, _ = _run(tmp_path, stuck=stuck)
+    out = result.stdout
+
+    assert result.returncode == 1, out
+    merged_fail = "FAIL: controller not Ready with the merged mapping after 300s"
+    if stale_pod is None:
+        assert _fails(out) == [merged_fail]
+        assert "Kueue configuration: restored" in out
+    else:
+        assert _fails(out) == [merged_fail, f"FAIL: restore: {stale_pod} {STALE}"]
+        assert f"kubectl -n kueue-system delete pod {stale_pod}" in _advice(out)
+
+
+def test_an_unreadable_configmap_write_time_is_not_restored(tmp_path):
+    result, _ = _run(tmp_path, no_managed_fields=True)
+
+    assert result.returncode == 1, result.stdout
+    assert _fails(result.stdout) == ["FAIL: restore: could not read when the ConfigMap was restored"]
 
 
 def _advice(out: str) -> str:

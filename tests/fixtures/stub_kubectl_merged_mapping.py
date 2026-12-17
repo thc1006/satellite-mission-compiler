@@ -17,6 +17,22 @@ BACK_POD = f"kueue-controller-manager-{ORIG}-znhd9"
 IMAGE_ID = "registry.k8s.io/kueue/kueue@sha256:" + "2e8b" * 16
 OTHER_ID = "registry.k8s.io/kueue/kueue@sha256:" + "9f00" * 16
 PULL_ERROR = "|ErrImagePull|failed to pull: 503 Service Unavailable"
+# The API server's clock: the ConfigMap writes and the controller containers' starts.
+CM_WRITTEN = {"orig": "2026-12-12T07:42:28Z", "merged": "2026-12-17T00:50:00Z",
+              "restored": "2026-12-17T01:00:00Z"}
+MERGED_WINDOW, AFTER_RESTORE = "2026-12-17T00:55:00Z", "2026-12-17T01:05:00Z"
+CONTAINERS = {
+    ORIG_POD: ("u-xvsw8", "c-xvsw8-1", "2026-12-12T07:43:00Z"),
+    NEW_POD: ("u-h97tn", "c-h97tn-1", "2026-12-17T00:50:30Z"),
+    BACK_POD: ("u-znhd9", "c-znhd9-1", "2026-12-17T01:00:30Z"),
+}
+# A rollout stuck on the new Pod leaves the original running; then it may restart.
+STUCK = {
+    "none": (ORIG_POD, CONTAINERS[ORIG_POD]),
+    "restarted": (ORIG_POD, ("u-xvsw8", "c-xvsw8-2", MERGED_WINDOW)),
+    "recreated": (f"kueue-controller-manager-{ORIG}-q2w8r", ("u-q2w8r", "c-q2w8r-1", MERGED_WINDOW)),
+    "restarted_late": (ORIG_POD, ("u-xvsw8", "c-xvsw8-2", AFTER_RESTORE)),
+}
 MAPPINGS = """resources:
   deviceClassMappings:
   - name: dra.gpu.nvidia.com
@@ -57,12 +73,21 @@ ALLOCATION = {
 PHASES = ["Pending"] * 2 + ["Running"] * 8 + ["Succeeded"]
 
 
-def pod_line(name: str, hash_: str, over: dict | None = None) -> str:
+def pod_line(name: str, hash_: str, over: dict | None = None, ids: tuple | None = None) -> str:
     """One controller Pod as the harness's jsonpath prints it; `over` changes its fields."""
     p = {"ready": "True", "deleting": False, "reason": "", "message": "", **(over or {})}
     ts = "2026-12-16T23:34:00Z" if p["deleting"] else ""
-    image_id = "" if p["reason"] else IMAGE_ID
-    return f"{name}|{hash_}|{p['ready']}|{NODE}|{image_id}|{ts}|{p['reason']}|{p['message']}\n"
+    uid, cid, started = ids or CONTAINERS[name]
+    if p["reason"]:
+        image_id, cid, started = "", "", ""
+    else:
+        image_id, cid = IMAGE_ID, f"containerd://{cid}"
+    return (f"{name}|{hash_}|{p['ready']}|{NODE}|{image_id}|{ts}|{uid}|{cid}|{started}"
+            f"|{p['reason']}|{p['message']}\n")
+
+
+def stuck(sc: dict) -> tuple | None:
+    return STUCK[sc["stuck"]] if "stuck" in sc else None
 
 
 def controller_pods(s: dict, sc: dict) -> str:
@@ -70,6 +95,12 @@ def controller_pods(s: dict, sc: dict) -> str:
     if phase == "before" or (phase == "changed" and sc.get("no_new_rs")):
         return pod_line(ORIG_POD, ORIG)
     new = pod_line(NEW_POD, NEW, sc.get("new_pod"))
+    if phase == "changed" and stuck(sc):
+        return pod_line(ORIG_POD, ORIG) + pod_line(NEW_POD, NEW, {"ready": "False",
+                                                                 "reason": "ErrImagePull"})
+    if phase == "restored" and stuck(sc):
+        name, ids = STUCK[sc["stuck"]]
+        return pod_line(name, ORIG, ids=ids)
     if phase == "changed":
         s["changed_reads"] += 1
         old = pod_line(ORIG_POD, ORIG, {"deleting": True}) if s["changed_reads"] == 1 else ""
@@ -159,6 +190,7 @@ def mutate(args: list[str], s: dict, sc: dict) -> tuple[int, str, str]:
         if s["cm"] != ("orig" if apply else "merged"):
             return 1, "", "error: testing value /data/controller_manager_config.yaml failed"
         s["cm"] = "merged" if apply else "edited" if sc.get("cm_drift") else "orig"
+        s["cm_at"] = CM_WRITTEN["merged" if apply else "restored"]
     elif target.startswith("deployment"):
         if fails(s, sc, "restore_deploy_patch_fails"):
             return 1, "", unavailable
@@ -184,6 +216,9 @@ def answer(args: list[str], s: dict, sc: dict) -> tuple[int, str, str]:
         return 0, leak if sc.get("leak") else "", ""
     if "deviceclass" in args or "resourceclaims" in args:
         return 0, "", ""
+    if "configmap" in args and "managedFields" in text:
+        last = s.get("cm_at", CM_WRITTEN["orig"])
+        return 0, "" if sc.get("no_managed_fields") else f"{last} {CM_WRITTEN['orig']}", ""
     if "configmap" in args:
         config = HEAD + (MERGED if s["cm"] == "merged" else MAPPINGS)
         config += "# edited\n" if s["cm"] == "edited" else ""
@@ -200,6 +235,8 @@ def answer(args: list[str], s: dict, sc: dict) -> tuple[int, str, str]:
         holder = {"before": ORIG_POD, "changed": NEW_POD, "restored": BACK_POD}[s["phase"]]
         if s["phase"] == "changed" and sc.get("no_new_rs"):
             holder = ORIG_POD
+        if stuck(sc):
+            holder = ORIG_POD if s["phase"] != "restored" else STUCK[sc["stuck"]][0]
         return 0, sc.get(f"lease_{s['phase']}", holder) + "_e14df692", ""
     if "kueue-image-pull" in args:
         return 0, pull_status(s, sc), ""

@@ -29,6 +29,10 @@ RESTORE_OK=0
 CM_PATCH_ERR=""
 PATCH_TRIES=5
 NEW_HASH=""
+# Set by the restore: the ConfigMap's last write by the API server's clock, and the
+# controller Pods whose container started on the merged text.
+CM_RESTORED_AT=""
+STALE_PODS=""
 DEPLOY_PATCH_ERR=""
 RESTORE_READY=0
 FINISHED=0
@@ -68,14 +72,33 @@ delete_test_objects() {
   fi
 }
 
-# name|pod-template-hash|Ready|node|imageID|deletionTimestamp|waiting reason|waiting message,
-# one controller Pod a line.
+# name|pod-template-hash|Ready|node|imageID|deletionTimestamp|uid|containerID|startedAt|
+# waiting reason|waiting message, one controller Pod a line.
 controller_pods() {
-  kubectl -n "${KNS}" get pods -l control-plane=controller-manager -o jsonpath='{range .items[*]}{.metadata.name}|{.metadata.labels.pod-template-hash}|{.status.conditions[?(@.type=="Ready")].status}|{.spec.nodeName}|{.status.containerStatuses[0].imageID}|{.metadata.deletionTimestamp}|{.status.containerStatuses[0].state.waiting.reason}|{.status.containerStatuses[0].state.waiting.message}{"\n"}{end}' 2>/dev/null
+  kubectl -n "${KNS}" get pods -l control-plane=controller-manager -o jsonpath='{range .items[*]}{.metadata.name}|{.metadata.labels.pod-template-hash}|{.status.conditions[?(@.type=="Ready")].status}|{.spec.nodeName}|{.status.containerStatuses[0].imageID}|{.metadata.deletionTimestamp}|{.metadata.uid}|{.status.containerStatuses[0].containerID}|{.status.containerStatuses[0].state.running.startedAt}|{.status.containerStatuses[0].state.waiting.reason}|{.status.containerStatuses[0].state.waiting.message}{"\n"}{end}' 2>/dev/null
 }
 
 lease_holder() {
   kubectl -n "${KNS}" get lease "${LEASE}" -o jsonpath='{.spec.holderIdentity}' 2>/dev/null
+}
+
+# uid|containerID of each controller container, the identity a restart changes.
+container_keys() {
+  controller_pods | awk -F'|' 'NF {print $7 "|" $8}'
+}
+
+containers() {
+  controller_pods | awk -F'|' 'NF {printf "%s uid %s %s started %s; ", $1, $7, $8, $9}'
+}
+
+# The controller Pods whose container may have read the merged ConfigMap: Kueue mounts it
+# with subPath, which kubelet binds to the current file at each container start. A
+# container is clean if it ran before the change, unrestarted, or started after the restore.
+stale_pods() {
+  controller_pods | awk -F'|' -v at="${CM_RESTORED_AT}" '
+    FILENAME == ARGV[1] { before[$0] = 1; next }
+    NF && !(($7 "|" $8) in before) && !($9 > at) { printf "%s ", $1 }' \
+    "${WORK}/containers-before" -
 }
 
 image_ids() {
@@ -120,7 +143,7 @@ controller_ready() {
     pods="$(controller_pods)"
     holder="$(lease_holder)"
     seen="$(printf '%s\n' "${pods}" | awk -F'|' 'NF {printf "%s %s Ready=%s%s%s; ", $1, $2, $3,
-      ($6 == "" ? "" : " deleting"), ($7 == "" ? "" : " " $7)}')lease ${holder:-unread}"
+      ($6 == "" ? "" : " deleting"), ($10 == "" ? "" : " " $10)}')lease ${holder:-unread}"
     if [ "${seen}" != "${last}" ]; then echo "  $(now) ${seen}"; last="${seen}"; fi
     # The holder identity is <pod name>_<uuid>.
     if printf '%s\n' "${pods}" | awk -F'|' -v want="${want}" -v leader="${holder%%_*}" '
@@ -190,6 +213,19 @@ restore() {
   else
     report FAIL "restore: the controller is not back on ReplicaSet ${ORIG_HASH} alone with the lease after 300s"
   fi
+  if [ "${RESTORE_READY}" -eq 1 ]; then
+    CM_RESTORED_AT="$(kubectl -n "${KNS}" get configmap "${CM}" \
+      -o jsonpath='{.metadata.managedFields[*].time}' 2>/dev/null | tr ' ' '\n' | sort | tail -n 1)"
+    STALE_PODS="$(stale_pods)"
+    echo "  ConfigMap last written ${CM_RESTORED_AT:-unread}; containers: $(containers)"
+    if [ -z "${CM_RESTORED_AT}" ]; then
+      report FAIL "restore: could not read when the ConfigMap was restored"
+    elif [ -n "${STALE_PODS}" ]; then
+      report FAIL "restore: ${STALE_PODS}started its container after the change and before the ConfigMap was restored"
+    else
+      report PASS "restore: every controller container predates the change or started after the ConfigMap was restored"
+    fi
+  fi
   echo "  controller imageID after the restore: $(image_ids)"
   for what in configmap:data deployment:spec; do
     if matches_backup "${what%%:*}" "${what##*:}"; then
@@ -208,7 +244,7 @@ explain_not_restored() {
   echo "  backups: ${BACKUP}/backup-configmap.yaml ${BACKUP}/backup-deployment.yaml"
   echo "  controller Pods, ReplicaSet ${ORIG_HASH} wanted alone:"
   controller_pods | awk -F'|' 'NF {printf "    %s ReplicaSet %s Ready=%s%s%s\n", $1, $2, $3,
-    ($6 == "" ? "" : " deleting"), ($7 == "" ? "" : " waiting " $7 ": " $8)}'
+    ($6 == "" ? "" : " deleting"), ($10 == "" ? "" : " waiting " $10 ": " $11)}'
   echo "  lease ${LEASE} holder: $(lease_holder)"
   if [ -n "${CM_PATCH_ERR}" ]; then
     echo "  Neither patch was applied. The controller reads its configuration only when it"
@@ -227,6 +263,11 @@ explain_not_restored() {
     echo "  answers; watch with:"
     echo "    kubectl -n ${KNS} get pods -l control-plane=controller-manager -w"
     echo "    kubectl -n ${KNS} get lease ${LEASE} -o jsonpath='{.spec.holderIdentity}'"
+  elif [ -n "${STALE_PODS}" ]; then
+    echo "  The ConfigMap was restored at ${CM_RESTORED_AT}, but ${STALE_PODS}started its container"
+    echo "  after the change and before that, so it may run the merged mapping. With the"
+    echo "  ConfigMap restored, delete it; its ReplicaSet starts a Pod on the restored text:"
+    echo "    kubectl -n ${KNS} delete pod ${STALE_PODS}"
   else
     echo "  Both patches were applied and the controller is back on ReplicaSet ${ORIG_HASH}, but"
     echo "  the live objects differ from the backups. The controller reads the ConfigMap only"
@@ -461,6 +502,8 @@ fi
 IMAGE="${IMAGE%% *}"
 ORIG_IDS="$(image_ids)"
 echo "  controller imageID before the change: ${ORIG_IDS:-unread}"
+container_keys >"${WORK}/containers-before"
+echo "  controller containers before the change: $(containers)"
 if [ "${PRE_OK}" -eq 1 ]; then
   NODE="$(controller_pods | awk -F'|' 'NF {print $4; exit}')"
   if ! kubectl create namespace "${NS}" >/dev/null 2>&1; then
