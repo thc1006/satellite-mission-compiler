@@ -5,8 +5,7 @@ that would run inside an ORCHIDE-compatible workflow step. It does NOT
 implement OCI image building, registry push, or deployment.
 
 A ground-side packaging tool would produce a PackageManifest for each
-application, which the mission plan compiler can reference when validating
-workflow steps.
+application. The compiler does not read one yet.
 
 ORCHIDE references:
 - D3.1 §2.4.1.1: "The ORCHIDE SDK must provide the necessary tools for
@@ -89,10 +88,9 @@ class RuntimePreference(BaseModel):
 
 
 class PolicyHints(BaseModel):
-    """Contract for policy constraints that the compiler should enforce.
+    """Contract for application-specific policy constraints.
 
-    These hints inform the OPA policy pack (configs/policies/) about
-    application-specific constraints beyond the mission plan schema.
+    The OPA policy pack (configs/policies/) reads none of these fields yet.
     """
 
     max_execution_seconds: Optional[int] = Field(default=None, ge=0)
@@ -107,10 +105,9 @@ class PackageManifest(BaseModel):
     not how to build one. A real packaging tool (or ORCHIDE's SDK Application
     Builder) would produce this manifest.
 
-    The mission plan compiler can consume PackageManifests to:
-    - Validate that workflow steps reference real, packaged applications
-    - Check runtime preferences against available resource classes
-    - Apply policy hints during plan compilation
+    A future compiler could use it to check that steps name packaged
+    applications, match runtime preferences to resource classes, and apply
+    policy hints. Nothing in src/ reads it today.
     """
 
     identity: ApplicationIdentity
