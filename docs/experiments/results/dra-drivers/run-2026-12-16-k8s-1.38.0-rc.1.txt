@@ -1,0 +1,79 @@
+=== run r17974332823749313 ===
+  namespace=dra-drivers-r17974332823749313
+  compiler commit: 98db60caffb8d09b880e6c5d522a954d89fdab9c
+  working tree   : clean
+  harness sha256 : 84d03886f53a2ea6f93afb163b1e5e4eed88e5ff05e95b6237dbbc02082d0405
+  inputs sha256  : 485dbe75bcac13ee19307653542b7f9d6da39b4553851eca73ea611b1c7e0533
+  harness inputs : sample_gpu_cpu_fallback.yaml 02-resourceclaimtemplates.yaml experiment_env.py 
+  interpreter    : /home/thc1006/.cache/smc-sweep/wt/.venv/bin/python
+  compiler module: /home/thc1006/.cache/smc-sweep/wt/src/orbital_mission_compiler/compiler.py
+=== environment ===
+  opa            : 1.15.1 (/home/thc1006/.cache/smc-tools/opa)
+  kube-apiserver : v1.38.0-rc.1
+  nodes          : thc-ubuntu=v1.38.0-rc.1,containerd://2.4.3,kernel 7.0.0-44-generic,cpu 20 
+  gpu driver     : registry.k8s.io/dra-driver-nvidia/dra-driver-nvidia-gpu:v0.5.1
+  cpu driver     : registry.k8s.io/dra-driver-cpu/dra-driver-cpu:v0.3.1
+  cpu driver chart: dra-driver-cpu-0.3.1
+  cpu driver config: reservedCPUs: 18-19 
+  devices        : dra.cpu:cpudevnuma000{"dra.cpu/cpu":{"value":"18"}}, gpu.nvidia.com:gpu-0{"memory":{"value":"16311Mi"}}, 
+  host GPU       : NVIDIA RTX PRO 2000 Blackwell, GPU-6f688ee8-c24c-1c16-8021-41bc8da67148, 595.112.07
+  host GPU clocks (nvidia-smi -q -d CLOCK, read-only):
+    | GPU 00000000:02:00.0
+    |     Clocks
+    |         Graphics                                       : 180 MHz
+    |         SM                                             : 180 MHz
+    |         Memory                                         : 405 MHz
+    |         Video                                          : 600 MHz
+    |     Applications Clocks
+    |         Graphics                                       : Requested functionality has been deprecated
+    |         Memory                                         : Requested functionality has been deprecated
+    |     Default Applications Clocks
+    |         Graphics                                       : Requested functionality has been deprecated
+    |         Memory                                         : Requested functionality has been deprecated
+    |     Deferred Clocks
+    |         Memory                                         : N/A
+    |     Max Clocks
+    |         Graphics                                       : 3090 MHz
+    |         SM                                             : 3090 MHz
+    |         Memory                                         : 10251 MHz
+    |         Video                                          : 3090 MHz
+    |     Max Customer Boost Clocks
+    |         Graphics                                       : N/A
+    |     SM Clock Samples
+    |         Duration                                       : N/A
+    |         Number of Samples                              : N/A
+    |         Max                                            : N/A
+    |         Min                                            : N/A
+    |         Avg                                            : N/A
+    |     Memory Clock Samples
+    |         Duration                                       : N/A
+    |         Number of Samples                              : N/A
+    |         Max                                            : N/A
+    |         Min                                            : N/A
+    |         Avg                                            : N/A
+    |     Clock Policy
+    |         Auto Boost                                     : N/A
+    |         Auto Boost Default                             : N/A
+    | 
+
+=== preconditions ===
+  gpu.nvidia.com claims already allocated: 0
+  dra.cpu claims already allocated: 0
+
+=== check 1: nvidia-smi in a gpu.nvidia.com claim ===
+  claim: gpu.nvidia.com gpu-0
+  ResourceSlice uuid of that device: GPU-6f688ee8-c24c-1c16-8021-41bc8da67148
+  nvidia-smi: GPU 0: NVIDIA RTX PRO 2000 Blackwell (UUID: GPU-6f688ee8-c24c-1c16-8021-41bc8da67148)
+PASS: check 1: nvidia-smi sees the GPU the claim was allocated
+=== check 2: CPU pinning by dra.cpu claims ===
+  fallback-1 gpu.nvidia.com gpu-0  | start 0-17 | now 2-17
+  fallback-2 dra.cpu cpudevnuma000 {"dra.cpu/cpu":"1"} | start 0 | now 0
+  exactly-cpu dra.cpu cpudevnuma000 {"dra.cpu/cpu":"1"} | start 1 | now 1
+  FailedPrepareDynamicResources events: 0
+PASS: check 2: the fallback template gave the GPU, then dra.cpu with dra.cpu/cpu=1
+PASS: check 2: each dra.cpu Pod is pinned to one CPU of its own, consuming dra.cpu/cpu=1
+PASS: check 2: the GPU Pod's CPU set no longer has either pinned CPU
+PASS: check 2: no FailedPrepareDynamicResources
+
+PASS: 5  FAIL: 0
+RESULT: PASS

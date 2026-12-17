@@ -1,0 +1,156 @@
+# Round-2 pre-release runs. Each pass condition is written here before its run,
+# and before any trial run of its harness. Times are UTC.
+# Stack for every entry: one node (thc-ubuntu), one GPU (RTX PRO 2000 Blackwell),
+# one NUMA node; k8s v1.38.0-rc.1, Kueue v0.21.1, Argo Workflows v4.1.7, NVIDIA DRA
+# driver chart 0.5.1, dra-driver-cpu chart 0.3.1 (reservedCPUs 18-19). Each harness
+# also checks, before it creates anything, that no ResourceClaim holds the GPU or a
+# dra.cpu device.
+
+E5 live-cluster (written 2026-12-13T12:14:00Z, before the run)
+  Run: python scripts/run_experiments.py --only live-cluster, three times, each from
+  a clean tree at the same commit.
+  Pass: each of the 3 runs prints RESULT: PASS with PASS: 12 FAIL: 0, its "Argo
+  Workflow completed" line reports 3/3 Pod nodes Succeeded for the three-step
+  validation_live_cluster.yaml plan, and its Kueue Job is admitted (Workload found
+  by job UID) and completes. 3/3 runs must pass.
+  Earlier: validate_live.log (2026-12-12, dirty tree, not via the runner) PASS 12.
+
+E7b dra-quota-cascade-compiler (written 2026-12-13T12:14:00Z, before the run)
+  Run: python scripts/run_experiments.py --only dra-quota-cascade-compiler
+  (JOB_SOURCE=compiler, REPS=5, then 1 control round).
+  Jobs: render-kueue of configs/mission_plans/validation_gpu_real.yaml with the
+  run's namespace and dra-paper-lq; the rendered Job (generateName) is created
+  twice per round; its claim template is the rendered `exactly` gpu.nvidia.com one.
+  Queue: dra-paper-test/01 (dra.gpu.nvidia.com nominalQuota 1).
+  Pass: in each of the 5 rounds both Workloads are charged dra.gpu.nvidia.com=1,
+  at most one Workload holds quota at any watched moment, the second Job's
+  admission is not before the first Job's completion (API timestamps, whole
+  seconds) and is after it (watch times, ms), and each Job's log has the line
+  "[gpu-detect] PATH=GPU". Control round (GPU quota 2): both Workloads hold quota at
+  once and the second is admitted before the first completes. RESULT: PASS. The
+  gap distribution (n=5, min/median/max, API and watch) is reported.
+  Round 1 with the hand-written 03-jobs.yaml (dra-quota-cascade-08f26ff.txt):
+  API gap 1 s and watch gap 1.009-1.010 s in every round.
+
+E9 kueue-compiled-jobs (written 2026-12-13T12:14:00Z, before the run)
+  Run: python scripts/run_experiments.py --only kueue-compiled-jobs.
+  Every plan in configs/mission_plans/ is rendered with render-kueue (default
+  flags, the run's namespace and LocalQueue). demo_gpu_no_fallback.yaml must be
+  refused by the policy gate (non-zero exit, no file). Every rendered Job is
+  created on its own, in turn, into a run-specific ClusterQueue covering cpu 8,
+  memory 16Gi, dra.gpu.nvidia.com 1 and xilinx.com/fpga 1.
+  Pass: every Job's Workload, found by job UID, is Admitted=True within 60 s; a Job
+  with a gpu.nvidia.com claim is charged dra.gpu.nvidia.com=1; the FPGA Job is
+  charged xilinx.com/fpga=1; every Job is charged cpu=1 and no device it did not
+  ask for. The sample images (ghcr.io/example/*) do not exist, so admission is the
+  criterion; each Job is deleted with its Pod before the next is created and the
+  Pod's last state is printed. RESULT: PASS.
+
+E11 argo-gpu-real (written 2026-12-13T12:14:00Z, before the run)
+  Run: python scripts/run_experiments.py --only argo-gpu-real (ARMS=free).
+  render-argo --dra-fallback --service-account orbital-workflow-runner --argo-lint
+  on validation_gpu_real.yaml; the bundle is created with kubectl create -f in a
+  run-specific namespace holding the Argo executor RBAC.
+  Pass: precondition GPU free; the Workflow Succeeded with 3/3 Pod nodes Succeeded;
+  the gpu-detect Pod's claim (firstAvailable) was allocated on driver
+  gpu.nvidia.com; its log has "[gpu-detect] PATH=GPU" and nvidia-smi output naming
+  the allocated device's productName and PCI bus (from its ResourceSlice).
+  RESULT: PASS. Differences from paper/experiment-gpu-real.txt (2026-04-04: RTX
+  5080, 16303 MiB, driver 580.126.09, CUDA 13.0, DRA claim added by hand) are
+  listed; the compiler now writes the claim.
+
+E10 argo-dra-fallback (written 2026-12-13T12:14:00Z, before the run)
+  Run: python scripts/run_experiments.py --only argo-dra-fallback (ARMS="free held").
+  Same render and kubectl create -f as E11, twice. Arm "free": as E11 (claim on
+  gpu.nvidia.com, PATH=GPU). Arm "held": a Pod with an `exactly` gpu.nvidia.com
+  claim is Ready and its claim allocated on gpu.nvidia.com before the bundle is
+  created; the gpu-detect claim is allocated on driver dra.cpu with consumed
+  capacity dra.cpu/cpu=1, its log has "[gpu-detect] PATH=CPU-FALLBACK (no GPU
+  device)". Both arms: Workflow Succeeded, 3/3 Pod nodes Succeeded,
+  spec.serviceAccountName orbital-workflow-runner. RESULT: PASS.
+
+E13 kueue-quota-gating (written 2026-12-13T12:14:00Z, before the run)
+  Claim restated (paper LC-5) as quota gating: under a ClusterQueue CPU quota of 4,
+  two Jobs of 3 CPUs each; the first is admitted, the second stays suspended and is
+  admitted about 1 s after the first finishes. Replicated on stack k8s
+  v1.38.0-rc.1 / Kueue v0.21.1; not evidence for the 2026-04 run on Kueue v0.17.0.
+  Run: python scripts/run_experiments.py --only kueue-quota-gating
+  (JOB_SOURCE=library, REPS=5, then 1 control round).
+  Jobs: render_kueue_job(cpu_request="3") from the library on
+  priority-ordering/plan-high.yaml (priority 90) and plan-low.yaml (priority 50),
+  created in that order. No --priority-class: no WorkloadPriorityClass is used,
+  and the transcript prints each Workload's spec.priority and priorityClassName.
+  Queue: dra-paper-test/01 (cpu nominalQuota 4).
+  Pass: in each of the 5 rounds both Workloads are charged cpu=3, at most one holds
+  quota at any watched moment, the second Job's spec.suspend stays true until the
+  first Job completes, the second admission is after the first completion (API
+  not before, watch after), and the watch gap is at most 2.0 s. Control round (cpu
+  quota 6): both hold quota at once, second admitted before the first completes.
+  RESULT: PASS. Reported: gap distribution (n=5) and how many rounds are within
+  1.0 s, which decides whether "within 1 s" holds as written.
+
+E14 server-dry-run (written 2026-12-13T12:14:00Z, before the run)
+  Run: python scripts/run_experiments.py --only server-dry-run.
+  For every plan the policy gate accepts: render-argo (default), render-argo
+  --dra-fallback --service-account orbital-workflow-runner, render-argo
+  --dra-fallback --argo-resource-claims, render-kueue (default), render-kueue
+  --dra-fallback, render-kueue --priority-class --emit-priority-classes. Every
+  document is sent with kubectl create --dry-run=server into a run-specific
+  namespace.
+  Pass: every document accepted; the transcript counts documents per kind and
+  render mode, and states which Workflow CRD schema is installed (full or
+  preserve-unknown-fields). Prerequisites are listed from what the run checked:
+  the namespace (one Workflow sent to a namespace that does not exist must be
+  rejected NotFound), the CRDs and served versions (workflows.argoproj.io,
+  workloadpriorityclasses.kueue.x-k8s.io, resource.k8s.io/v1), and Kueue's Job
+  webhook. RESULT: PASS.
+
+E15 kueue-demo (written 2026-12-13T12:14:00Z, before the run)
+  kueue_integration_smoke.sh already finds the Workload by job UID (commit 5e3c3ec,
+  fix/smoke-scripts); this is checked before the run, not changed.
+  Run: python scripts/run_experiments.py --only kueue-demo.
+  Pass: kubectl diff of the objects kueue_demo_apply.sh applies is printed first,
+  and every object it creates that did not exist is deleted on exit;
+  kueue_demo_apply.sh exits 0; kueue_integration_smoke.sh (default plan
+  sample_gpu_cpu_fallback.yaml) exits 0 having printed its Workload admitted;
+  05-sample-job-cpu: Workload (by job UID) Admitted, charged cpu=1, Job Complete
+  within 120 s; 06-sample-job-gpu: Workload Admitted, charged nvidia.com/gpu=1.
+  Whether 06's Pod runs (the gpu.nvidia.com DeviceClass declares
+  extendedResourceName nvidia.com/gpu) is recorded with the Pod's state; if 06 is
+  not admitted, the Workload conditions are recorded as the reason. RESULT: PASS.
+
+argo-lint-unparseable (offline; written 2026-12-13T12:14:00Z, before the run)
+  Run: python scripts/run_experiments.py --only argo-lint-unparseable.
+  argo CLI v4.1.7, argo lint --offline on: (a) a directory holding only a file
+  that is not valid YAML, (b) that file beside a valid rendered Workflow, (c) the
+  file named alone. Exit code and output of each are printed, then render-argo
+  --argo-lint into a directory holding the file.
+  Reading fixed in advance: CHANGELOG says "argo lint logs it and carries on,
+  exiting 0 as long as anything else in the target lints ... Measured on v4.0.1,
+  v4.0.8 and v4.1.7". (b) exiting 0 supports it for v4.1.7; any other exit code
+  means the CHANGELOG line is wrong for v4.1.7 and is corrected. The compiler gate
+  must exit 1 with status lint-failed either way. RESULT: PASS means the gate
+  verdict held; (a)-(c) are recorded as observed.
+
+E15 amendment (written 2026-12-14T05:12:00Z, after two trial runs of the uncommitted harness,
+before the recorded run). The condition above is kept as written; these replace its 06 part.
+  Trial 1: 06-sample-job-gpu.yaml as committed is refused by the API server: "spec.template.
+  spec.containers[0].resources.limits: Required value: Limit must be set for non
+  overcommitable resources". It cannot apply on any cluster. A separate commit adds
+  limits nvidia.com/gpu: "1".
+  Trial 2 (with the limit): Admitted, charged {"cpu":"1","dra.gpu.nvidia.com":"1",
+  "memory":"256Mi"}, not nvidia.com/gpu; the Pod got an "extended-resources" ResourceClaim
+  and the Job completed. So the original "charged nvidia.com/gpu=1" was wrong about Kueue.
+  Amended 06 pass: Workload Admitted, charged dra.gpu.nvidia.com=1 and no nvidia.com/gpu;
+  Job completion and the Pod's extendedResourceClaimStatus recorded.
+  Also: kubectl apply in kueue_demo_apply.sh adds the last-applied annotation to the 7 demo
+  objects created without it; the harness removes it again on exit (spec unchanged, diff
+  empty). The first trial's annotations were removed by hand at 05:05Z.
+
+Reruns after the PR #106 review (written 2026-12-15T10:20:37Z, before the runs)
+  kueue-demo, kueue-compiled-jobs, server-dry-run at 4166333, through run_experiments.py
+  --only. Pass conditions as E15 (with its 06 amendment), E9 and E14 above. New in the
+  harnesses, also required: kueue-demo stops with nothing applied if a pre-existing demo
+  object cannot be read or differs from its manifest (on this cluster none should; kubectl
+  diff was empty before); the denied plan counts only with a CLI report of status "denied"
+  and violations; the schema probe needs the error to name spec.templates[0].notAField.

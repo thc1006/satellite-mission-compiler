@@ -1,0 +1,164 @@
+# Round-3 runs: every experiment again, on one commit. Written before any of these
+# runs and committed at 2026-12-16T14:40:28Z; times are UTC.
+# Commit 98db60c (main after #111), a clean worktree, each experiment through
+# `python scripts/run_experiments.py --only NAME`, one invocation each, in the order
+# below, by a sweep script kept outside the repository (sha256 1b84fe01bd210f9d).
+# A result the runner files is moved out of the tree after its run, so the next run
+# starts from a clean tree.
+# Stack as in round-2.txt: k8s v1.38.0-rc.1, Kueue v0.21.1, Argo Workflows v4.1.7,
+# NVIDIA DRA driver chart 0.5.1, dra-driver-cpu chart 0.3.1 (reservedCPUs 18-19).
+# opa 1.15.1 and argo CLI v4.1.7 from ~/.cache/smc-tools; argo CLI v4.0.1 (release
+# checksum verified) only for argo-resource-claims. Kubernetes v1.38.0 was not
+# released when this was written; a run on it gets its own entry.
+# New since rounds 1 and 2: every harness that renders passes --policy-engine opa and
+# prints an "opa" line with the version and binary path. A pass below also needs
+# that line to name opa 1.15.1.
+#
+# The sweep stops before the next run if a run exits 3 (cleanup failed), times out
+# or is interrupted; if the tree is not clean; or if the namespaces, a cluster-scoped
+# Kueue or DRA object, the ResourceClaims, or the Kueue ConfigMap data or controller
+# Deployment spec differ from a snapshot taken before the first run. It also stops
+# after an E17 run or its dra-unified check that is not ok. A failed or uncitable
+# run that leaves the cluster as it found it is recorded and the sweep goes on.
+
+E4 scaling, ablation, policy-engines (record only)
+  Run first, under `taskset -c 2-7`, with nothing else from the sweep running.
+  scaling: sizes 10,50,100,500,1000, 30 timed iterations after 3 warm-up iterations
+  (the runner's args). policy-engines: harness defaults, 3 warm-up calls. ablation:
+  harness defaults, no warm-up.
+  Pass: none. Each transcript must read "dra.cpu claims : 0 allocated (before
+  timing)"; a run that reads otherwise is recorded and not compared. Values are
+  compared with the 878723f runs (no warm-up) and the paper's tables, and every
+  difference is listed, not forced to match.
+
+E1/E2 offline-checks
+  Run: --only offline-checks (Python 3.12, 3.13, 3.14, 3.15; umask 0002 and 0022).
+  Pass: RESULT: PASS. pytest passes in all 8 runs; make demo-phase2, render-samples
+  and compile-sample exit 0; the OPA smoke denies demo_gpu_no_fallback.yaml for
+  OMP-004 alone and allows every other plan; the Argo smoke lints every plan's
+  render; git status at the end equals git status at the start.
+  Reading: the kubectl parity tests ran, not skipped, in all 8 runs (24 each at
+  812e089). Trial at 812e089, not filed: PASS 42, FAIL 0, 1212 passed per run.
+
+mcp-agent-demo
+  Run: --only mcp-agent-demo. The demo prints no verdict line.
+  Pass: exit 0. Reading: validate_plan reports the OMP-004 violation for
+  demo_gpu_no_fallback.yaml, the corrected plan passes, compile and render return
+  artifacts. Tool outputs are recorded as printed.
+
+argo-lint-unparseable
+  As in round-2.txt, plus the opa line.
+
+E14 server-dry-run
+  As in round-2.txt, with the 4166333 addition (the schema probe's error names
+  spec.templates[0].notAField). Reading: 91 renders through opa, as with the stub.
+
+E5 live-cluster, three runs
+  As in round-2.txt: 3/3 runs print PASS: 12 FAIL: 0 and RESULT: PASS.
+
+E15 kueue-demo
+  As in round-2.txt with the E15 amendment and the 4166333 addition.
+
+E9 kueue-compiled-jobs
+  As in round-2.txt, with the 4166333 addition. The line naming the engine behind
+  the demo_gpu_no_fallback.yaml denial must name opa.
+
+E6 kueue-priority
+  As in round-1.txt (REPS=5). It now renders through opa instead of the baseline
+  engine. Reading: priority arm HIGH first 5/5 and control arm HIGH first 0/5, as at
+  2a95cf8.
+
+kueue-missing-priority-class (new; so far run only against a stub kubectl)
+  Run: --only kueue-missing-priority-class (REPS=3, OBSERVE=90, LIMIT=2).
+  Pass, in each of the 3 rounds: the API server accepts a CPU-only Job whose
+  kueue.x-k8s.io/priority-class names a WorkloadPriorityClass that does not exist;
+  for 90 s no Workload exists for it, the Job stays suspended and a
+  WorkloadPriorityClassNotFound event is recorded; once the class (value 100) is
+  created, the Workload's creationTimestamp is at most 2 s after the class's (whole
+  seconds), it has priority 100 from the class, and it is admitted. 9 checks, RESULT:
+  PASS. The CreatedWorkload event's eventTime is recorded, not judged.
+
+argo-resource-claims (new; run with the real CLIs, against a stub kubectl only)
+  Run: ARGO_V401=<the v4.0.1 CLI> --only argo-resource-claims.
+  Pass: argo v4.1.7 `lint --offline` passes both claim shapes (podSpecPatch and
+  --argo-resource-claims); v4.0.1 passes the podSpecPatch bundle and rejects the
+  template resourceClaims field as unknown; kubectl create --dry-run=server
+  --validate=strict accepts both bundles in a run-named namespace and returns the
+  claim as sent. 6 checks, RESULT: PASS.
+
+E18 dra-drivers
+  As in round-1.txt; the comparison is with dra-drivers-08f26ff.txt.
+
+E7 dra-quota-cascade, E7b dra-quota-cascade-compiler, E13 kueue-quota-gating
+  As in round-1.txt (E7) and round-2.txt (E7b, E13). E13 also reports how many of
+  the 5 gaps are within 1.0 s.
+
+E11 argo-gpu-real, E10 argo-dra-fallback
+  As in round-2.txt.
+
+E8 dra-unified
+  As in round-1.txt, with demo 3 QuotaReserved=False and reason
+  DRAResourcesUnresolved.
+
+E17 kueue-merged-mapping, three runs, each followed by dra-unified (owner approved
+for this sweep on 2026-12-16)
+  Each run: KUEUE_BACKUP_DIR=<a new empty directory> --only kueue-merged-mapping,
+  then --only dra-unified. Change, restore, pass condition and reading as in
+  round-1.txt (E17 and E8-after-E17); the restore returns the controller template's
+  restartedAt annotation to the value the harness backed up in that run.
+  Reading across the 3 runs: each probe is expected to give the same outcome in all
+  3 (at f24cd4f: admitted in A and B, charged dra.accelerator=1 once, Pod on
+  gpu.nvidia.com in A and on dra.cpu in B). A run that differs is reported with its
+  transcript, not dropped.
+
+Amendment (written before run 14, committed at 2026-12-16T14:56:23Z)
+  The sweep stopped before run 14 (kueue-missing-priority-class) by its own rule:
+  namespace prio-r17974326413703011 was in the cluster but not in the starting
+  snapshot. The E6 harness had deleted it with --wait=false at 14:53:34Z, the
+  second the snapshot was read; it was gone at 14:54:18Z, and the snapshot then
+  equalled the starting one. E6 itself reported PASS 22, cleanup included.
+  The sweep script now waits up to 300 s for the snapshot to match before it
+  calls a difference a leak, and can resume at a given run against the starting
+  snapshot (sha256 81cc48f8683d77a7). It resumes at run 14; runs 1 to 13 stand as run. Pass
+  conditions are unchanged.
+
+Amendment 2 (written before the resumed run 23, committed at 2026-12-16T23:30:44Z)
+  Run 23, the first E17 run, failed before either probe: after the merged
+  mapping was applied, the new controller Pod could not pull
+  registry.k8s.io/kueue/kueue:v0.21.1 (the Deployment's imagePullPolicy is
+  Always; the registry answered "Service Unavailable", per the kubelet log). The
+  harness then restored the backup and its three restore checks passed; the
+  sweep stopped by its E17 rule, and the cluster snapshot equalled the starting
+  one. The registry answered normally again at 23:30Z. The failed run's transcript
+  and backup are kept under *.image-pull-failed and are not a result. The sweep
+  resumes at run 23 (E17 runs 1 to 3, each with its dra-unified check) with the
+  same script and pass conditions. Kubernetes v1.38.0 was released at
+  2026-12-16T16:26Z, during this sweep; the host stays on v1.38.0-rc.1 for it.
+
+Amendment 3 (written before the resumed run 24, committed at 2026-12-16T23:35:57Z)
+  The resumed run 23, E17 run 1, reached both probes. Probe A: admitted, charged
+  dra.accelerator=1, Pod on gpu.nvidia.com, ClusterQueue usage dra.accelerator=1.
+  Probe B: admitted, charged dra.accelerator=1, Pod on dra.cpu with
+  dra.cpu/cpu=1, but the ClusterQueue usage read after the Pod was Ready was 0
+  for every resource, so the harness failed the probe (RESULT: FAIL, PASS 5,
+  FAIL 1). Its restore checks passed and the cluster snapshot equalled the
+  starting one. This run is a result and is filed as one; it is not rerun.
+  The sweep stopped by its E17 rule, which exists for a config left unrestored;
+  that did not happen, so the sweep resumes at run 24 (dra-unified after E17
+  run 1, then E17 runs 2 and 3 with their checks). The script now treats a run
+  skipped on resume as already judged (sha256 8a84eafed184b8be). Pass conditions unchanged;
+  the reading across the three runs reports each probe's outcome per run.
+
+Amendment 4 (written after run 25, committed at 2026-12-16T23:39:17Z): E17 runs 2 and 3 withheld
+  Run 24 (dra-unified after E17 run 1) passed, with demo 3 QuotaReserved=False
+  and reason DRAResourcesUnresolved. Before run 25 started, a file was put in
+  its backup directory so that the E17 harness refused at its preconditions;
+  run 25 reports "preconditions not met; nothing was changed", and the sweep
+  stopped there. Reasons, from the review of this sweep: the Kueue Deployment
+  pulls its image on every rollout, so a registry failure during a restore
+  would leave the merged-mapping controller running while the ConfigMap and
+  Deployment spec, which the restore checks compare, already match the backup;
+  and probe B reads ClusterQueue usage once, racing a 20 s Job. The harness is
+  to check the image pull before the change, the restored ReplicaSet and lease
+  holder after it, and poll the usage; E17 then runs three times on the GA
+  stack under a new entry. Round 3 has one E17 result, run 23, as recorded.

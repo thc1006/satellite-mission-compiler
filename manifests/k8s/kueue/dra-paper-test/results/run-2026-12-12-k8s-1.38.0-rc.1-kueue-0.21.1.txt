@@ -1,0 +1,64 @@
+=== run r17970825352293310 ===
+  namespace=dra-paper-r17970825352293310 clusterQueue=dra-paper-cq-r17970825352293310 rounds=5+1 control
+  compiler commit: 08f26ffd1614f7c2a32e91ce53138cf1c0e783da
+  working tree   : clean
+  harness sha256 : 0e3c35c75636e20fb29f58fd59a012f2cee63bb529d0ad93e044e4bc436d1e68
+  inputs sha256  : b29cd73b25150954e192ea1e1111ae11a83129eb68e8bad45310f912e85b28d0
+  harness inputs : 01-namespace-and-queue.yaml 02-resourceclaimtemplate.yaml 03-jobs.yaml 
+  interpreter    : /home/thc1006/dev/satellite-mission-compiler/.claude/worktrees/agent-a7ab737f898bf202c/.venv/bin/python3
+  compiler module: /home/thc1006/dev/satellite-mission-compiler/.claude/worktrees/agent-a7ab737f898bf202c/src/orbital_mission_compiler/compiler.py
+=== environment ===
+  kubectl client : v1.38.0-rc.1
+  kube-apiserver : v1.38.0-rc.1
+  nodes          : thc-ubuntu=v1.38.0-rc.1 
+  kueue image    : registry.k8s.io/kueue/kueue:v0.21.1
+  gpu driver     : registry.k8s.io/dra-driver-nvidia/dra-driver-nvidia-gpu:v0.5.1
+  devices        : dra.cpu:cpudevnuma000, gpu.nvidia.com:gpu-0, 
+
+=== preconditions ===
+  deviceClassMappings: dra.gpu.nvidia.com=gpu.nvidia.com dra.cpu=dra.cpu
+  GPU claims already allocated: 0
+
+=== round 1/5: dra.gpu.nvidia.com quota 1 ===
+  dra-paper-job-1: dra.gpu.nvidia.com=1, admitted 2026-12-12T13:35:38Z, completed 2026-12-12T13:36:11Z (watch: admitted +0.014s, completed +33.128s)
+  dra-paper-job-2: dra.gpu.nvidia.com=1, admitted 2026-12-12T13:36:12Z, completed 2026-12-12T13:36:45Z (watch: admitted +34.137s, completed +67.184s)
+  most Workloads holding quota at once (watch): 1
+  second admission minus first completion: API 1s, watch 1.009s
+PASS: round 1: admitted one at a time, the second after the first completed
+=== round 2/5: dra.gpu.nvidia.com quota 1 ===
+  dra-paper-job-1: dra.gpu.nvidia.com=1, admitted 2026-12-12T13:36:50Z, completed 2026-12-12T13:37:23Z (watch: admitted +0.010s, completed +32.717s)
+  dra-paper-job-2: dra.gpu.nvidia.com=1, admitted 2026-12-12T13:37:24Z, completed 2026-12-12T13:37:57Z (watch: admitted +33.727s, completed +66.764s)
+  most Workloads holding quota at once (watch): 1
+  second admission minus first completion: API 1s, watch 1.010s
+PASS: round 2: admitted one at a time, the second after the first completed
+=== round 3/5: dra.gpu.nvidia.com quota 1 ===
+  dra-paper-job-1: dra.gpu.nvidia.com=1, admitted 2026-12-12T13:38:02Z, completed 2026-12-12T13:38:35Z (watch: admitted +0.009s, completed +32.723s)
+  dra-paper-job-2: dra.gpu.nvidia.com=1, admitted 2026-12-12T13:38:36Z, completed 2026-12-12T13:39:09Z (watch: admitted +33.732s, completed +66.776s)
+  most Workloads holding quota at once (watch): 1
+  second admission minus first completion: API 1s, watch 1.009s
+PASS: round 3: admitted one at a time, the second after the first completed
+=== round 4/5: dra.gpu.nvidia.com quota 1 ===
+  dra-paper-job-1: dra.gpu.nvidia.com=1, admitted 2026-12-12T13:39:15Z, completed 2026-12-12T13:39:47Z (watch: admitted +0.009s, completed +32.717s)
+  dra-paper-job-2: dra.gpu.nvidia.com=1, admitted 2026-12-12T13:39:48Z, completed 2026-12-12T13:40:21Z (watch: admitted +33.726s, completed +66.768s)
+  most Workloads holding quota at once (watch): 1
+  second admission minus first completion: API 1s, watch 1.009s
+PASS: round 4: admitted one at a time, the second after the first completed
+=== round 5/5: dra.gpu.nvidia.com quota 1 ===
+  dra-paper-job-1: dra.gpu.nvidia.com=1, admitted 2026-12-12T13:40:27Z, completed 2026-12-12T13:40:59Z (watch: admitted +0.011s, completed +32.720s)
+  dra-paper-job-2: dra.gpu.nvidia.com=1, admitted 2026-12-12T13:41:00Z, completed 2026-12-12T13:41:33Z (watch: admitted +33.730s, completed +66.774s)
+  most Workloads holding quota at once (watch): 1
+  second admission minus first completion: API 1s, watch 1.010s
+PASS: round 5: admitted one at a time, the second after the first completed
+=== control: dra.gpu.nvidia.com quota 2 ===
+  dra-paper-job-1: dra.gpu.nvidia.com=1, admitted 2026-12-12T13:41:39Z, completed 2026-12-12T13:42:11Z (watch: admitted +0.007s, completed +32.688s)
+  dra-paper-job-2: dra.gpu.nvidia.com=1, admitted 2026-12-12T13:41:39Z, completed 2026-12-12T13:42:44Z (watch: admitted +0.008s, completed +64.735s)
+  most Workloads holding quota at once (watch): 2
+  second admission minus first completion: API -32s, watch -32.680s
+PASS: control: both admitted before the first completed
+
+=== gaps over 5 rounds (second admission minus first completion) ===
+  API, s  : n=5 min=1 median=1 max=1  [1 1 1 1 1]
+  watch, s: n=5 min=1.009 median=1.009 max=1.01  [1.009 1.010 1.009 1.009 1.010]
+
+PASS: 6  FAIL: 0
+RESULT: PASS

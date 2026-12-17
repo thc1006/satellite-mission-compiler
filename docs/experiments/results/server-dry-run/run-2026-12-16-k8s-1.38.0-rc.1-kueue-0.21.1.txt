@@ -1,0 +1,60 @@
+=== run r17974322673670403 ===
+  namespace=dry-run-r17974322673670403 modes=argo argo-dra argo-dra-claims kueue kueue-dra kueue-priority
+  compiler commit: 98db60caffb8d09b880e6c5d522a954d89fdab9c
+  working tree   : clean
+  harness sha256 : e791c455a12ef2a624b1bdf70bf029f1a795615dd974f575c32b2647bda6c48b
+  inputs sha256  : 7c02e8e460b24cf67b72249fd2bb8f4a8bd2e42882eee734e8bfd2815abb04a3
+  harness inputs : demo_gpu_fallback_fixed.yaml demo_gpu_no_fallback.yaml sample_download_only.yaml sample_fpga_signal.yaml sample_gpu_cpu_fallback.yaml sample_high_priority_gpu.yaml sample_maritime_surveillance.yaml sample_minimal_cpu.yaml sample_multi_instrument.yaml sample_multi_orbit.yaml sample_ocean_land_mixed.yaml sample_orchide_format.yaml sample_parallel_services.yaml validation_gpu_real.yaml validation_live_cluster.yaml experiment_env.py 
+  interpreter    : /home/thc1006/.cache/smc-sweep/wt/.venv/bin/python
+  compiler module: /home/thc1006/.cache/smc-sweep/wt/src/orbital_mission_compiler/compiler.py
+=== environment ===
+  kubectl client : v1.38.0-rc.1
+  kube-apiserver : v1.38.0-rc.1
+  nodes          : thc-ubuntu=v1.38.0-rc.1, containerd://2.4.3, kernel 7.0.0-44-generic, Ubuntu 26.04.1 LTS, cpu 20
+  scope          : one node, one GPU, one NUMA node
+  runc           : /usr/local/libexec/runc/v1.6.0/runc: runc version 1.6.0
+  kueue image    : registry.k8s.io/kueue/kueue:v0.21.1
+  kueue args     : --config=/controller_manager_config.yaml --zap-log-level=2
+  kueue deviceClassMappings: dra.gpu.nvidia.com=gpu.nvidia.com dra.cpu=dra.cpu
+  argo controller: argo-server=quay.io/argoproj/argocli:v4.1.7 workflow-controller=quay.io/argoproj/workflow-controller:v4.1.7
+  gpu DRA driver : registry.k8s.io/dra-driver-nvidia/dra-driver-nvidia-gpu:v0.5.1, chart dra-driver-nvidia-gpu-0.5.1, values {"gpuResourcesEnabledOverride":true,"resources":{"computeDomains":{"enabled":false}}}
+  cpu DRA driver : registry.k8s.io/dra-driver-cpu/dra-driver-cpu:v0.3.1, chart dra-driver-cpu-0.3.1, values {"driverConfig":{"reservedCPUs":"18-19"}}
+  devices        : dra.cpu:cpudevnuma000 gpu.nvidia.com:gpu-0
+  GPU driver     : NVIDIA RTX PRO 2000 Blackwell, GPU-6f688ee8-c24c-1c16-8021-41bc8da67148, 595.112.07, 180 MHz, 3090 MHz, 405 MHz, 10251 MHz
+  opa            : 1.15.1 (/home/thc1006/.cache/smc-tools/opa)
+
+=== prerequisites on this cluster ===
+  CRD workflows.argoproj.io: served v1alpha1
+  CRD workloadpriorityclasses.kueue.x-k8s.io: served v1beta2
+  Workflow CRD schema: full (44 spec properties)
+  resource.k8s.io/v1 served: yes
+  Kueue Job webhooks: mjob.kb.io vjob.kb.io 
+  missing namespace: Error from server (NotFound): error when creating "/tmp/tmp.6lg041hHJ6/probe/validation-live-ship-detection-2026-04-02t23-00-00z.yaml": namespaces "absent-r17974322673670403" not found
+PASS: the namespace is a prerequisite: a dry run into a missing one is rejected
+  unknown field: Error from server (BadRequest): error when creating "/tmp/tmp.6lg041hHJ6/bogus.yaml": Workflow in version "v1alpha1" cannot be handled as a Workflow: strict decoding error: unknown field "spec.templates[0].notAField"
+PASS: the dry run checks Workflow fields against the CRD schema
+
+=== documents per render mode and kind ===
+  1 argo denied-by-policy
+  1 argo-dra-claims denied-by-policy
+  10 argo-dra-claims ResourceClaimTemplate accepted
+  21 argo-dra-claims Workflow accepted
+  1 argo-dra denied-by-policy
+  10 argo-dra ResourceClaimTemplate accepted
+  21 argo-dra Workflow accepted
+  21 argo Workflow accepted
+  1 kueue denied-by-policy
+  1 kueue-dra denied-by-policy
+  21 kueue-dra Job accepted
+  20 kueue-dra ResourceClaimTemplate accepted
+  21 kueue Job accepted
+  1 kueue-priority denied-by-policy
+  21 kueue-priority Job accepted
+  10 kueue-priority ResourceClaimTemplate accepted
+  56 kueue-priority WorkloadPriorityClass accepted
+  10 kueue ResourceClaimTemplate accepted
+PASS: all 242 rendered documents accepted by the API server (dry run)
+PASS: demo_gpu_no_fallback.yaml: denied by the policy gate in every mode, nothing to send
+
+PASS: 4  FAIL: 0
+RESULT: PASS
