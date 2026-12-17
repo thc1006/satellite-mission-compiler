@@ -42,6 +42,50 @@ print(f"{detail}; kubectl parity: {parity['ran']} ran, {parity['skipped']} skipp
 PY
 }
 
+# $1 a junit XML file: "node id (reason)" for each skipped or xfailed test, sorted. Node ids
+# are rebuilt from the .py files under the working directory: run from the repository root.
+junit_skipped() {
+  "${PYTHON_BIN}" - "$1" <<'PY' 2>/dev/null
+import ast, os, sys, xml.etree.ElementTree as ET
+# Dotted name -> path, so a directory with a dot in its name still maps to its file.
+files = {}
+for root, dirs, names in os.walk("."):
+    dirs[:] = sorted(d for d in dirs if not d.startswith(".") and d != "__pycache__")
+    for name in sorted(names):
+        if name.endswith(".py"):
+            path = os.path.relpath(os.path.join(root, name))
+            files.setdefault(path[:-3].replace(os.sep, "."), path)
+lines = []
+for case in ET.parse(sys.argv[1]).iter("testcase"):
+    skip = next((c for c in case if c.tag == "skipped"), None)
+    if skip is None:
+        continue
+    # junitxml writes tests/a.py::C::t as classname "tests.a.C", name "t", and a
+    # module skipped at collection as classname "", name "tests.a".
+    dotted, rest = case.get("classname"), [case.get("name", "")]
+    if not dotted:
+        dotted, rest = rest[0], []
+    parts = dotted.split(".")
+    node = "::".join([dotted, *rest])
+    for k in range(len(parts), 0, -1):
+        if ".".join(parts[:k]) in files:
+            node = "::".join([files[".".join(parts[:k])], *parts[k:], *rest])
+            break
+    reason = skip.get("message", "")
+    if reason == "collection skipped":
+        # The text is repr((path, line, "Skipped: reason")).
+        try:
+            reason = ast.literal_eval(skip.text)[2].removeprefix("Skipped: ")
+        except (ValueError, SyntaxError, TypeError, IndexError, AttributeError):
+            pass
+    if skip.get("type") == "pytest.xfail":
+        reason = f"xfail: {reason}"
+    lines.append(f"{node} ({' '.join(reason.split())})")
+for line in sorted(lines):
+    print(line)
+PY
+}
+
 # $1 a file of smoke output: the distinct rule_id values in it, space-separated.
 rule_ids() { grep -o '"rule_id": *"OMP-[0-9]*"' "$1" | grep -o 'OMP-[0-9]*' | sort -u | tr '\n' ' '; }
 
@@ -112,6 +156,7 @@ for found in "${FOUND[@]}"; do
     rc=$?
     tail -n 3 "${WORK}/pytest" | sed 's/^/  | /'
     summary="$(junit_summary "${WORK}/junit.xml")"
+    junit_skipped "${WORK}/junit.xml" | sed 's/^/  skipped: /'
     rm -f "${WORK}/junit.xml"
     if [ "${rc}" -eq 0 ]; then
       report PASS "python ${v}, umask ${mask}: pytest exit 0; ${summary}"
