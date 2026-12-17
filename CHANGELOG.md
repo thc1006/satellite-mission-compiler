@@ -593,6 +593,11 @@ them.
   image has no opa binary, and the compiler never called its OPA server.
 - The April 2026 planning notes (docs/02, 05, 06 and 14_strategic_analysis)
   moved to `docs/archive/`.
+- The traceability summary in docs/14_traceability_matrix.md counted 11 enum
+  values and 3 author-imposed resource hints; there are 10 and 4. Its totals
+  are now 57 items, 41 (72%) from ORCHIDE and 16 (28%) author-imposed.
+- docs/15 and docs/16 cite CCSDS 529.0-G-1 (Mission Planning and Scheduling).
+  They cited 522.0-B, which is Mission Operations: Common Services.
 
 ## v0.5.0 (2026-07-29)
 
