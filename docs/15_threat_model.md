@@ -123,7 +123,7 @@ and the renderers accept a `MissionPlan` for exactly this reason.
 
 ## 5. CCSDS Terminology Alignment
 
-Planning Request, Planning Constraint and Activity Plan are terms of CCSDS 529.0-G-1, Mission Planning and Scheduling (Green Book, June 2018). Plan Elaboration, Activity Priority and Execution Directive do not appear in it.
+Of the terms below, only Planning Request and Planning Constraint are terms of CCSDS 529.0-G-1, Mission Planning and Scheduling (Green Book, June 2018). The others are the authors' labels.
 
 | This Compiler | Term | Description |
 |---|---|---|
