@@ -101,5 +101,6 @@ instead of saying "FirstAvailable device selection is not supported".
 
 The kubelet-root-dir note above applies to dra-driver-cpu 0.2.0. Chart 0.3.1 takes
 the directory as the value `kubeletRootDir`, which `install-dra-driver-cpu.sh` now
-sets; this host keeps the kubelet in `/var/lib/kubelet`, so that path was not
-exercised.
+sets. That was not exercised here: the drivers on this host were installed with
+Helm directly, with `reservedCPUs` 18-19 and no `kubeletRootDir`, not through the
+script, and the kubelet uses the default `/var/lib/kubelet`.

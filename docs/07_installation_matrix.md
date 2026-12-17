@@ -81,16 +81,17 @@ Kubernetes 1.37.3 schema; no cluster here runs 0.4.0.
 
 ## Upstream currency and forward compatibility
 
-Validated stack last exercised 2026-12-16; upstream tags last checked 2026-12-16.
+Validated stack last exercised 2026-12-16; upstream tags last checked 2026-12-17.
 The two dates move independently, and the column headings below say which is which.
 
 The "Version used in scaffold" column above is the **install pin** — what the
 bootstrap scripts and CI fetch. Separately, the **validated** record is what the
 host kubeadm cluster has actually been exercised against, which as of 2026-12-16
 is K8s **v1.38.0-rc.1**, Kueue **v0.21.1**, and Argo Workflows controller and CLI
-**v4.1.7**. `scripts/validate_live_cluster.sh` passed three times on that stack, and
-the other cluster experiments at least once; their transcripts, with the versions each
-read from the cluster, are listed in `docs/experiments/results/README.md`.
+**v4.1.7**. `scripts/validate_live_cluster.sh` passed six times on that stack (three
+runs on each of 2026-12-14 and 2026-12-16). The transcripts of every cluster
+experiment, with the versions each read from the cluster and the runs that did not
+pass, are listed in `docs/experiments/results/README.md`.
 
 The dev host got those versions from the release manifests and Helm charts
 directly; the repo's scripts that install them (`install_argo.sh`, `install_kueue.sh`,
@@ -106,9 +107,9 @@ a validation that has not been run; the validated line moves when a run moves it
 This section tracks the **current upstream** and the repo's **forward
 compatibility**, so the two concerns stay separate.
 
-| Concern | Validated against (scaffold) | Current upstream (2026-12-16) | Notes |
+| Concern | Validated against (scaffold) | Current upstream (2026-12-17) | Notes |
 |---|---|---|---|
-| Kubernetes | host kubeadm **v1.38.0-rc.1** | latest stable **v1.37.4** (2026-12-09); patch releases on 2026-12-09 for **1.35–1.37**; **v1.38.0-rc.1** (2026-12-10) is a pre-release | sources: https://kubernetes.io/releases/ ; https://github.com/kubernetes/kubernetes/releases/tag/v1.38.0-rc.1 |
+| Kubernetes | host kubeadm **v1.38.0-rc.1** | latest stable **v1.38.0** (2026-12-16); patch releases on 2026-12-09 for **1.35–1.37**; the host has not been upgraded from the rc | sources: https://kubernetes.io/releases/ ; https://github.com/kubernetes/kubernetes/releases/tag/v1.38.0 |
 | Kueue | live cluster **v0.21.1** / scaffold pin v0.21.1 | **v0.21.1** (2026-12-10) | source: https://github.com/kubernetes-sigs/kueue/releases ; the repo's manifests use API `kueue.x-k8s.io/v1beta2`, which v0.21.1 serves |
 | Argo Workflows | live cluster **v4.1.7** / CLI v4.1.7 | **v4.1.7** (2026-11-25) | CRD group `argoproj.io/v1alpha1`; `render-argo --dra-fallback` puts the pod-level claim in `podSpecPatch`, which needs Argo **>= v4.0**; `--argo-resource-claims` uses the Template `resourceClaims` field, which needs **>= v4.1.0**. v3.5.x prunes the DRA fields and drops the claim. source: https://github.com/argoproj/argo-workflows/releases |
 
@@ -121,7 +122,7 @@ accepted every kind it renders (`docs/experiments/results/server-dry-run/`):
 | Manifest | Emitted `apiVersion` | Stability |
 |---|---|---|
 | Argo Workflow | `argoproj.io/v1alpha1` | current Argo Workflows CRD version (v4.x) |
-| DRA ResourceClaimTemplate / ResourceClaim | `resource.k8s.io/v1` | **GA** since Kubernetes v1.34; accepted on v1.38.0-rc.1 |
+| DRA ResourceClaimTemplate | `resource.k8s.io/v1` | **GA** since Kubernetes v1.34; accepted on v1.38.0-rc.1 |
 | Kueue WorkloadPriorityClass | `kueue.x-k8s.io/v1beta2` | served in Kueue v0.17 through v0.21.1 |
 | Kueue-managed Job | `batch/v1` | stable |
 

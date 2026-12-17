@@ -4,8 +4,8 @@
 
 | Candidate | Official source | Latest stable version (verified) | Install style | Project fit | Why not selected / where used |
 |---|---|---|---|---|---|
-| Argo Workflows | https://argo-workflows.readthedocs.io/ ; https://github.com/argoproj/argo-workflows/releases | 4.0.1 | Kubernetes manifest | **Strong**: transcript-aligned mission workflow backend | **Selected** |
-| Kueue | https://kueue.sigs.k8s.io/ ; https://github.com/kubernetes-sigs/kueue/releases | 0.17.0 | Kubernetes manifest | **Strong** for admission / quota / preemption gap | **Selected** |
+| Argo Workflows | https://argo-workflows.readthedocs.io/ ; https://github.com/argoproj/argo-workflows/releases | 4.1.7 (2026-11-25) | Kubernetes manifest | **Strong**: transcript-aligned mission workflow backend | **Selected** |
+| Kueue | https://kueue.sigs.k8s.io/ ; https://github.com/kubernetes-sigs/kueue/releases | 0.21.1 (2026-12-10) | Kubernetes manifest | **Strong** for admission / quota / preemption gap | **Selected** |
 | Temporal | https://docs.temporal.io/ ; https://github.com/temporalio/temporal/releases | 1.30.3 | self-hosted binary / helm / cloud | Great reliability semantics, but heavier than transcript-aligned K8s path | not selected |
 | Flyte | https://docs-legacy.flyte.org/ ; https://github.com/flyteorg/flyte/releases | 1.16.5 | Helm / K8s deployment | Rich ML/data workflows, but operationally heavier | not selected |
 | Dagster | https://docs.dagster.io/ ; https://github.com/dagster-io/dagster/releases | 1.12.21 | pip / k8s / hybrid | Good developer UX, weaker fit for mission-plan→Argo path | not selected |
