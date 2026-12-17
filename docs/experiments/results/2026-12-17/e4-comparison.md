@@ -1,9 +1,9 @@
 # E4 of round 4 against round 3 and Table V
 
-The E4 entry in [`round-4.txt`](../pass-conditions/round-4.txt) asks for the spread of each mean across the three runs, and for every difference from round 3 and from the Table V backing data. Round 4 has two sets of E4 runs, both at 14cccd9 with the same arguments, opa 1.23.3 and no dra.cpu claim allocated:
+The E4 entry in [`round-4.txt`](../pass-conditions/round-4.txt) asks for the spread of each mean across the three runs, and for every difference from round 3 and from the Table V backing data. Round 4 has two sets of E4 runs, both at 14cccd9 with the same arguments and opa 1.23.3. Every timed transcript reads no dra.cpu claim allocated before timing; the ablation transcripts print no claims line and no load average.
 
-- Runs 01 to 07, under load: [`scaling.txt`](scaling.txt), [`scaling-2.txt`](scaling-2.txt), [`scaling-3.txt`](scaling-3.txt), [`policy-engines.txt`](policy-engines.txt), [`policy-engines-2.txt`](policy-engines-2.txt), [`policy-engines-3.txt`](policy-engines-3.txt) and [`ablation.txt`](ablation.txt). The load average before timing was 5.51 to 6.76, from a test run for the #113 review on CPUs 8 to 19.
-- Quiet reruns Q01 to Q07, under amendment 3: [`scaling-4.txt`](scaling-4.txt), [`scaling-5.txt`](scaling-5.txt), [`scaling-6.txt`](scaling-6.txt), [`policy-engines-4.txt`](policy-engines-4.txt), [`policy-engines-5.txt`](policy-engines-5.txt), [`policy-engines-6.txt`](policy-engines-6.txt) and [`ablation-2.txt`](ablation-2.txt). The load average before timing was 0.46 to 1.06, under the 1.5 the amendment sets. These are the E4 result of round 4.
+- Runs 01 to 07, under load: [`scaling.txt`](scaling.txt), [`scaling-2.txt`](scaling-2.txt), [`scaling-3.txt`](scaling-3.txt), [`policy-engines.txt`](policy-engines.txt), [`policy-engines-2.txt`](policy-engines-2.txt), [`policy-engines-3.txt`](policy-engines-3.txt) and [`ablation.txt`](ablation.txt). The six timed runs read a load average of 5.51 to 6.76 before timing, from a test run for the #113 review on CPUs 8 to 19.
+- Quiet reruns Q01 to Q07, under amendment 3: [`scaling-4.txt`](scaling-4.txt), [`scaling-5.txt`](scaling-5.txt), [`scaling-6.txt`](scaling-6.txt), [`policy-engines-4.txt`](policy-engines-4.txt), [`policy-engines-5.txt`](policy-engines-5.txt), [`policy-engines-6.txt`](policy-engines-6.txt) and [`ablation-2.txt`](ablation-2.txt). The six timed reruns read a load average of 0.46 to 1.06 before timing, under the 1.5 the amendment sets. These are the E4 result of round 4.
 
 They are compared with these files, parsed by a script that is not in the repository:
 
@@ -29,7 +29,7 @@ With opa 1.23.3 on the quiet host, the OPA path takes about as long as with opa 
 
 The Rego pack has the same sha256 in both rounds, and the timed code did not change. Under load the OPA path was instead 15.1% (OPA column) and 14.2% (policy phase) slower than round 3 at N=10.
 
-In the quiet runs the readings round-4.txt fixed in advance hold, as they did under load. In every scaling run parse is the largest phase from N=50 up, and its share of the total rises from 35.0% to 35.6% at N=10 to 85.6% to 85.8% at N=1000. The OPA phase rises with N. In every policy-engines run the OPA/baseline ratio falls, from 1041× to 1188× at N=10 to 72× to 75× at N=1000. Both ablation tables equal round 3's.
+In the quiet runs the readings round-4.txt fixed in advance hold, as they did under load. In every scaling run parse is the largest phase from N=50 up, and its share of the total rises with N. Across the three quiet runs the share is 35.0% to 35.6% at N=10 and 85.6% to 85.8% at N=1000. The OPA phase rises with N. In every policy-engines run the OPA/baseline ratio falls as N rises. Across the three quiet runs it is 1041× to 1188× at N=10 and 72× to 75× at N=1000. Both ablation tables equal round 3's.
 
 ## Other differences between the rounds
 
@@ -135,7 +135,7 @@ Under load parse spread by 4.2% to 7.0% and the policy phase by 3.1% to 6.5%.
 | 1000 | argo | 9.70 +/- 0.18 | 10.69 | 9.53 | +10.2% | -1.7% | -2.2% to -1.3% |
 | 1000 | kueue | 7.39 +/- 0.12 | 8.38 | 7.24 | +13.4% | -2.0% | -2.2% to -1.9% |
 
-At N=50 and above, compile, argo and kueue in the quiet runs are within 6.0% of round 3. At N=10 they move by up to 10.0%, which is one step of the last printed digit.
+At N=50 and above, the quiet means of compile, argo and kueue are within 6.0% of round 3, and each quiet run is within 6.5%. At N=10 they move by up to 10.0%, which is one step of the last printed digit.
 
 ## Scaling in the Table V layout
 
@@ -194,7 +194,7 @@ Render is argo + kueue and Total is parse + OPA + compile + render, as `scripts/
 | 1000 | OPA subprocess (ms) | 46.9 ± 1.2 | 45.9 ± 1.1 | 45.0 ± 1.0 | 1.9 | 4.1% |
 | 1000 | OPA / baseline | 75× | 74× | 72× | 3× | 4.1% |
 
-In the quiet runs the OPA column spreads by 0.9% to 4.1% and the ratio by 1.7% to 12.9%. The baseline at N=10, printed as 0.006 or 0.007 ms, spreads by 15.8% from rounding, and the ratio at N=10 with it.
+In the quiet runs the OPA column spreads by 0.9% to 4.1% and the ratio by 1.7% to 12.9%. The baseline at N=10 is printed as 0.006 or 0.007 ms, but the harness computes the ratio from unrounded means, so the baseline can be worked back as the OPA time over the ratio. That gives about 0.0062 ms in Q04 and Q06 and 0.0070 ms in Q05. Within the printed precision Q05's baseline is 11% to 16% higher than the other two, and the ratio's 12.9% spread at N=10 comes from that, not from rounding. Worked back the same way, the three runs under load read 0.0061 to 0.0066 ms.
 
 ## Policy engines, runs 04 to 06 under load
 
@@ -236,7 +236,7 @@ In the quiet runs the OPA column spreads by 0.9% to 4.1% and the ratio by 1.7% t
 | 1000 | OPA subprocess (ms) | 50.9 ± 0.8 | 52.3 | 45.9 | +2.8% | -9.8% | -11.6% to -7.9% |
 | 1000 | OPA / baseline | 82× | 83× | 74× | +1.2% | -10.2% | -12.2% to -8.5% |
 
-On the quiet host the baseline is within 1.2% of round 3 from N=50 up; at N=10 it differs by 9.5% from rounding.
+On the quiet host the baseline is within 1.2% of round 3 from N=50 up. At N=10 the printed values differ by 9.5%; worked back from the OPA time and the ratio, the quiet mean is 0.0065 ms against 0.0067 ms in round 3, 3.3% lower.
 
 ## Policy engines against 2026-07-07-opa-vs-baseline.md
 
