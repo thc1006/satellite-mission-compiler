@@ -188,3 +188,28 @@ def test_an_allocated_gpu_claim_stops_the_run_before_anything_is_created(tmp_pat
     assert "  gpu.nvidia.com claims already allocated: 1" in result.stdout
     assert "FAIL: preconditions not met; nothing was run" in result.stdout
     assert not any(c["args"][0] in ("create", "apply") for c in calls)
+
+
+@pytest.mark.parametrize(
+    ("left", "why"),
+    [
+        (True, "cleanup: still present: namespace/dra-drivers-r"),
+        ("unknown", "cleanup: could not check what run r"),
+    ],
+)
+def test_a_namespace_left_behind_or_not_checked_ends_a_passing_run_at_exit_3(tmp_path, left, why):
+    result, calls = _run(tmp_path, left=left)
+
+    assert result.returncode == 3, result.stdout
+    assert result.stdout.endswith(
+        "PASS: 6  FAIL: 0\nRESULT: PASS, CLEANUP FAILED -- objects from this run may remain\n"
+    )
+    assert why in result.stderr
+    assert sum(c["args"][:2] == ["delete", "namespace"] for c in calls) == 1
+
+
+def test_a_failed_check_reads_fail_whatever_the_cleanup(tmp_path):
+    result, _ = _run(tmp_path, left=True, sample_phase="Failed")
+
+    assert result.returncode == 1, result.stdout
+    assert result.stdout.endswith("PASS: 5  FAIL: 1\nRESULT: FAIL\n")

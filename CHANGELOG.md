@@ -391,7 +391,9 @@
   "fail" in any case, and the claim, read while the Pod still runs, is on the
   driver and device check 1 found in the ResourceSlice. The transcript prints
   the claim, the Pod phase and the log. A passing run reads PASS 6. The harness
-  has not run check 3 on a cluster yet.
+  now deletes its namespace before the result line, and a namespace left
+  behind, or one it could not look up, ends a passing run at exit 3. The
+  harness has not run check 3 on a cluster yet.
 - `scripts/explore_kueue_merged_mapping.sh` maps `gpu.nvidia.com` and `dra.cpu`
   to one Kueue resource, submits the dra-unified demo 3 Job, and restores the
   Kueue configuration on exit. It changes the cluster's Kueue configuration,

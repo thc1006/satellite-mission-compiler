@@ -152,6 +152,11 @@ def get(args: list[str], s: dict, sc: dict) -> tuple[int, str]:
         return 0, 'dra.cpu:cpudevnuma000{"dra.cpu/cpu":{"value":"18"}}, gpu.nvidia.com:gpu-0, '
     if "events" in args:
         return 0, ""
+    if any(a.startswith("namespace/") for a in args):
+        left = sc.get("left")
+        if left == "unknown" or not (left or "--ignore-not-found" in args):
+            return 1, ""
+        return 0, f"{args[1]}\n" if left else ""
     if "pod" in args:
         return get_pod(args, s, sc)
     if "nodes" in args:
