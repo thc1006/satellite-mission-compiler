@@ -147,3 +147,11 @@ Amendment 1 (written before run 30, committed at 2026-12-17T06:18:40Z)
   README, CHANGELOG, and the kueue-merged-mapping entry of scripts/run_experiments.py
   (one input added); the dra-unified harness and its inputs are the same, so runs 31,
   33 and 35 are the experiment run 29 was. Pass conditions unchanged.
+
+Amendment 2 (written before run 31, committed at 2026-12-17T06:23:22Z)
+  Run 30, E17 run 1, gave RESULT: PASS (PASS 9) and its transcript says "Kueue
+  configuration: restored"; the cluster snapshot then equalled the starting one. The
+  sweep stopped anyway, because its check for that line expected it at the start of
+  the line and the harness indents it by two spaces. The check now allows leading
+  space and still requires the whole line (sweep sha256 bf26af8497aadfd2). Run 30
+  stands; the sweep resumes at run 31 at 5117f60. Pass conditions unchanged.
