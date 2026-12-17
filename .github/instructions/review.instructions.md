@@ -1,3 +1,7 @@
+---
+applyTo: "**"
+---
+
 # Satellite Mission Compiler: Copilot Review Instructions
 
 Focus on actionable, code-level review feedback for this repository.
@@ -21,5 +25,5 @@ Focus on actionable, code-level review feedback for this repository.
 
 ## Repo-specific expectations
 - Favor pinned, reproducible dependency guidance (no floating `latest` suggestions).
-- Respect existing validation gates: `make verify`, `make test`, `make eval`, and `make lint`.
+- Respect existing validation gates: `make verify`, `make test`, `make eval`, `make lint` and `make rego-test`. CI also runs mypy, `opa check` and `opa fmt`, kubeconform, actionlint and zizmor.
 - Keep feedback consistent with documented architecture and policy intent in `docs/04_architecture.md` and `docs/08_risks_and_unknowns.md`.
