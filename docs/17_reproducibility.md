@@ -104,7 +104,7 @@ and the runs that did not pass.
 | Unified CPU quota cascade, scheduler-level fallback, `firstAvailable` under Kueue, compiler output admitted | `manifests/k8s/kueue/dra-unified/results/run-2026-12-17-k8s-1.38.0-kueue-0.21.1.txt` |
 
 A rerun at the tag records a different harness or inputs checksum from the latest
-filed transcript for four of the 22 experiments that `scripts/run_experiments.py`
+filed transcript for six of the 22 experiments that `scripts/run_experiments.py`
 registers:
 
 - `offline-checks` (E1/E2): inputs. The version bump changed `pyproject.toml` and
@@ -116,12 +116,16 @@ registers:
 - `kueue-demo` (E15): harness and inputs. A comment in
   `scripts/validate_kueue_demo.sh` changed, and `scripts/kueue_demo_apply.sh` now
   refuses arguments.
-- `dra-unified` (E8): inputs. A comment in
-  `manifests/k8s/kueue/dra-unified/01-namespace-and-queue.yaml` changed.
+- `dra-unified` (E8): inputs. Comments in
+  `manifests/k8s/kueue/dra-unified/01-namespace-and-queue.yaml` and
+  `05-firstavailable-job-kueue.yaml` changed.
+- `kueue-merged-mapping` (E17): inputs. The same comment in `05` changed.
+- `dra-quota-cascade` (E7): inputs. A comment in
+  `manifests/k8s/kueue/dra-paper-test/02-resourceclaimtemplate.yaml` changed.
 - `ablation` (E4): harness. `scripts/ablation_study.py` prints a different hint
   when OPA is missing.
 
-The other 18 match their latest transcripts.
+The other 16 match their latest transcripts.
 
 Two results differ from the v0.5.0 captures. On Kueue v0.21.1 the `firstAvailable`
 Job is still not admitted while `gpu.nvidia.com` and `dra.cpu` map to separate Kueue
