@@ -65,7 +65,7 @@ A change is done only if:
 3. **Doc-sync**: any change to schemas, compiler, policy, or rendering must update the relevant docs before the gate check:
    - schema changes → `docs/04_architecture.md`
    - compiler/rendering changes → `docs/04_architecture.md`, `docs/cli.md`
-   - policy changes → `docs/08_risks_and_unknowns.md`, `docs/14_traceability_matrix.md`
+   - policy changes → `docs/08_risks_and_unknowns.md`, `docs/14_traceability_matrix.md`; cases in `tests/test_policy.py`, `tests/rego/`
    - dependency changes → `docs/07_installation_matrix.md`
    - validation changes → `docs/09_validation_checklist.md`
 
@@ -94,7 +94,7 @@ If touching live validation / admission scripts:
 5. run `make k8s-smoke` when a cluster is available, and record environment-coupled failures in `docs/08_risks_and_unknowns.md`.
 6. prefer dedicated service accounts + least-privilege RBAC (do not rely on namespace `default` service account for workflow execution).
 
-## Recommended subagents
+## Agent briefs
 See `.claude/agents/`:
 - `researcher.md`
 - `systems-architect.md`

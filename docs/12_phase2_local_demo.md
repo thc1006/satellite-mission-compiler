@@ -65,8 +65,8 @@ The repository includes a Claude Code hook that automatically verifies changes a
 2. The PostToolUse hook fires asynchronously.
 3. The hook resolves the modified file path from the tool input JSON.
 4. A path traversal guard ensures only project files are checked.
-5. `python3 scripts/verify.py` runs unconditionally.
-6. If the change is in `src/`, `tests/`, or `scripts/`, `pytest` also runs.
+5. `scripts/verify.py` runs unconditionally, under `.venv/bin/python` or, without a venv, `python3`.
+6. If the change is in `src/`, `tests/`, or `scripts/`, `pytest -n 4 --dist loadgroup` also runs.
 7. If the change is in `configs/` or `evals/`, `eval_runner` also runs.
 
 ### Overriding defaults
