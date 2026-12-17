@@ -17,21 +17,32 @@ BACK_POD = f"kueue-controller-manager-{ORIG}-znhd9"
 IMAGE_ID = "registry.k8s.io/kueue/kueue@sha256:" + "2e8b" * 16
 OTHER_ID = "registry.k8s.io/kueue/kueue@sha256:" + "9f00" * 16
 PULL_ERROR = "|ErrImagePull|failed to pull: 503 Service Unavailable"
-# The API server's clock: the ConfigMap writes and the controller containers' starts.
-CM_WRITTEN = {"orig": "2026-12-12T07:42:28Z", "merged": "2026-12-17T00:50:00Z",
-              "restored": "2026-12-17T01:00:00Z"}
+# startedAt values, node clock, around a restore at 01:00:00; printed, not judged.
 MERGED_WINDOW, AFTER_RESTORE = "2026-12-17T00:55:00Z", "2026-12-17T01:05:00Z"
+# uid, containerID, startedAt, and which mappings the container logged at start.
 CONTAINERS = {
-    ORIG_POD: ("u-xvsw8", "c-xvsw8-1", "2026-12-12T07:43:00Z"),
-    NEW_POD: ("u-h97tn", "c-h97tn-1", "2026-12-17T00:50:30Z"),
-    BACK_POD: ("u-znhd9", "c-znhd9-1", "2026-12-17T01:00:30Z"),
+    ORIG_POD: ("u-xvsw8", "c-xvsw8-1", "2026-12-12T07:43:00Z", "orig"),
+    NEW_POD: ("u-h97tn", "c-h97tn-1", "2026-12-17T00:50:30Z", "merged"),
+    BACK_POD: ("u-znhd9", "c-znhd9-1", "2026-12-17T01:00:30Z", "orig"),
 }
-# A rollout stuck on the new Pod leaves the original running; then it may restart.
+# A rollout stuck on the new Pod leaves the original running; then it may restart. A start
+# after the write can still bind the merged file: kubelet refreshes the volume on a later sync.
+RECREATED = f"kueue-controller-manager-{ORIG}-q2w8r"
 STUCK = {
     "none": (ORIG_POD, CONTAINERS[ORIG_POD]),
-    "restarted": (ORIG_POD, ("u-xvsw8", "c-xvsw8-2", MERGED_WINDOW)),
-    "recreated": (f"kueue-controller-manager-{ORIG}-q2w8r", ("u-q2w8r", "c-q2w8r-1", MERGED_WINDOW)),
-    "restarted_late": (ORIG_POD, ("u-xvsw8", "c-xvsw8-2", AFTER_RESTORE)),
+    "restarted": (ORIG_POD, ("u-xvsw8", "c-xvsw8-2", MERGED_WINDOW, "merged")),
+    "recreated": (RECREATED, ("u-q2w8r", "c-q2w8r-1", MERGED_WINDOW, "merged")),
+    "late_merged": (ORIG_POD, ("u-xvsw8", "c-xvsw8-2", AFTER_RESTORE, "merged")),
+    "late_restored": (ORIG_POD, ("u-xvsw8", "c-xvsw8-2", AFTER_RESTORE, "orig")),
+    "late_no_entry": (ORIG_POD, ("u-xvsw8", "c-xvsw8-2", AFTER_RESTORE, "none")),
+    "late_garbled": (ORIG_POD, ("u-xvsw8", "c-xvsw8-2", AFTER_RESTORE, "garbled")),
+}
+# Kueue's "Configuration loaded" entry prints the decoded config with sorted keys.
+LOADED_MAPPINGS = {
+    "orig": "  - deviceClassNames:\n    - gpu.nvidia.com\n    name: dra.gpu.nvidia.com\n"
+            "  - deviceClassNames:\n    - dra.cpu\n    name: dra.cpu\n",
+    "merged": "  - deviceClassNames:\n    - gpu.nvidia.com\n    - dra.cpu\n"
+              "    name: dra.accelerator\n",
 }
 MAPPINGS = """resources:
   deviceClassMappings:
@@ -77,7 +88,7 @@ def pod_line(name: str, hash_: str, over: dict | None = None, ids: tuple | None 
     """One controller Pod as the harness's jsonpath prints it; `over` changes its fields."""
     p = {"ready": "True", "deleting": False, "reason": "", "message": "", **(over or {})}
     ts = "2026-12-16T23:34:00Z" if p["deleting"] else ""
-    uid, cid, started = ids or CONTAINERS[name]
+    uid, cid, started, _ = ids or CONTAINERS[name]
     if p["reason"]:
         image_id, cid, started = "", "", ""
     else:
@@ -190,7 +201,6 @@ def mutate(args: list[str], s: dict, sc: dict) -> tuple[int, str, str]:
         if s["cm"] != ("orig" if apply else "merged"):
             return 1, "", "error: testing value /data/controller_manager_config.yaml failed"
         s["cm"] = "merged" if apply else "edited" if sc.get("cm_drift") else "orig"
-        s["cm_at"] = CM_WRITTEN["merged" if apply else "restored"]
     elif target.startswith("deployment"):
         if fails(s, sc, "restore_deploy_patch_fails"):
             return 1, "", unavailable
@@ -207,7 +217,32 @@ def mutate(args: list[str], s: dict, sc: dict) -> tuple[int, str, str]:
     return 0, "", ""
 
 
+def log(pod: str, s: dict, sc: dict) -> str:
+    """The controller container's log: its "Configuration loaded" entry, as Kueue writes it."""
+    if stuck(sc) and s["phase"] == "restored":
+        loaded = STUCK[sc["stuck"]][1][3]
+    elif pod in CONTAINERS:
+        loaded = CONTAINERS[pod][3]
+    else:
+        return ""
+    if s["phase"] == "before" and sc.get("log_before"):
+        loaded = sc["log_before"]
+    if s["phase"] != "before" and sc.get("rotated") and pod == ORIG_POD:
+        loaded = "none"
+    start = '{"level":"info","ts":"2026-12-17T01:00:31Z","logger":"setup","msg":"Starting"}\n'
+    if loaded == "none":
+        return start
+    if loaded == "garbled":
+        return start + '{"level":"debug","msg":"Configuration loaded","config":"resources: [\n'
+    config = HEAD + "resources:\n  deviceClassMappings:\n" + LOADED_MAPPINGS[loaded]
+    entry = {"level": "debug", "ts": "2026-12-17T01:00:31Z", "logger": "setup",
+             "caller": "app/server.go:734", "msg": "Configuration loaded", "config": config}
+    return start + json.dumps(entry) + "\n"
+
+
 def answer(args: list[str], s: dict, sc: dict) -> tuple[int, str, str]:
+    if "logs" in args:
+        return 0, log(args[args.index("logs") + 1], s, sc), ""
     if "get" not in args:
         return mutate(args, s, sc)
     text = " ".join(args)
@@ -216,9 +251,6 @@ def answer(args: list[str], s: dict, sc: dict) -> tuple[int, str, str]:
         return 0, leak if sc.get("leak") else "", ""
     if "deviceclass" in args or "resourceclaims" in args:
         return 0, "", ""
-    if "configmap" in args and "managedFields" in text:
-        last = s.get("cm_at", CM_WRITTEN["orig"])
-        return 0, "" if sc.get("no_managed_fields") else f"{last} {CM_WRITTEN['orig']}", ""
     if "configmap" in args:
         config = HEAD + (MERGED if s["cm"] == "merged" else MAPPINGS)
         config += "# edited\n" if s["cm"] == "edited" else ""

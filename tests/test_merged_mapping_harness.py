@@ -81,11 +81,11 @@ def test_every_check_passes_when_every_property_holds(tmp_path):
     assert result.returncode == 0, out
     assert _fails(out) == []
     assert "PASS: 9  FAIL: 0" in out
-    # The latest of the ConfigMap's managedFields times, which are listed newest first here.
-    assert "ConfigMap last written 2026-12-17T01:00:00Z" in out
+    assert f"kueue-controller-manager-{ORIG}-xvsw8: loaded {LOADED_ORIG}" in out
+    assert f"{BACK_POD}: loaded {LOADED_ORIG}" in out
     assert (
-        "PASS: restore: every controller container predates the change or started after the"
-        " ConfigMap was restored" in out
+        "PASS: restore: every controller container ran before the change or logged the"
+        " backup's deviceClassMappings" in out
     )
     assert "  kueue image    : registry.k8s.io/kueue/kueue:v0.21.1" in out
     assert "pulled registry.k8s.io/kueue/kueue:v0.21.1 on node-1" in out
@@ -197,32 +197,41 @@ def test_a_merged_mapping_pod_left_by_the_restore_is_not_restored(tmp_path):
     assert "Kueue configuration: NOT restored" in out
 
 
-STALE = "started its container after the change and before the ConfigMap was restored"
+STALE = "not shown to run the backup's deviceClassMappings"
+LOADED_ORIG = "dra.gpu.nvidia.com=gpu.nvidia.com dra.cpu=dra.cpu"
+XVSW8, Q2W8R = f"kueue-controller-manager-{ORIG}-xvsw8", f"kueue-controller-manager-{ORIG}-q2w8r"
 
 
 @pytest.mark.parametrize(
-    ("stuck", "stale_pod"),
+    ("stuck", "stale_pod", "seen"),
     [
-        # The original container, untouched since before the change.
-        ("none", None),
-        # Restarted after the restore: it read the restored text.
-        ("restarted_late", None),
-        # Restarted, or its Pod recreated by the ReplicaSet, while the ConfigMap was merged.
-        ("restarted", f"kueue-controller-manager-{ORIG}-xvsw8"),
-        ("recreated", f"kueue-controller-manager-{ORIG}-q2w8r"),
+        # The original container, untouched since before the change: judged by its identity,
+        # as its log may have rotated past the entry.
+        ("none", None, "the container that ran before the change"),
+        # Restarted after the restore write and logged the backup's mappings.
+        ("late_restored", None, f"loaded {LOADED_ORIG}"),
+        # Restarted, or recreated by the ReplicaSet, while the ConfigMap was merged.
+        ("restarted", XVSW8, "loaded dra.accelerator=gpu.nvidia.com,dra.cpu"),
+        ("recreated", Q2W8R, "loaded dra.accelerator=gpu.nvidia.com,dra.cpu"),
+        # Started after the write, but bound the merged file before kubelet refreshed it.
+        ("late_merged", XVSW8, "loaded dra.accelerator=gpu.nvidia.com,dra.cpu"),
+        # Nothing to judge by: fail closed.
+        ("late_no_entry", XVSW8, "no Configuration loaded entry in its log"),
+        ("late_garbled", XVSW8, "Configuration loaded entry unparseable: JSONDecodeError"),
     ],
 )
-def test_a_controller_started_on_the_merged_configmap_is_not_restored(tmp_path, stuck, stale_pod):
+def test_a_controller_that_loaded_other_mappings_is_not_restored(tmp_path, stuck, stale_pod, seen):
     """The merged rollout is stuck on a pull, so the original Pod serves through the change.
 
-    Kueue mounts its configuration with subPath, which kubelet binds to the current file at
-    each container start; a container started in the merged window loads the merged mapping
-    though its Pod has the original pod-template-hash and leads.
+    A container started in that window, or after the restore before kubelet refreshed the
+    ConfigMap volume, loads the merged mapping though its Pod has the original
+    pod-template-hash and leads. Only its "Configuration loaded" log entry tells.
     """
-    result, _ = _run(tmp_path, stuck=stuck)
+    result, _ = _run(tmp_path, stuck=stuck, rotated=stuck == "none")
     out = result.stdout
 
     assert result.returncode == 1, out
+    assert seen in out[out.index("=== restore ==="):]
     merged_fail = "FAIL: controller not Ready with the merged mapping after 300s"
     if stale_pod is None:
         assert _fails(out) == [merged_fail]
@@ -232,11 +241,16 @@ def test_a_controller_started_on_the_merged_configmap_is_not_restored(tmp_path, 
         assert f"kubectl -n kueue-system delete pod {stale_pod}" in _advice(out)
 
 
-def test_an_unreadable_configmap_write_time_is_not_restored(tmp_path):
-    result, _ = _run(tmp_path, no_managed_fields=True)
+@pytest.mark.parametrize("log_before", ["none", "merged"])
+def test_a_controller_whose_log_cannot_show_its_mappings_changes_nothing(tmp_path, log_before):
+    """Without the entry, as below --zap-log-level=2, the restore check could not pass."""
+    result, calls = _run(tmp_path, log_before=log_before)
+    out = result.stdout
 
-    assert result.returncode == 1, result.stdout
-    assert _fails(result.stdout) == ["FAIL: restore: could not read when the ConfigMap was restored"]
+    assert result.returncode == 1, out
+    assert "not the live ConfigMap's; nothing will be changed" in out
+    assert _fails(out) == ["FAIL: preconditions not met; nothing was changed"]
+    assert _patches(calls) == []
 
 
 def _advice(out: str) -> str:

@@ -493,21 +493,26 @@
   first, up to 5 tries, and rolls the Deployment back only once the ConfigMap
   holds the original text, because the controller reads it only when it starts.
   After the restore every controller container must be the one that ran before
-  the change (same Pod UID and containerID) or have started after the
-  ConfigMap's last write, the latest of its managedFields times; Kueue mounts
-  its configuration with subPath, so a container restarted, or a Pod recreated
-  by its ReplicaSet, while a stuck merged rollout left the original Pod serving
-  would load the merged mapping. The transcript ends with whether the Kueue
-  configuration was restored; when it was not, it always lists the controller
-  Pods with their ReplicaSet and waiting reason and the lease holder, then by
-  case: the ConfigMap and Deployment patches in that order when the ConfigMap
-  patch failed, the Deployment patch when only it failed, the commands to watch
-  the rollout when both were applied and the controller is not back, a delete of
-  each Pod whose container started on the merged ConfigMap, and a controller
-  restart when it is back but the live objects differ from the backups. A
-  leftover object ends a passing run at exit 3. A runner timeout sends SIGTERM
-  and SIGKILL 10 s later, before the restore's wait of up to 300 s ends, so that
-  transcript can stop before its verdict.
+  the change (same Pod UID and containerID), or its log must hold the
+  "Configuration loaded" entry Kueue writes at start at `--zap-log-level=2` or
+  above, with the backup's deviceClassMappings; a missing or unparseable entry
+  fails. This shows the mappings the running container loaded. It is needed
+  because a stuck merged rollout leaves the original Pod serving, and a
+  container that restarts, or a Pod its ReplicaSet recreates, can load the
+  merged mapping even after the restore write: kubelet refreshes a ConfigMap
+  volume only on a later Pod sync and binds the subPath after the image pull.
+  Before the change the harness refuses unless the running controller's entry
+  shows the live ConfigMap's mappings. The transcript ends with whether the
+  Kueue configuration was restored; when it was not, it always lists the
+  controller Pods with their ReplicaSet and waiting reason and the lease holder,
+  then by case: the ConfigMap and Deployment patches in that order when the
+  ConfigMap patch failed, the Deployment patch when only it failed, the commands
+  to watch the rollout when both were applied and the controller is not back, a
+  delete of each Pod whose container did not log the backup's mappings, and a
+  controller restart when it is back but the live objects differ from the
+  backups. A leftover object ends a passing run at exit 3. A runner timeout
+  sends SIGTERM and SIGKILL 10 s later, before the restore's wait of up to 300 s
+  ends, so that transcript can stop before its verdict.
 
 ### Documentation
 - The dev-host docs and the dev-environment-setup skill describe the host as

@@ -29,9 +29,7 @@ RESTORE_OK=0
 CM_PATCH_ERR=""
 PATCH_TRIES=5
 NEW_HASH=""
-# Set by the restore: the ConfigMap's last write by the API server's clock, and the
-# controller Pods whose container started on the merged text.
-CM_RESTORED_AT=""
+# Set by the restore: the controller Pods not shown to run the backup's mappings.
 STALE_PODS=""
 DEPLOY_PATCH_ERR=""
 RESTORE_READY=0
@@ -91,14 +89,52 @@ containers() {
   controller_pods | awk -F'|' 'NF {printf "%s uid %s %s started %s; ", $1, $7, $8, $9}'
 }
 
-# The controller Pods whose container may have read the merged ConfigMap: Kueue mounts it
-# with subPath, which kubelet binds to the current file at each container start. A
-# container is clean if it ran before the change, unrestarted, or started after the restore.
-stale_pods() {
-  controller_pods | awk -F'|' -v at="${CM_RESTORED_AT}" '
-    FILENAME == ARGV[1] { before[$0] = 1; next }
-    NF && !(($7 "|" $8) in before) && !($9 > at) { printf "%s ", $1 }' \
-    "${WORK}/containers-before" -
+# Reads a controller log on stdin and the ConfigMap JSON named by argv[1]. Passes if the
+# first "Configuration loaded" entry, logged at --zap-log-level=2 and above, holds that
+# ConfigMap's deviceClassMappings; prints what it found.
+LOADED_PY='
+import json, sys, yaml
+mappings = lambda cfg: cfg["resources"]["deviceClassMappings"]
+show = lambda ms: " ".join(m["name"] + "=" + ",".join(m["deviceClassNames"]) for m in ms)
+want = mappings(yaml.safe_load(json.load(open(sys.argv[1]))["data"]["controller_manager_config.yaml"]))
+for line in sys.stdin:
+    if "\"Configuration loaded\"" not in line:
+        continue
+    try:
+        got = mappings(yaml.safe_load(json.loads(line)["config"]))
+        print("loaded " + show(got))
+    except (ValueError, KeyError, TypeError, AttributeError, yaml.YAMLError) as e:
+        print("Configuration loaded entry unparseable: " + type(e).__name__)
+        sys.exit(1)
+    sys.exit(got != want)
+print("no Configuration loaded entry in its log")
+sys.exit(1)'
+
+# $1 a controller Pod, $2 a ConfigMap JSON file: whether the Pod's running container
+# logged that ConfigMap's deviceClassMappings at start. Prints what its log holds.
+loaded_from() {
+  kubectl -n "${KNS}" logs "$1" -c manager 2>/dev/null | "${PYTHON_BIN}" -c "${LOADED_PY}" "$2"
+}
+
+# Sets STALE_PODS to the controller Pods not shown to run the backup's mappings. A
+# container that ran before the change loaded them then. Any other must log them: kubelet
+# refreshes a ConfigMap volume only on a later Pod sync and binds the subPath after the
+# image pull, so a container started after the restore can still bind the merged file.
+check_containers() {
+  local name key seen
+  STALE_PODS=""
+  while read -r name key; do
+    if grep -qxF "${key}" "${WORK}/containers-before"; then
+      echo "    ${name}: the container that ran before the change"
+      continue
+    fi
+    if seen="$(loaded_from "${name}" "${BACKUP}/backup-configmap.json")"; then
+      echo "    ${name}: ${seen}"
+    else
+      echo "    ${name}: ${seen:-log unreadable}, not the backup's"
+      STALE_PODS="${STALE_PODS}${name} "
+    fi
+  done < <(controller_pods | awk -F'|' 'NF {print $1 " " $7 "|" $8}')
 }
 
 image_ids() {
@@ -214,16 +250,12 @@ restore() {
     report FAIL "restore: the controller is not back on ReplicaSet ${ORIG_HASH} alone with the lease after 300s"
   fi
   if [ "${RESTORE_READY}" -eq 1 ]; then
-    CM_RESTORED_AT="$(kubectl -n "${KNS}" get configmap "${CM}" \
-      -o jsonpath='{.metadata.managedFields[*].time}' 2>/dev/null | tr ' ' '\n' | sort | tail -n 1)"
-    STALE_PODS="$(stale_pods)"
-    echo "  ConfigMap last written ${CM_RESTORED_AT:-unread}; containers: $(containers)"
-    if [ -z "${CM_RESTORED_AT}" ]; then
-      report FAIL "restore: could not read when the ConfigMap was restored"
-    elif [ -n "${STALE_PODS}" ]; then
-      report FAIL "restore: ${STALE_PODS}started its container after the change and before the ConfigMap was restored"
+    echo "  controller containers after the restore: $(containers)"
+    check_containers
+    if [ -n "${STALE_PODS}" ]; then
+      report FAIL "restore: ${STALE_PODS}not shown to run the backup's deviceClassMappings"
     else
-      report PASS "restore: every controller container predates the change or started after the ConfigMap was restored"
+      report PASS "restore: every controller container ran before the change or logged the backup's deviceClassMappings"
     fi
   fi
   echo "  controller imageID after the restore: $(image_ids)"
@@ -264,10 +296,11 @@ explain_not_restored() {
     echo "    kubectl -n ${KNS} get pods -l control-plane=controller-manager -w"
     echo "    kubectl -n ${KNS} get lease ${LEASE} -o jsonpath='{.spec.holderIdentity}'"
   elif [ -n "${STALE_PODS}" ]; then
-    echo "  The ConfigMap was restored at ${CM_RESTORED_AT}, but ${STALE_PODS}started its container"
-    echo "  after the change and before that, so it may run the merged mapping. With the"
-    echo "  ConfigMap restored, delete it; its ReplicaSet starts a Pod on the restored text:"
+    echo "  ${STALE_PODS}did not log the backup's deviceClassMappings at start (above), so it may"
+    echo "  run the merged mapping. Delete it once the ConfigMap is restored, then check the"
+    echo "  replacement's \"Configuration loaded\" log entry:"
     echo "    kubectl -n ${KNS} delete pod ${STALE_PODS}"
+    echo "    kubectl -n ${KNS} logs deployment/${DEPLOY} -c manager | grep -m1 'Configuration loaded'"
   else
     echo "  Both patches were applied and the controller is back on ReplicaSet ${ORIG_HASH}, but"
     echo "  the live objects differ from the backups. The controller reads the ConfigMap only"
@@ -504,6 +537,16 @@ ORIG_IDS="$(image_ids)"
 echo "  controller imageID before the change: ${ORIG_IDS:-unread}"
 container_keys >"${WORK}/containers-before"
 echo "  controller containers before the change: $(containers)"
+# The restore check reads this entry; without it every restarted controller would fail it.
+kubectl -n "${KNS}" get configmap "${CM}" -o json >"${WORK}/live-configmap-before.json" 2>/dev/null
+while read -r _pod; do
+  if _seen="$(loaded_from "${_pod}" "${WORK}/live-configmap-before.json")"; then
+    echo "    ${_pod}: ${_seen}"
+  else
+    echo "    ${_pod}: ${_seen:-log unreadable}, not the live ConfigMap's; nothing will be changed"
+    PRE_OK=0
+  fi
+done < <(controller_pods | awk -F'|' 'NF {print $1}')
 if [ "${PRE_OK}" -eq 1 ]; then
   NODE="$(controller_pods | awk -F'|' 'NF {print $4; exit}')"
   if ! kubectl create namespace "${NS}" >/dev/null 2>&1; then
