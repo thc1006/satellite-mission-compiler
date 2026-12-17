@@ -27,6 +27,8 @@ RESTORED=0
 RESTORE_OK=0
 # What the restore saw, for the advice printed when it fails.
 CM_PATCH_ERR=""
+PATCH_TRIES=5
+NEW_HASH=""
 DEPLOY_PATCH_ERR=""
 RESTORE_READY=0
 FINISHED=0
@@ -133,42 +135,64 @@ controller_ready() {
   return 1
 }
 
-restore() {
-  [ "${CHANGED}" -eq 1 ] && [ "${RESTORED}" -eq 0 ] || return 0
-  RESTORED=1
-  local fails="${FAIL}" err
-  # Both patches go out before anything is printed.
-  if ! err="$(kubectl -n "${KNS}" patch configmap "${CM}" --type=json \
-      --patch-file "${BACKUP}/restore-configmap.json" 2>&1 >/dev/null)"; then
-    CM_PATCH_ERR="${err:-failed}"
-  fi
-  if ! err="$(kubectl -n "${KNS}" patch deployment "${DEPLOY}" --type=json \
-      --patch-file "${BACKUP}/restore-deployment.json" 2>&1 >/dev/null)"; then
-    DEPLOY_PATCH_ERR="${err:-failed}"
-  fi
-  # Before the rollout wait, which a SIGKILL from the runner's timeout may cut.
-  request_deletes
-  echo "=== restore ==="
-  [ -z "${CM_PATCH_ERR}" ] || echo "  ConfigMap patch failed: ${CM_PATCH_ERR}"
-  [ -z "${DEPLOY_PATCH_ERR}" ] || echo "  Deployment patch failed: ${DEPLOY_PATCH_ERR}"
-  if controller_ready "${ORIG_HASH}" 150; then
-    RESTORE_READY=1
-    report PASS "restore: every controller Pod is from ReplicaSet ${ORIG_HASH} and Ready, one holds ${LEASE}"
-  else
-    report FAIL "restore: the controller is not back on ReplicaSet ${ORIG_HASH} alone with the lease after 300s"
-  fi
-  echo "  controller imageID after the restore: $(image_ids)"
-  kubectl -n "${KNS}" get configmap "${CM}" -o json >"${WORK}/live-configmap.json"
-  kubectl -n "${KNS}" get deployment "${DEPLOY}" -o json >"${WORK}/live-deployment.json"
-  for what in configmap:data deployment:spec; do
-    if "${PYTHON_BIN}" - "${BACKUP}/backup-${what%%:*}.json" "${WORK}/live-${what%%:*}.json" "${what##*:}" <<'PY2'
+# $1 configmap|deployment, $2 data|spec: whether the live $2 equals the backup's. Prints
+# both digests; fails if they differ or the object cannot be read.
+matches_backup() {
+  local name="${CM}"
+  [ "$1" = configmap ] || name="${DEPLOY}"
+  kubectl -n "${KNS}" get "$1" "${name}" -o json >"${WORK}/live-$1.json" 2>/dev/null || return 1
+  "${PYTHON_BIN}" - "${BACKUP}/backup-$1.json" "${WORK}/live-$1.json" "$2" <<'PY2'
 import hashlib, json, sys
 before, live = (json.load(open(p))[sys.argv[3]] for p in sys.argv[1:3])
 h = lambda x: hashlib.sha256(json.dumps(x, sort_keys=True).encode()).hexdigest()[:16]
 print(f"  {sys.argv[3]}: backup {h(before)}, live {h(live)}")
 sys.exit(before != live)
 PY2
-    then
+}
+
+# $1 the object, $2 the patch file. Up to PATCH_TRIES tries 2 s apart; prints the last error.
+patch_back() {
+  local err i
+  for i in $(seq 1 "${PATCH_TRIES}"); do
+    err="$(kubectl -n "${KNS}" patch "$1" --type=json --patch-file "$2" 2>&1 >/dev/null)" && return 0
+    [ "${i}" -eq "${PATCH_TRIES}" ] || sleep 2
+  done
+  printf '%s' "${err:-failed}"
+  return 1
+}
+
+restore() {
+  [ "${CHANGED}" -eq 1 ] && [ "${RESTORED}" -eq 0 ] || return 0
+  RESTORED=1
+  local fails="${FAIL}" what
+  # The controller reads its configuration only when it starts, so the Deployment is rolled
+  # back only onto a restored ConfigMap. The patch's JSON test fails on a ConfigMap that
+  # already equals the backup, as after a failed apply.
+  if ! CM_PATCH_ERR="$(patch_back "configmap/${CM}" "${BACKUP}/restore-configmap.json")" \
+      && matches_backup configmap data >/dev/null; then
+    CM_PATCH_ERR=""
+  fi
+  if [ -z "${CM_PATCH_ERR}" ]; then
+    DEPLOY_PATCH_ERR="$(patch_back "deployment/${DEPLOY}" "${BACKUP}/restore-deployment.json")"
+  fi
+  # Before the rollout wait, which a SIGKILL from the runner's timeout may cut.
+  request_deletes
+  echo "=== restore ==="
+  if [ -n "${CM_PATCH_ERR}" ]; then
+    echo "  ConfigMap patch failed ${PATCH_TRIES} times: ${CM_PATCH_ERR}; Deployment not patched"
+    report FAIL "restore: the ConfigMap is not restored, so the controller was left on the merged mapping"
+  elif [ -n "${DEPLOY_PATCH_ERR}" ]; then
+    echo "  Deployment patch failed ${PATCH_TRIES} times: ${DEPLOY_PATCH_ERR}"
+    report FAIL "restore: the Deployment is not patched back, so the controller was left on the merged mapping"
+  elif controller_ready "${ORIG_HASH}" 150; then
+    RESTORE_READY=1
+    report PASS "restore: every controller Pod is from ReplicaSet ${ORIG_HASH} and Ready, one holds ${LEASE}"
+  else
+    report FAIL "restore: the controller is not back on ReplicaSet ${ORIG_HASH} alone with the lease after 300s"
+  fi
+  echo "  controller imageID after the restore: $(image_ids)"
+  for what in configmap:data deployment:spec; do
+    if matches_backup "${what%%:*}" "${what##*:}"; then
       report PASS "restore: the live ${what%%:*} ${what##*:} equals the backup"
     else
       report FAIL "restore: the live ${what%%:*} ${what##*:} differs from the backup"
@@ -177,33 +201,38 @@ PY2
   [ "${FAIL}" -ne "${fails}" ] || RESTORE_OK=1
 }
 
-# Advice from what the restore saw. Its patches have been applied unless they failed, so
-# the ConfigMap patch, whose JSON test expects the merged text, is offered only then.
+# Advice from what the restore saw, for an operator who finishes it by hand.
 explain_not_restored() {
+  local restart="kubectl -n ${KNS} delete pod -l control-plane=controller-manager"
   echo "  Kueue configuration: NOT restored"
-  if [ -n "${CM_PATCH_ERR}" ]; then
-    echo "  the ConfigMap patch failed (${CM_PATCH_ERR}); once the API server takes it:"
-    echo "    ${CM_RESTORE}"
-  else
-    echo "  the ConfigMap patch was applied"
-  fi
-  if [ -n "${DEPLOY_PATCH_ERR}" ]; then
-    echo "  the Deployment patch failed (${DEPLOY_PATCH_ERR}); once the API server takes it:"
-    echo "    ${DEPLOY_RESTORE}"
-  else
-    echo "  the Deployment patch was applied"
-  fi
   echo "  backups: ${BACKUP}/backup-configmap.yaml ${BACKUP}/backup-deployment.yaml"
-  [ "${RESTORE_READY}" -eq 0 ] || return 0
   echo "  controller Pods, ReplicaSet ${ORIG_HASH} wanted alone:"
   controller_pods | awk -F'|' 'NF {printf "    %s ReplicaSet %s Ready=%s%s%s\n", $1, $2, $3,
     ($6 == "" ? "" : " deleting"), ($7 == "" ? "" : " waiting " $7 ": " $8)}'
   echo "  lease ${LEASE} holder: $(lease_holder)"
-  [ -z "${DEPLOY_PATCH_ERR}" ] || return 0
-  echo "  The Deployment replaces the other Pods once a ${ORIG_HASH} Pod is Ready. A pull error"
-  echo "  (ErrImagePull, ImagePullBackOff) clears when the registry answers; watch with:"
-  echo "    kubectl -n ${KNS} get pods -l control-plane=controller-manager -w"
-  echo "    kubectl -n ${KNS} get lease ${LEASE} -o jsonpath='{.spec.holderIdentity}'"
+  if [ -n "${CM_PATCH_ERR}" ]; then
+    echo "  Neither patch was applied. The controller reads its configuration only when it"
+    echo "  starts, so restore the ConfigMap first; the Deployment patch then restarts it:"
+    echo "    ${CM_RESTORE}"
+    echo "    ${DEPLOY_RESTORE}"
+    echo "  If the Deployment is patched first, restart the controller after the ConfigMap:"
+    echo "    ${restart}"
+  elif [ -n "${DEPLOY_PATCH_ERR}" ]; then
+    echo "  The ConfigMap is restored, but the controller started on the merged mapping and"
+    echo "  keeps it until it restarts; the Deployment patch rolls it back and restarts it:"
+    echo "    ${DEPLOY_RESTORE}"
+  elif [ "${RESTORE_READY}" -eq 0 ]; then
+    echo "  Both patches were applied. The Deployment replaces the other Pods once a ${ORIG_HASH}"
+    echo "  Pod is Ready. A pull error (ErrImagePull, ImagePullBackOff) clears when the registry"
+    echo "  answers; watch with:"
+    echo "    kubectl -n ${KNS} get pods -l control-plane=controller-manager -w"
+    echo "    kubectl -n ${KNS} get lease ${LEASE} -o jsonpath='{.spec.holderIdentity}'"
+  else
+    echo "  Both patches were applied and the controller is back on ReplicaSet ${ORIG_HASH}, but"
+    echo "  the live objects differ from the backups. The controller reads the ConfigMap only"
+    echo "  when it starts: after correcting it, restart the controller:"
+    echo "    ${restart}"
+  fi
 }
 
 # Restoring Kueue comes first and must finish: a second signal, or a stdout

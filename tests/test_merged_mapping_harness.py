@@ -62,7 +62,10 @@ def _fails(out: str) -> list[str]:
 
 
 def _patches(calls: list[dict]) -> list[str]:
-    return [c["args"][c["args"].index("patch") + 1] for c in calls if "patch" in c["args"]]
+    """The kind of each object patched, in order."""
+    return [
+        c["args"][c["args"].index("patch") + 1].split("/")[0] for c in calls if "patch" in c["args"]
+    ]
 
 
 def _index(calls: list[dict], *words: str, start: int = 0) -> int:
@@ -188,6 +191,14 @@ def test_a_merged_mapping_pod_left_by_the_restore_is_not_restored(tmp_path):
     assert "Kueue configuration: NOT restored" in out
 
 
+def _advice(out: str) -> str:
+    """The advice after a failed restore, which always names the Pods and the lease holder."""
+    advice = out[out.index("Kueue configuration: NOT restored"):]
+    assert "controller Pods, ReplicaSet 7d7b79c7b5 wanted alone:" in advice
+    assert "lease c1f6bfd2.kueue.x-k8s.io holder: kueue-controller-manager-" in advice
+    return advice
+
+
 def test_a_restore_whose_pull_fails_says_what_it_saw_and_how_to_watch(tmp_path):
     """The merged-mapping Pod keeps running and leading while the restored Pod cannot pull."""
     result, _ = _run(
@@ -200,28 +211,91 @@ def test_a_restore_whose_pull_fails_says_what_it_saw_and_how_to_watch(tmp_path):
     # The spec and data checks alone would have called this restored.
     assert "PASS: restore: the live configmap data equals the backup" in out
     assert "PASS: restore: the live deployment spec equals the backup" in out
-    advice = out[out.index("Kueue configuration: NOT restored"):]
-    assert "the ConfigMap patch was applied" in advice
-    assert "the Deployment patch was applied" in advice
+    advice = _advice(out)
+    assert "Both patches were applied" in advice
     assert f"{BACK_POD} ReplicaSet {ORIG} Ready=False waiting ErrImagePull: 503" in advice
     assert f"{NEW_POD} ReplicaSet {NEW} Ready=True" in advice
     assert f"holder: {NEW_POD}_" in advice
     assert "get pods -l control-plane=controller-manager -w" in advice
     # Its JSON test expects the merged text, which the ConfigMap no longer holds.
     assert "restore-configmap.json" not in advice
+    assert "restore-deployment.json" not in advice
 
 
-def test_a_failed_configmap_patch_is_offered_again(tmp_path):
-    result, _ = _run(tmp_path, restore_cm_patch_fails=True)
+@pytest.mark.parametrize("deploy_fails", [False, True])
+def test_a_configmap_that_cannot_be_restored_keeps_the_deployment(tmp_path, deploy_fails):
+    """A controller rolled back onto the merged ConfigMap would load the merged mapping."""
+    result, calls = _run(
+        tmp_path, restore_cm_patch_fails=True, restore_deploy_patch_fails=deploy_fails
+    )
+    out = result.stdout
+
+    assert result.returncode == 1, out
+    assert _patches(calls) == ["configmap"] * 6
+    assert _fails(out) == [
+        "FAIL: restore: the ConfigMap is not restored, so the controller was left on the"
+        " merged mapping",
+        "FAIL: restore: the live configmap data differs from the backup",
+        "FAIL: restore: the live deployment spec differs from the backup",
+    ]
+    advice = _advice(out)
+    assert f"{NEW_POD} ReplicaSet {NEW} Ready=True" in advice
+    cm = advice.index("patch configmap kueue-manager-config --type=json --patch-file")
+    deploy = advice.index("patch deployment kueue-controller-manager --type=json --patch-file")
+    restart = advice.index("delete pod -l control-plane=controller-manager")
+    assert cm < deploy < restart
+    assert "get pods -l control-plane=controller-manager -w" not in advice
+
+
+def test_a_configmap_patch_that_fails_once_is_retried(tmp_path):
+    result, calls = _run(tmp_path, restore_cm_patch_fails=1)
+
+    assert result.returncode == 0, result.stdout
+    assert _patches(calls) == ["configmap", "configmap", "configmap", "deployment"]
+    assert "Kueue configuration: restored" in result.stdout
+
+
+def test_a_failed_apply_is_restored_through_the_backup_comparison(tmp_path):
+    """The restore patch's JSON test fails on a ConfigMap the apply never changed."""
+    result, calls = _run(tmp_path, apply_cm_patch_fails=True)
+    out = result.stdout
+
+    assert result.returncode == 1, out
+    assert _fails(out) == ["FAIL: could not apply the change"]
+    assert _patches(calls) == ["configmap"] * 6 + ["deployment"]
+    assert "Kueue configuration: restored" in out
+
+
+def test_a_failed_deployment_patch_leaves_the_merged_controller_and_says_so(tmp_path):
+    result, calls = _run(tmp_path, restore_deploy_patch_fails=True)
+    out = result.stdout
+
+    assert result.returncode == 1, out
+    assert _patches(calls) == ["configmap", "configmap"] + ["deployment"] * 5
+    assert _fails(out) == [
+        "FAIL: restore: the Deployment is not patched back, so the controller was left on the"
+        " merged mapping",
+        "FAIL: restore: the live deployment spec differs from the backup",
+    ]
+    advice = _advice(out)
+    assert f"{NEW_POD} ReplicaSet {NEW} Ready=True" in advice
+    assert "The ConfigMap is restored, but the controller started on the merged mapping" in advice
+    assert "patch deployment kueue-controller-manager --type=json --patch-file" in advice
+    assert "restore-configmap.json" not in advice
+    assert "get pods -l control-plane=controller-manager -w" not in advice
+
+
+def test_a_configmap_changed_by_someone_else_needs_a_controller_restart(tmp_path):
+    result, _ = _run(tmp_path, cm_drift=True)
     out = result.stdout
 
     assert result.returncode == 1, out
     assert _fails(out) == ["FAIL: restore: the live configmap data differs from the backup"]
-    advice = out[out.index("Kueue configuration: NOT restored"):]
-    assert "the ConfigMap patch failed (the server is currently unable" in advice
-    assert "patch configmap kueue-manager-config --type=json --patch-file" in advice
-    assert "the Deployment patch was applied" in advice
-    assert "restore-deployment.json" not in advice
+    advice = _advice(out)
+    assert f"{BACK_POD} ReplicaSet {ORIG} Ready=True" in advice
+    assert "after correcting it, restart the controller:" in advice
+    assert "delete pod -l control-plane=controller-manager" in advice
+    assert "restore-configmap.json" not in advice
 
 
 @pytest.mark.parametrize(

@@ -138,16 +138,30 @@ def usage(s: dict, sc: dict) -> str:
     return USAGE["one"] if one else USAGE["zero"]
 
 
+def fails(s: dict, sc: dict, key: str) -> bool:
+    """Whether the scenario fails this call: true always, a number the first n times."""
+    want = sc.get(key)
+    s[key] = s.get(key, 0) + 1
+    return want is True or (isinstance(want, int) and s[key] <= want)
+
+
 def mutate(args: list[str], s: dict, sc: dict) -> tuple[int, str, str]:
     text = " ".join(args)
-    if "patch" in args and "configmap" in args:
-        if "apply-configmap.json" in text:
-            s["cm"] = "merged"
-        elif sc.get("restore_cm_patch_fails"):
-            return 1, "", "the server is currently unable to handle the request"
-        else:
-            s["cm"] = "orig"
-    elif "patch" in args and "deployment" in args:
+    unavailable = "the server is currently unable to handle the request"
+    # Paths hold test names, so the object and the patch file name decide.
+    target = args[args.index("patch") + 1] if "patch" in args else ""
+    patch_file = os.path.basename(args[args.index("--patch-file") + 1]) if target else ""
+    if target.startswith("configmap"):
+        # Each patch starts with a JSON test of the text it replaces.
+        apply = patch_file == "apply-configmap.json"
+        if fails(s, sc, "apply_cm_patch_fails" if apply else "restore_cm_patch_fails"):
+            return 1, "", unavailable
+        if s["cm"] != ("orig" if apply else "merged"):
+            return 1, "", "error: testing value /data/controller_manager_config.yaml failed"
+        s["cm"] = "merged" if apply else "edited" if sc.get("cm_drift") else "orig"
+    elif target.startswith("deployment"):
+        if fails(s, sc, "restore_deploy_patch_fails"):
+            return 1, "", unavailable
         s["phase"], s["restarted"] = "restored", "2026-12-12"
     elif "rollout" in args and "restart" in args:
         s["phase"], s["restarted"] = "changed", "2026-12-17"
@@ -172,6 +186,7 @@ def answer(args: list[str], s: dict, sc: dict) -> tuple[int, str, str]:
         return 0, "", ""
     if "configmap" in args:
         config = HEAD + (MERGED if s["cm"] == "merged" else MAPPINGS)
+        config += "# edited\n" if s["cm"] == "edited" else ""
         return 0, json.dumps({"data": {"controller_manager_config.yaml": config}}), ""
     if "deployment" in args:
         return 0, deployment(s, sc, text), ""
