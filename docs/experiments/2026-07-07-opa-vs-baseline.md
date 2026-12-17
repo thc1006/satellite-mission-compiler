@@ -2,6 +2,7 @@
 
 **Date:** 2026-07-07
 **Host:** Intel Core i5-7400 @ 3.00 GHz (single core), Ubuntu 24.04, Python 3.12.3, OPA 1.15.1
+**Rerun:** 2026-12-17 on an Intel Core Ultra 7 265 with OPA 1.23.3: [`results/2026-12-17/policy-engines-4.txt`](results/2026-12-17/policy-engines-4.txt) to `-6.txt`, compared in [`results/2026-12-17/e4-comparison.md`](results/2026-12-17/e4-comparison.md).
 **Purpose:** Quantify the runtime cost of the OPA subprocess model against an
 equivalent in-process validator, to substantiate the governance-not-expressiveness
 rationale for choosing OPA (§II-B, §V-A).
@@ -60,9 +61,9 @@ the earlier version appended a string.
 It is a deliberate trade and not a defect: 2.2 ms at 1000 events is still negligible
 next to the ~1.3 s YAML+Pydantic parse of the same plan, and the structure is what the
 CLI and MCP surfaces now report. But the paper's phrasing has to follow the numbers.
-The frozen camera-ready (v0.4.2) describes the code as it was and stays as it is; any
-later version citing this table must use the figures above and say **69–875×**, not
-**120–870×**.
+The frozen camera-ready (v0.4.2) describes the code as it was and stays as it is.
+**69–875×** holds for this host and commit; a later version cites the round-4 figures
+in `results/README.md`, 1041× to 1188× at N=10 and 72× to 75× at N=1000.
 
 ## Interpretation
 
@@ -83,5 +84,5 @@ This checks that the two engines agree on the DECISION. It is not what produces 
 table above -- see the Reproduce line in Results for that.
 
 ```bash
-PATH="$PWD/.venv-verify/bin:$PATH" .venv-verify/bin/python -m pytest tests/test_baseline_validator.py -q
+PATH="$PWD/.venv/bin:$PATH" .venv/bin/python -m pytest tests/test_baseline_validator.py -q
 ```

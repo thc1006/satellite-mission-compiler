@@ -201,7 +201,7 @@ them.
   not change what is checked.
 - `make` runs `.venv/bin/python` when it exists, and `python3` otherwise;
   v0.5.0 always ran `python3`.
-- CI, the kind job, `docker-compose.yml` and the install docs use OPA v1.23.3;
+- CI, the kind job and the install docs use OPA v1.23.3;
   v0.5.0 used v1.15.1. The Rego bundle passes `opa check --strict`, `opa fmt`
   and `opa test` (37 of 37) on v1.23.3 unchanged, and every plan and fixture
   gets the same decision as on v1.15.1. CI installs `opa_linux_amd64`, which
@@ -576,8 +576,8 @@ them.
 
 ### Documentation
 - The dev-host docs and the dev-environment-setup skill describe the host as
-  rebuilt on 2026-12-12 (Kubernetes v1.38.0-rc.1, Calico, Kueue v0.21.1, Argo
-  v4.1.7). The Multus section is gone.
+  rebuilt on 2026-12-12 and moved to Kubernetes v1.38.0 on 2026-12-17 (Calico,
+  Kueue v0.21.1, Argo v4.1.7). The Multus section is gone.
 - Commands that failed are fixed or removed: `kubectl apply -f
   manifests/k8s/kueue/` (the sample Jobs use generateName), the Docker Compose
   section (the compiler image has no opa binary), `scripts/install_k3s.sh`, and
@@ -589,6 +589,15 @@ them.
   (`docs/10_agents_and_mcp.md`), and a README table of the output-directory and
   lock flags. There is no console script; the CLI runs as
   `python -m orbital_mission_compiler.cli`.
+- `docker-compose.yml` is removed. Its compiler service exited 2, because the
+  image has no opa binary, and the compiler never called its OPA server.
+- The April 2026 planning notes (docs/02, 05, 06 and 14_strategic_analysis)
+  moved to `docs/archive/`.
+- The traceability summary in docs/14_traceability_matrix.md counted 11 enum
+  values and 3 author-imposed resource hints; there are 10 and 4. Its totals
+  are now 57 items, 41 (72%) from ORCHIDE and 16 (28%) author-imposed.
+- docs/15 and docs/16 cite CCSDS 529.0-G-1 (Mission Planning and Scheduling).
+  They cited 522.0-B, which is Mission Operations: Common Services.
 
 ## v0.5.0 (2026-07-29)
 

@@ -129,7 +129,7 @@ The following features are explicitly added by this project to fill gaps that OR
 | OPA/Rego policy framework | `configs/policies/mission_plan.rego`, `src/orbital_mission_compiler/policy.py` | ORCHIDE has no policy-as-code; this adds 10 deny rules for semantic validation |
 | Kueue admission control | `src/orbital_mission_compiler/compiler.py:render_kueue_job` | ORCHIDE uses a custom priority queue; this adds Kubernetes-native admission via Kueue |
 | DRA ResourceClaimTemplate rendering | `src/orbital_mission_compiler/compiler.py:render_resource_claim_templates` | ORCHIDE does not use DRA; this adds `resource.k8s.io/v1` ResourceClaimTemplate for GPU scheduling via Kueue v0.17+ |
-| CLI tool | `src/orbital_mission_compiler/cli.py` | ORCHIDE's translation layer is embedded glue code; this extracts a standalone CLI |
+| CLI tool | `src/orbital_mission_compiler/cli.py` | In our reading, ORCHIDE's translation layer is embedded glue code; this extracts a standalone CLI |
 | MCP server | `src/orbital_mission_compiler/mcp/server.py` | ORCHIDE has no AI agent interface; this adds 6 MCP tools for ground-side agents |
 | Fallback resource class | `src/orbital_mission_compiler/schemas.py:fallback_resource_class` | ORCHIDE has no fallback strategy; ground-side demo reliability |
 | Timeline conflict detection | `src/orbital_mission_compiler/compiler.py:detect_timeline_conflicts` | ORCHIDE has no timeline feasibility check; ground-side planning tool |
@@ -143,10 +143,10 @@ The following features are explicitly added by this project to fill gaps that OR
 | Dimension | Total Items | ORCHIDE-Derived | Author-Imposed | Coverage |
 |---|---|---|---|---|
 | Schema fields (4 mission-plan models) | 27 | 21 | 6 | 100% traced |
-| Enum values | 11 | 11 | 0 | 100% traced |
+| Enum values | 10 | 10 | 0 | 100% traced |
 | OPA deny rules | 10 | 4 | 6 | 100% traced |
-| Resource hints keys | 10 | 7 | 3 | 100% traced |
-| **Total** | **58** | **43 (74%)** | **15 (26%)** | **100% traced** |
+| Resource hints keys | 10 | 6 | 4 | 100% traced |
+| **Total** | **57** | **41 (72%)** | **16 (28%)** | **100% traced** |
 
 Note: this summary counts the four mission-plan schema models (`MissionPlan`, `MissionEvent`, `AIService`, `WorkflowStep`) and excludes the internal `WorkflowIntent` compiler IR model.
 

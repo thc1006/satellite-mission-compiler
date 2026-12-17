@@ -18,10 +18,11 @@ The ORCHIDE KubeCon EU 2026 presentation (slides 9, 10, 23) confirms three point
 This repo demonstrates the ground-side translation and validation surfaces, complementing ORCHIDE's onboard orchestrator without reproducing it.
 
 ## Demo commands
+All three require the official OPA CLI in PATH:
 ```bash
 make render-samples
 make argo-smoke
-make opa-smoke   # requires official OPA CLI in PATH
+make opa-smoke
 ```
 
 If you have a cluster:
@@ -64,8 +65,8 @@ The repository includes a Claude Code hook that automatically verifies changes a
 2. The PostToolUse hook fires asynchronously.
 3. The hook resolves the modified file path from the tool input JSON.
 4. A path traversal guard ensures only project files are checked.
-5. `python3 scripts/verify.py` runs unconditionally.
-6. If the change is in `src/`, `tests/`, or `scripts/`, `pytest` also runs.
+5. `scripts/verify.py` runs unconditionally, under `.venv/bin/python` or, without a venv, `python3`.
+6. If the change is in `src/`, `tests/`, or `scripts/`, `pytest -n 4 --dist loadgroup` also runs.
 7. If the change is in `configs/` or `evals/`, `eval_runner` also runs.
 
 ### Overriding defaults
@@ -99,4 +100,4 @@ This script:
 - Kueue admission checks resolve the workload by Job UID label (`kueue.x-k8s.io/job-uid`), following Kueue troubleshooting guidance and avoiding namespace-wide false positives.
 
 ## Verification boundaries
-These files are scaffolded and syntax-checked, but not all external tools were executed in this environment. The repository should still be treated as a **research-backed local demo scaffold**, not as a finished deployment kit.
+Live-cluster runs are listed in `docs/experiments/results/README.md`. The repository is a research prototype, not a deployment kit.

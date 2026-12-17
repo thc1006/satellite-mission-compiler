@@ -1,8 +1,8 @@
 # MCP agent-workflow demonstration (§IV)
 
 **Date:** 2026-07-07
-**Reproduce:** `python3 scripts/run_experiments.py --only mcp-agent-demo`. The filed
-transcript is [`results/mcp-agent-demo.txt`](results/mcp-agent-demo.txt), which
+**Reproduce:** `python3 scripts/run_experiments.py --only mcp-agent-demo`. The current
+transcript is [`results/2026-12-17/mcp-agent-demo.txt`](results/2026-12-17/mcp-agent-demo.txt) (round 4), which
 records the commit, the digests of both fixture plans and the Rego pack, and the OPA
 build -- this demonstration is a policy decision about those three files, so a run
 against an edited one is a different demonstration.
@@ -27,7 +27,8 @@ closing the diagnose/repair/verify loop with an autonomous agent is future work.
   `tests/test_mcp_agent_demo.py` breaks each check in turn. The transcript below
   (captured on 2026-07-07) and the filed transcripts `results/mcp-agent-demo.txt`
   (at 18199762) and `results/2026-12-16/mcp-agent-demo.txt` (at 98db60c) were
-  produced before the script had these checks.
+  produced before the script had these checks;
+  `results/2026-12-17/mcp-agent-demo.txt` (at 14cccd9) has them.
 
 ## Captured transcript
 
@@ -60,5 +61,5 @@ closing the diagnose/repair/verify loop with an autonomous agent is future work.
 ## Reproduce
 
 ```bash
-PATH="$PWD/.venv-verify/bin:$PATH" .venv-verify/bin/python scripts/mcp_agent_demo.py
+PATH="$PWD/.venv/bin:$PATH" .venv/bin/python scripts/mcp_agent_demo.py
 ```

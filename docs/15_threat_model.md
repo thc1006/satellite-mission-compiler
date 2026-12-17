@@ -54,8 +54,8 @@ The compiler operates across four trust boundaries:
 | T7 | **Repudiation** | Untraceable compilation decisions | Operator disputes which plan/policy version produced specific artifacts | Python `logging` module; rendered Workflows and Jobs carry labels for identity (`mission-id`, `service-id`, `priority`) and for what wrote them (`app.kubernetes.io/managed-by`, `orbital/renderer`, `orbital/mission-fingerprint`), the raw mission id in `orbital/raw-mission-id`, and annotations for operational hints (`orbital/priority`, `orbital/requires-gpu`, `orbital/fallback-enabled`; `orbital/execution-mode` on Workflows) | **No immutable audit trail**; no compilation receipt linking input hash → output hash → policy version |
 | T8 | **Elevation of Privilege** | MCP tool used to compile arbitrary plans | AI agent invokes tools with manipulated path arguments | CWE-22 path validation confines the agent to the configured plan root (`ORBITAL_MCP_PLAN_ROOT`, default `configs/mission_plans/`) | MCP stdio transport has no authentication; any connected client has full tool access; authorization depends on transport layer |
 | T9 | **Tampering** | OPA binary supply chain compromise | Attacker replaces `opa` binary on system PATH | `shutil.which("opa")` locates binary; CI pins OPA v1.23.3 and checks the download against the release `.sha256` file (`.github/actions/setup-opa`) | **No runtime checksum verification** of OPA binary; local development relies on system PATH trust |
-| T11 | **Tampering** | Argo CLI substitution on the lint gate | `render-argo --argo-lint` publishes only what the linter accepts, so whatever `--argo-bin` resolves to decides whether artifacts are emitted; an attacker who replaces `argo` on PATH, or a caller who points `--argo-bin` at their own script, gets an unconditional pass | CI installs a pinned v4.1.7 verified against the release checksum file; the gate separates a verdict (exit 1) from a gate that could not run (anything else) so a broken substitute cannot read as a pass | **No runtime checksum locally.** The lint semantics are whichever CLI version resolves, so a version skew changes what is accepted. Treat the local PATH as trusted input |
 | T10 | **Tampering** | Kubernetes YAML injection via unsanitized fields | Malicious values in mission plan string fields pass through to Argo/Kueue annotations | `sanitize_k8s_name()` applies RFC 1123 sanitization to names and labels | Annotation values and container args are not fully sanitized; K8s API server provides final validation layer |
+| T11 | **Tampering** | Argo CLI substitution on the lint gate | `render-argo --argo-lint` publishes only what the linter accepts, so whatever `--argo-bin` resolves to decides whether artifacts are emitted; an attacker who replaces `argo` on PATH, or a caller who points `--argo-bin` at their own script, gets an unconditional pass | CI installs a pinned v4.1.7 verified against the release checksum file; the gate separates a verdict (exit 1) from a gate that could not run (anything else) so a broken substitute cannot read as a pass | **No runtime checksum locally.** The lint semantics are whichever CLI version resolves, so a version skew changes what is accepted. Treat the local PATH as trusted input |
 
 ---
 
@@ -67,7 +67,7 @@ The compiler implements hardening for the following CWEs. Test coverage is summa
 |---|---|---|---|---|
 | CWE-22 | Path Traversal | Multi-layer validation: no `..`, no absolute, bare filenames, symlink-safe resolve | `src/orbital_mission_compiler/mcp/server.py `_is_within` / `_validate_plan_path`` | `test_mcp_security.py` (6 tests) |
 | CWE-209 | Error Message Info Disclosure | stdout prioritized over stderr for OPA output | `src/orbital_mission_compiler/policy.py` `eval_policy` | `test_policy_security.py` (1 test) |
-| CWE-250 | Unnecessary Privileges | Non-root `USER appuser` in Dockerfile | `Dockerfile` (`USER appuser`) | CI runs as non-root |
+| CWE-250 | Unnecessary Privileges | Non-root `USER appuser` in Dockerfile | `Dockerfile` (`USER appuser`) | None |
 | CWE-377 | Insecure Temporary File | `mktemp` + `trap` cleanup; Python `tempfile.TemporaryDirectory` | `scripts/opa_smoke.sh:12-13`, `src/orbital_mission_compiler/mcp/server.py` | Scripts + context managers |
 | CWE-400 | Uncontrolled Resource Consumption | 30-second OPA subprocess timeout | `src/orbital_mission_compiler/policy.py` `OPA_TIMEOUT_SECONDS` | `test_policy_security.py` (2 tests) |
 | CWE-502 | Deserialization of Untrusted Data | plans load through `_StrictLoader`, a `yaml.SafeLoader` subclass; other YAML is read with `yaml.safe_load_all`; Pydantic typed validation | `src/orbital_mission_compiler/compiler.py` `_StrictLoader`, `load_mission_plan` | Schema + negative tests |
@@ -89,7 +89,7 @@ The compiler implements hardening for the following CWEs. Test coverage is summa
 
 | Risk | Rationale |
 |---|---|
-| **T3: Bundle path breadth** | The MCP `explain_policy` tool restricts bundle paths to `configs/policies/`; this narrow boundary is acceptable, and Kubernetes RBAC provides additional access control. The CLI `--bundle` takes any directory |
+| **T3: Bundle path breadth** | The MCP `explain_policy` tool restricts bundle paths to `configs/policies/`; this narrow boundary is acceptable. The CLI `--bundle` takes any directory |
 | **T8: MCP no auth** | MCP stdio transport is local-only; authentication is a transport-layer concern per MCP spec |
 | **T10: Annotation injection** | K8s API server validates all resources before admission; compiler is not the final trust boundary |
 
@@ -123,9 +123,9 @@ and the renderers accept a `MissionPlan` for exactly this reason.
 
 ## 5. CCSDS Terminology Alignment
 
-This compiler's functions map to CCSDS 522.0-B (Mission Planning and Scheduling) terminology. The alignment strengthens interoperability claims with European space mission operations.
+Of the terms below, Planning Request, Planning Constraint and Activity (529.0-G-1 writes "Planning Activity" where the bare word is ambiguous) are terms of CCSDS 529.0-G-1, Mission Planning and Scheduling (Green Book, June 2018). Procedure appears there only as a Mission Operations data item. The others are the authors' labels.
 
-| This Compiler | CCSDS 522.0-B Term | Description |
+| This Compiler | Term | Description |
 |---|---|---|
 | Mission plan (YAML input) | **Planning Request / Activity Plan** | Structured request for satellite activities |
 | Event (acquisition / download) | **Activity** | Schedulable unit of work with type classification |
@@ -140,7 +140,7 @@ This compiler's functions map to CCSDS 522.0-B (Mission Planning and Scheduling)
 
 ### Standards References
 
-- **CCSDS 522.0-B**: Mission Planning and Scheduling — plan elaboration, activity plans, scheduling constraints
+- **CCSDS 529.0-G-1**: Mission Planning and Scheduling, Green Book, June 2018
 - **CCSDS 350.1-G-3**: Security Threats Against Space Missions — identifies ground segment as primary attack surface; recommends input validation, command authentication, and audit trails
 - **ECSS-Q-ST-80C Rev.1**: Software Product Assurance — requires threat analysis as part of software safety/dependability analysis (Section 5.3)
 - **ECSS-E-ST-40C Rev.1**: Software Engineering — bidirectional traceability requirements (see `docs/14_traceability_matrix.md`)
@@ -156,4 +156,4 @@ ORCHIDE D3.1 §3.2.1.4 defines a Security Manager responsible for encryption and
 - Authentication of the deployment uplink (transport-layer concern)
 - On-satellite integrity verification (ORCHIDE scope)
 
-The compiler's security scope is limited to **input validation, policy enforcement, and safe rendering** within the ground environment. Policy enforcement is **fail-closed by default**: the artifact-producing entrypoints refuse to emit output for a denied plan, running either the versioned, independently-auditable OPA/Rego bundle (default) or its proven-equivalent in-process baseline — see the fail-closed enforcement note in `docs/04_architecture.md`. Security at TB3 (deployment) and beyond is delegated to ORCHIDE's Security Manager.
+The compiler's security scope is limited to **input validation, policy enforcement, and safe rendering** within the ground environment. Policy enforcement is **fail-closed by default**: the artifact-producing entrypoints refuse to emit output for a denied plan, running either the versioned, independently-auditable OPA/Rego bundle (default) or its in-process baseline, which tests check against it — see the fail-closed enforcement note in `docs/04_architecture.md`. Security at TB3 (deployment) and beyond is delegated to ORCHIDE's Security Manager.

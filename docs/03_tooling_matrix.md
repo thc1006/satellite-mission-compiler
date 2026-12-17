@@ -1,8 +1,10 @@
 # 03_tooling_matrix
 
+Argo, Kueue and OPA were checked in 2026-12. Pydantic and FastMCP show the pins in `pyproject.toml`. Other rows are from 2026-04.
+
 ## A. Workflow / control candidates
 
-| Candidate | Official source | Latest stable version (verified) | Install style | Project fit | Why not selected / where used |
+| Candidate | Official source | Version (checked) | Install style | Project fit | Why not selected / where used |
 |---|---|---|---|---|---|
 | Argo Workflows | https://argo-workflows.readthedocs.io/ ; https://github.com/argoproj/argo-workflows/releases | 4.1.7 (2026-11-25) | Kubernetes manifest | **Strong**: transcript-aligned mission workflow backend | **Selected** |
 | Kueue | https://kueue.sigs.k8s.io/ ; https://github.com/kubernetes-sigs/kueue/releases | 0.21.1 (2026-12-10) | Kubernetes manifest | **Strong** for admission / quota / preemption gap | **Selected** |
@@ -12,7 +14,7 @@
 
 ## B. Cluster substrate candidates
 
-| Candidate | Official source | Latest stable version (verified) | Install style | Project fit | Why not selected / where used |
+| Candidate | Official source | Version (checked) | Install style | Project fit | Why not selected / where used |
 |---|---|---|---|---|---|
 | K3s | https://docs.k3s.io/ ; https://github.com/k3s-io/k3s/releases | 1.35.3+k3s1 latest visible | install script | Edge-friendly, transcript-aligned, low overhead | ORCHIDE's onboard substrate (slides 15, 19); not used here: the live checks ran on kubeadm clusters |
 | k0s | https://docs.k0sproject.io/ ; https://github.com/k0sproject/k0s/releases | 1.35.2+k0s.0 | binary / k0sctl | compelling minimal distro, but less transcript-aligned than K3s | not selected |
@@ -22,7 +24,7 @@
 
 ## C. Policy candidates
 
-| Candidate | Official source | Latest stable version (verified) | Install style | Project fit | Why not selected / where used |
+| Candidate | Official source | Version (checked) | Install style | Project fit | Why not selected / where used |
 |---|---|---|---|---|---|
 | OPA | https://www.openpolicyagent.org/docs/ ; https://github.com/open-policy-agent/opa/releases | 1.23.3 (2026-12-16) | binary / container | works both in CI and cluster; ideal for pre-K8s mission-plan validation | **Selected** |
 | Gatekeeper | https://open-policy-agent.github.io/gatekeeper/ ; https://github.com/open-policy-agent/gatekeeper/releases | 3.22.0 | k8s manifests / helm | good admission control, but cluster-centric | not selected |
@@ -30,11 +32,11 @@
 
 ## D. Python / agent-facing candidates
 
-| Candidate | Official source | Latest stable version (verified) | Install style | Project fit | Why not selected / where used |
+| Candidate | Official source | Version (checked) | Install style | Project fit | Why not selected / where used |
 |---|---|---|---|---|---|
-| Pydantic | https://docs.pydantic.dev/ ; https://github.com/pydantic/pydantic/releases | 2.12.5 | pip | schema-first mission plan validation | **Selected** |
+| Pydantic | https://docs.pydantic.dev/ ; https://github.com/pydantic/pydantic/releases | 2.14.4 | pip | schema-first mission plan validation | **Selected** |
 | Hera Workflows | https://hera.readthedocs.io/ ; https://pypi.org/project/hera-workflows/ | 6.0.0 | pip | Argo-endorsed Python-side workflow generation path | **Removed from default deps** — re-add when Hera-based rendering is implemented |
-| FastMCP | https://gofastmcp.com/ ; https://github.com/jlowin/fastmcp | 3.2.0 | pip | agent / MCP bridge for long-running dev workflows | **Selected (optional)** |
+| FastMCP | https://gofastmcp.com/ ; https://github.com/jlowin/fastmcp | 4.2.7 | pip | agent / MCP bridge for long-running dev workflows | **Selected (optional)** |
 | FastAPI | https://fastapi.tiangolo.com/ ; https://github.com/fastapi/fastapi/releases | 0.135.3 | pip | good for service API, but MCP + CLI are higher priority for MVP | not selected |
 | Ray | https://docs.ray.io/ ; https://github.com/ray-project/ray/releases | 2.54.1 | pip / cluster | useful for distributed AI compute, but outside MVP scope | not selected |
 

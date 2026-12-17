@@ -72,7 +72,7 @@ For live validation changes:
 
 This repo is developed against a host-resident kubeadm K8s cluster
 (NOT kind/minikube/k3s). The cluster runs as a systemd kubelet on the
-dev box (`<dev-host>`): Kubernetes v1.38.0-rc.1, Calico CNI, NVIDIA DRA
+dev box (`<dev-host>`): Kubernetes v1.38.0, Calico CNI, NVIDIA DRA
 driver 0.5.1, dra-driver-cpu 0.3.1, Kueue v0.21.1 and Argo Workflows
 v4.1.7. kubectl reads the default `~/.kube/config`. The host's umask is
 0002, so a directory made with plain `mkdir` is group-writable, and

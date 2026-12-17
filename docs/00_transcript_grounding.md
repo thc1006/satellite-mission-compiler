@@ -49,6 +49,7 @@ This repository is grounded in the KubeCon EU 2026 presentation **"Bringing Clou
 ### Open source plans
 - "The ORCHIDE project will be made available to the community as an open-source project" (slide 35).
 - As of April 2026: no public repository yet. Project ends May 2026.
+- Checked 2026-12-17: CORDIS lists the project as closed on 31 May 2026 (cordis.europa.eu/project/id/101135595). The project news page (orchide-project.eu/news) lists no release; its last item, of 2026-05-21, says ORCHIDE "moves towards its open-source release".
 
 ## What the sources do NOT specify
 - How mission plans are generated, validated, or compiled before reaching the satellite.
@@ -61,9 +62,9 @@ This repository is grounded in the KubeCon EU 2026 presentation **"Bringing Clou
 - Exact Security Manager responsibilities beyond encryption/authentication.
 
 ## Consequence for this repo
-This repo targets the gap that ORCHIDE explicitly leaves open: the ground-side toolchain that generates, validates, and compiles mission plans **before** they are deployed to the satellite. It provides:
+This repo targets the gap that ORCHIDE explicitly leaves open: the ground-side toolchain that validates and compiles mission plans **before** they are deployed to the satellite. It provides:
 - schema validation (which ORCHIDE does not),
 - policy guardrails (which ORCHIDE does not),
 - Kueue admission semantics (which ORCHIDE does not),
 - MCP agent interface (which ORCHIDE does not),
-- a standalone CLI tool (ORCHIDE's translation is embedded glue code).
+- a standalone CLI tool (in our reading, ORCHIDE's translation is embedded glue code).

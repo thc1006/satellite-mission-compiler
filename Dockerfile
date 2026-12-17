@@ -1,5 +1,7 @@
 # Pin base image tag. For full supply-chain security, pin by digest:
 # FROM python:3.12-slim@sha256:<digest>
+# The image has no opa binary, so compile, render-argo and render-kueue exit 2
+# unless given --policy-engine baseline. pip install ignores uv.lock.
 FROM python:3.12-slim
 
 WORKDIR /workspace
