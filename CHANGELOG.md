@@ -1,6 +1,16 @@
 # Changelog
 
-## Unreleased
+## v0.6.0 (2026-12-17)
+
+Breaking changes come first under Changed. `compile`, `render-argo` and
+`render-kueue` run the policy before they write anything: a denied plan exits 1
+and writes nothing, and without `opa` on `PATH` they exit 2. The plan schema
+refuses input v0.5.0 accepted, such as unknown fields and duplicate keys. Python
+3.12 or newer is required. New harnesses run the DRA, Kueue and Argo experiments
+on a live cluster through `scripts/run_experiments.py`, most with a pass condition
+written before the run; the transcripts from Kubernetes v1.38.0, Kueue v0.21.1,
+Argo Workflows v4.1.7 and OPA 1.23.3 are in `docs/experiments/results/` and
+`manifests/k8s/kueue/*/results/`, indexed in `docs/experiments/results/README.md`.
 
 ### Changed
 - `compile`, `render-argo` and `render-kueue` run the policy before they render,
