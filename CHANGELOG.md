@@ -190,6 +190,8 @@
   and `opa test` (37 of 37) on v1.23.3 unchanged, and every plan and fixture
   gets the same decision as on v1.15.1. CI installs `opa_linux_amd64`, which
   is statically linked; v1.22.0 deprecated the `_static` asset.
+
+### Added
 - Experiment harnesses for the compiler's output on a live cluster, each
   registered in `scripts/run_experiments.py`: `validate_kueue_compiled_jobs.sh`
   (every plan's `render-kueue` Jobs admitted and charged what they request),
