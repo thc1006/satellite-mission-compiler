@@ -113,9 +113,9 @@ registers:
   `uv.lock`, and the `Makefile` and `scripts/render_demo_samples.sh` changed. The
   suite has 1341 tests where the transcript's had 1300: 38 came with E17
   (`tests/test_merged_mapping_harness.py`), 3 with the argument check in
-  `scripts/kueue_demo_apply.sh`, 1 checks the Argo example against `render-argo`
-  and 1 the CCSDS terms in docs/15; a duplicate and a test of an archived document
-  were removed. That makes 1338 passed, 3 skipped, where the transcript has 1297
+  `scripts/kueue_demo_apply.sh` and 1 checks the Argo example against
+  `render-argo`; the CCSDS test has 4 cases where it had 3, and a duplicate and a
+  test of an archived document were removed. That makes 1338 passed, 3 skipped, where the transcript has 1297
   passed, 3 skipped.
 - `kueue-demo` (E15): harness and inputs. A comment in
   `scripts/validate_kueue_demo.sh` changed, and `scripts/kueue_demo_apply.sh` now
