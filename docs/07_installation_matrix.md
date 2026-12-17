@@ -81,15 +81,16 @@ Kubernetes 1.37.3 schema; no cluster here runs 0.4.0.
 
 ## Upstream currency and forward compatibility
 
-Validated stack last exercised 2026-12-16; upstream tags last checked 2026-12-17.
+Validated stack last exercised 2026-12-17; upstream tags last checked 2026-12-17.
 The two dates move independently, and the column headings below say which is which.
 
 The "Version used in scaffold" column above is the **install pin** — what the
 bootstrap scripts and CI fetch. Separately, the **validated** record is what the
-host kubeadm cluster has actually been exercised against, which as of 2026-12-16
-is K8s **v1.38.0-rc.1**, Kueue **v0.21.1**, and Argo Workflows controller and CLI
-**v4.1.7**. `scripts/validate_live_cluster.sh` passed six times on that stack (three
-runs on each of 2026-12-14 and 2026-12-16). The transcripts of every cluster
+host kubeadm cluster has actually been exercised against, which as of 2026-12-17
+is K8s **v1.38.0** (upgraded from v1.38.0-rc.1 that day), Kueue **v0.21.1**, and Argo
+Workflows controller and CLI **v4.1.7**. `scripts/validate_live_cluster.sh` passed
+three times on v1.38.0 on 2026-12-17, and three times on each of 2026-12-14 and
+2026-12-16 on the rc. The transcripts of every cluster
 experiment, with the versions each read from the cluster and the runs that did not
 pass, are listed in `docs/experiments/results/README.md`.
 
@@ -109,20 +110,20 @@ compatibility**, so the two concerns stay separate.
 
 | Concern | Validated against (scaffold) | Current upstream (2026-12-17) | Notes |
 |---|---|---|---|
-| Kubernetes | host kubeadm **v1.38.0-rc.1** | latest stable **v1.38.0** (2026-12-16); patch releases on 2026-12-09 for **1.35–1.37**; the host has not been upgraded from the rc | sources: https://kubernetes.io/releases/ ; https://github.com/kubernetes/kubernetes/releases/tag/v1.38.0 |
+| Kubernetes | host kubeadm **v1.38.0** | latest stable **v1.38.0** (2026-12-16); patch releases on 2026-12-09 for **1.35 to 1.37**; the host was upgraded from the rc on 2026-12-17 | sources: https://kubernetes.io/releases/ ; https://github.com/kubernetes/kubernetes/releases/tag/v1.38.0 |
 | Kueue | live cluster **v0.21.1** / scaffold pin v0.21.1 | **v0.21.1** (2026-12-10) | source: https://github.com/kubernetes-sigs/kueue/releases ; the repo's manifests use API `kueue.x-k8s.io/v1beta2`, which v0.21.1 serves |
 | Argo Workflows | live cluster **v4.1.7** / CLI v4.1.7 | **v4.1.7** (2026-11-25) | CRD group `argoproj.io/v1alpha1`; `render-argo --dra-fallback` puts the pod-level claim in `podSpecPatch`, which needs Argo **>= v4.0**; `--argo-resource-claims` uses the Template `resourceClaims` field, which needs **>= v4.1.0**. v3.5.x prunes the DRA fields and drops the claim. source: https://github.com/argoproj/argo-workflows/releases |
 
 ### Emitted API versions
 
 The compiler's rendered manifests use only GA or current API versions. On
-2026-12-16 a server-side dry run on Kubernetes v1.38.0-rc.1 with Kueue v0.21.1
+2026-12-17 a server-side dry run on Kubernetes v1.38.0 with Kueue v0.21.1
 accepted every kind it renders (`docs/experiments/results/server-dry-run/`):
 
 | Manifest | Emitted `apiVersion` | Stability |
 |---|---|---|
 | Argo Workflow | `argoproj.io/v1alpha1` | current Argo Workflows CRD version (v4.x) |
-| DRA ResourceClaimTemplate | `resource.k8s.io/v1` | **GA** since Kubernetes v1.34; accepted on v1.38.0-rc.1 |
+| DRA ResourceClaimTemplate | `resource.k8s.io/v1` | **GA** since Kubernetes v1.34; accepted on v1.38.0 |
 | Kueue WorkloadPriorityClass | `kueue.x-k8s.io/v1beta2` | served in Kueue v0.17 through v0.21.1 |
 | Kueue-managed Job | `batch/v1` | stable |
 
@@ -145,10 +146,12 @@ the linked KEPs in kubernetes/enhancements, checked 2026-07-30):
 
 **Kueue DRA quota caveat:** Kueue charges a `firstAvailable` request only when
 every alternative asks for the same count and maps to one logical resource (on by
-default since v0.21.0; v0.19.0 admits none). The `--dra-fallback` claim's
-alternatives map to two, so it is a **scheduler-level** fallback, while the
-unified quota path uses `exactly` claims of each device class. See
-`manifests/k8s/kueue/dra-unified/README.md`.
+default since v0.21.0; v0.19.0 admits none). Under the default
+`deviceClassMappings` the `--dra-fallback` claim's alternatives map to two, so it is
+a **scheduler-level** fallback, while the unified quota path uses `exactly` claims of
+each device class. Mapping `gpu.nvidia.com` and `dra.cpu` to one resource lets Kueue
+admit the claim and charge it once, at the cost of separate GPU and CPU quotas (E17,
+three runs on 2026-12-17). See `manifests/k8s/kueue/dra-unified/README.md`.
 
 ## GPU note
 This scaffold does **not** force-install CUDA or PyTorch. GPU support is modeled as a **resource class**, optional scheduling preference, and optional execution path, because:

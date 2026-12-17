@@ -480,7 +480,8 @@ def build_parser() -> argparse.ArgumentParser:
         "and emit that RCT alongside the Workflow as a self-contained multi-doc file. "
         "Off by default (runtime env-var switch). The firstAvailable claim is for "
         "the scheduler route: Kueue does not admit a request whose alternatives map "
-        "to different logical resources, as GPU and CPU do.",
+        "to different logical resources, as GPU and CPU do under the default "
+        "deviceClassMappings.",
     )
     render_p.add_argument("--prune", action="store_true", help=_PRUNE_HELP)
     render_p.add_argument(
@@ -549,7 +550,8 @@ def build_parser() -> argparse.ArgumentParser:
         "(accelerator->CPU) for steps that declare a driver-backed "
         "fallback_resource_class. The Job itself still references the 'exactly' "
         "GPU claim, because Kueue does not admit a firstAvailable request whose "
-        "alternatives map to different logical resources, as GPU and CPU do. The "
+        "alternatives map to different logical resources, as GPU and CPU do under the "
+        "default deviceClassMappings. The "
         "firstAvailable template is therefore for a non-Kueue consumer; "
         "'render-argo --dra-fallback' emits it wired to a Workflow that uses it.",
     )
