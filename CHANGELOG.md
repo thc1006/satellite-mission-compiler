@@ -594,7 +594,7 @@ them.
 
 Unified GPU+CPU DRA and a scheduler-level accelerator fallback, re-validated on
 Kueue v0.18.3, plus a reproducibility matrix binding the paper's DRA experiments to
-exact versions and commits. This is the version that reproduces the extended arXiv
+exact versions and commits. This is the tag that reproduces the extended arXiv
 version (the unified-DRA + scheduler-level-fallback section). It was tagged but not
 published as a GitHub release, so Zenodo has no record of it.
 
