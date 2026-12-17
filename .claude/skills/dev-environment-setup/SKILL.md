@@ -31,10 +31,10 @@ uv sync --locked --extra dev --extra mcp
   curl -fsSL https://github.com/argoproj/argo-workflows/releases/download/v4.1.7/argo-workflows-cli-checksums.txt |
     grep ' argo-linux-amd64.gz$' | sha256sum -c - &&
   gunzip -f argo-linux-amd64.gz && mv argo-linux-amd64 argo && chmod +x argo &&
-  curl -fsSLO https://github.com/open-policy-agent/opa/releases/download/v1.15.1/opa_linux_amd64_static &&
-  curl -fsSL https://github.com/open-policy-agent/opa/releases/download/v1.15.1/opa_linux_amd64_static.sha256 |
+  curl -fsSLO https://github.com/open-policy-agent/opa/releases/download/v1.23.3/opa_linux_amd64 &&
+  curl -fsSL https://github.com/open-policy-agent/opa/releases/download/v1.23.3/opa_linux_amd64.sha256 |
     sha256sum -c - &&
-  mv opa_linux_amd64_static opa && chmod +x opa)
+  mv opa_linux_amd64 opa && chmod +x opa)
 ```
 
 ## Canonical commands

@@ -40,7 +40,7 @@ def test_ci_verifies_opa_sha256():
         (_REPO_ROOT / ".github" / "actions" / "setup-opa" / "action.yml").read_text(encoding="utf-8")
     )
     install = next(s for s in action["runs"]["steps"] if s.get("name") == "Install OPA")["run"]
-    assert "opa_linux_amd64_static.sha256" in install
+    assert "opa_linux_amd64.sha256" in install
     assert "sha256sum -c" in install
 
 
