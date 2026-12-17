@@ -1,0 +1,86 @@
+=== run r17974865672538918 ===
+  namespace=dra-paper-r17974865672538918 clusterQueue=dra-paper-cq-r17974865672538918 rounds=5+1 control
+  JOB_SOURCE=compiler: dra.gpu.nvidia.com quota 1 (control 2), each Job charged 1, gap limit none
+  compiler commit: 14cccd9cf624f2ac1cf57a991df47e053df1c758
+  working tree   : clean
+  harness sha256 : 1d1733b8465f736d514e85ae49ec3f526c32175de707fc77bcf98d921eea7cd4
+  inputs sha256  : 0f6ddd1143d6a361c28492f2a2612377082c54b84e767c3a0bc281c2ce792a47
+  harness inputs : 01-namespace-and-queue.yaml validation_gpu_real.yaml experiment_env.py 
+  interpreter    : /home/thc1006/.cache/smc-sweep4/wt/.venv/bin/python
+  compiler module: /home/thc1006/.cache/smc-sweep4/wt/src/orbital_mission_compiler/compiler.py
+=== environment ===
+  kubectl client : v1.38.0
+  kube-apiserver : v1.38.0
+  nodes          : thc-ubuntu=v1.38.0, containerd://2.4.3, kernel 7.0.0-44-generic, Ubuntu 26.04.1 LTS, cpu 20
+  scope          : one node, one GPU, one NUMA node
+  runc           : /usr/local/libexec/runc/v1.6.0/runc: runc version 1.6.0
+  kueue image    : registry.k8s.io/kueue/kueue:v0.21.1
+  kueue args     : --config=/controller_manager_config.yaml --zap-log-level=2
+  kueue deviceClassMappings: dra.gpu.nvidia.com=gpu.nvidia.com dra.cpu=dra.cpu
+  argo controller: argo-server=quay.io/argoproj/argocli:v4.1.7 workflow-controller=quay.io/argoproj/workflow-controller:v4.1.7
+  gpu DRA driver : registry.k8s.io/dra-driver-nvidia/dra-driver-nvidia-gpu:v0.5.1, chart dra-driver-nvidia-gpu-0.5.1, values {"gpuResourcesEnabledOverride":true,"resources":{"computeDomains":{"enabled":false}}}
+  cpu DRA driver : registry.k8s.io/dra-driver-cpu/dra-driver-cpu:v0.3.1, chart dra-driver-cpu-0.3.1, values {"driverConfig":{"reservedCPUs":"18-19"}}
+  devices        : dra.cpu:cpudevnuma000 gpu.nvidia.com:gpu-0
+  GPU driver     : NVIDIA RTX PRO 2000 Blackwell, GPU-6f688ee8-c24c-1c16-8021-41bc8da67148, 595.112.07, 180 MHz, 3090 MHz, 405 MHz, 10251 MHz
+  opa            : 1.23.3 (/home/thc1006/.cache/smc-tools/opa)
+
+=== preconditions ===
+  deviceClassMappings: dra.gpu.nvidia.com=gpu.nvidia.com dra.cpu=dra.cpu
+  gpu.nvidia.com claims already allocated: 0
+  dra.cpu claims already allocated: 0
+
+=== round 1/5: dra.gpu.nvidia.com quota 1 ===
+  validation-gpu-real-gpu-inference-2026-04-04t19-00-00z-5lmd4 log: [gpu-detect] PATH=GPU
+  validation-gpu-real-gpu-inference-2026-04-04t19-00-00z-qxdp6 log: [gpu-detect] PATH=GPU
+  validation-gpu-real-gpu-inference-2026-04-04t19-00-00z-5lmd4: dra.gpu.nvidia.com=1, priority 0, class none, admitted 2026-12-17T05:49:30Z, completed 2026-12-17T05:49:33Z (watch: admitted +0.010s, unsuspended +0.013s, completed +3.021s)
+  validation-gpu-real-gpu-inference-2026-04-04t19-00-00z-qxdp6: dra.gpu.nvidia.com=1, priority 0, class none, admitted 2026-12-17T05:49:34Z, completed 2026-12-17T05:49:37Z (watch: admitted +4.032s, unsuspended +4.035s, completed +7.065s)
+  most Workloads holding quota at once (watch): 1
+  second admission minus first completion: API 1s, watch 1.011s
+PASS: round 1: admitted one at a time, the second after the first completed
+=== round 2/5: dra.gpu.nvidia.com quota 1 ===
+  validation-gpu-real-gpu-inference-2026-04-04t19-00-00z-g9vfc log: [gpu-detect] PATH=GPU
+  validation-gpu-real-gpu-inference-2026-04-04t19-00-00z-hm9d6 log: [gpu-detect] PATH=GPU
+  validation-gpu-real-gpu-inference-2026-04-04t19-00-00z-g9vfc: dra.gpu.nvidia.com=1, priority 0, class none, admitted 2026-12-17T05:49:46Z, completed 2026-12-17T05:49:49Z (watch: admitted +3.804s, unsuspended +3.807s, completed +6.804s)
+  validation-gpu-real-gpu-inference-2026-04-04t19-00-00z-hm9d6: dra.gpu.nvidia.com=1, priority 0, class none, admitted 2026-12-17T05:49:42Z, completed 2026-12-17T05:49:45Z (watch: admitted +0.011s, unsuspended +0.014s, completed +2.793s)
+  most Workloads holding quota at once (watch): 1
+  second admission minus first completion: API 1s, watch 1.011s
+PASS: round 2: admitted one at a time, the second after the first completed
+=== round 3/5: dra.gpu.nvidia.com quota 1 ===
+  validation-gpu-real-gpu-inference-2026-04-04t19-00-00z-47qs4 log: [gpu-detect] PATH=GPU
+  validation-gpu-real-gpu-inference-2026-04-04t19-00-00z-rmmmd log: [gpu-detect] PATH=GPU
+  validation-gpu-real-gpu-inference-2026-04-04t19-00-00z-47qs4: dra.gpu.nvidia.com=1, priority 0, class none, admitted 2026-12-17T05:49:59Z, completed 2026-12-17T05:50:02Z (watch: admitted +4.029s, unsuspended +4.032s, completed +7.051s)
+  validation-gpu-real-gpu-inference-2026-04-04t19-00-00z-rmmmd: dra.gpu.nvidia.com=1, priority 0, class none, admitted 2026-12-17T05:49:55Z, completed 2026-12-17T05:49:58Z (watch: admitted +0.008s, unsuspended +0.017s, completed +3.019s)
+  most Workloads holding quota at once (watch): 1
+  second admission minus first completion: API 1s, watch 1.010s
+PASS: round 3: admitted one at a time, the second after the first completed
+=== round 4/5: dra.gpu.nvidia.com quota 1 ===
+  validation-gpu-real-gpu-inference-2026-04-04t19-00-00z-9mdp9 log: [gpu-detect] PATH=GPU
+  validation-gpu-real-gpu-inference-2026-04-04t19-00-00z-qdl5k log: [gpu-detect] PATH=GPU
+  validation-gpu-real-gpu-inference-2026-04-04t19-00-00z-9mdp9: dra.gpu.nvidia.com=1, priority 0, class none, admitted 2026-12-17T05:50:11Z, completed 2026-12-17T05:50:14Z (watch: admitted +4.036s, unsuspended +4.039s, completed +7.033s)
+  validation-gpu-real-gpu-inference-2026-04-04t19-00-00z-qdl5k: dra.gpu.nvidia.com=1, priority 0, class none, admitted 2026-12-17T05:50:07Z, completed 2026-12-17T05:50:10Z (watch: admitted +0.008s, unsuspended +0.041s, completed +3.025s)
+  most Workloads holding quota at once (watch): 1
+  second admission minus first completion: API 1s, watch 1.011s
+PASS: round 4: admitted one at a time, the second after the first completed
+=== round 5/5: dra.gpu.nvidia.com quota 1 ===
+  validation-gpu-real-gpu-inference-2026-04-04t19-00-00z-jzd4g log: [gpu-detect] PATH=GPU
+  validation-gpu-real-gpu-inference-2026-04-04t19-00-00z-m5txr log: [gpu-detect] PATH=GPU
+  validation-gpu-real-gpu-inference-2026-04-04t19-00-00z-jzd4g: dra.gpu.nvidia.com=1, priority 0, class none, admitted 2026-12-17T05:50:24Z, completed 2026-12-17T05:50:27Z (watch: admitted +4.028s, unsuspended +4.032s, completed +7.052s)
+  validation-gpu-real-gpu-inference-2026-04-04t19-00-00z-m5txr: dra.gpu.nvidia.com=1, priority 0, class none, admitted 2026-12-17T05:50:20Z, completed 2026-12-17T05:50:23Z (watch: admitted +0.011s, unsuspended +0.014s, completed +3.018s)
+  most Workloads holding quota at once (watch): 1
+  second admission minus first completion: API 1s, watch 1.010s
+PASS: round 5: admitted one at a time, the second after the first completed
+=== control: dra.gpu.nvidia.com quota 2 ===
+  validation-gpu-real-gpu-inference-2026-04-04t19-00-00z-6cj4r log: [gpu-detect] PATH=GPU
+  validation-gpu-real-gpu-inference-2026-04-04t19-00-00z-jsbcx log: [gpu-detect] PATH=GPU
+  validation-gpu-real-gpu-inference-2026-04-04t19-00-00z-6cj4r: dra.gpu.nvidia.com=1, priority 0, class none, admitted 2026-12-17T05:50:33Z, completed 2026-12-17T05:50:36Z (watch: admitted +0.008s, unsuspended +0.043s, completed +3.020s)
+  validation-gpu-real-gpu-inference-2026-04-04t19-00-00z-jsbcx: dra.gpu.nvidia.com=1, priority 0, class none, admitted 2026-12-17T05:50:33Z, completed 2026-12-17T05:50:38Z (watch: admitted +0.039s, unsuspended +0.048s, completed +5.566s)
+  most Workloads holding quota at once (watch): 2
+  second admission minus first completion: API -3s, watch -2.981s
+PASS: control: both admitted before the first completed
+
+=== gaps over 5 rounds (second admission minus first completion) ===
+  API, s  : n=5 min=1 median=1 max=1  [1 1 1 1 1]
+  watch, s: n=5 min=1.01 median=1.011 max=1.011  [1.011 1.011 1.010 1.011 1.010]
+
+PASS: 6  FAIL: 0
+RESULT: PASS

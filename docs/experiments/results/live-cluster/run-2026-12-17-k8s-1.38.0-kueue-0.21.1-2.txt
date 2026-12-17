@@ -1,0 +1,55 @@
+=== provenance ===
+  compiler commit: 14cccd9cf624f2ac1cf57a991df47e053df1c758
+  working tree   : clean
+  harness sha256 : 1da1d33afe88382679b9aba526da6e825c974182ba64bcdcafba625a14c26460
+  inputs sha256  : 2f3c058c0793e89cee042c5a91fa08032fd4ddb80e43501e07c18e8c08685f71
+  harness inputs : validation_live_cluster.yaml experiment_env.py 
+  interpreter    : /home/thc1006/.cache/smc-sweep4/wt/.venv/bin/python
+  compiler module: /home/thc1006/.cache/smc-sweep4/wt/src/orbital_mission_compiler/compiler.py
+=== environment ===
+  kubectl client : v1.38.0
+  kube-apiserver : v1.38.0
+  nodes          : thc-ubuntu=v1.38.0, containerd://2.4.3, kernel 7.0.0-44-generic, Ubuntu 26.04.1 LTS, cpu 20
+  scope          : one node, one GPU, one NUMA node
+  runc           : /usr/local/libexec/runc/v1.6.0/runc: runc version 1.6.0
+  kueue image    : registry.k8s.io/kueue/kueue:v0.21.1
+  kueue args     : --config=/controller_manager_config.yaml --zap-log-level=2
+  kueue deviceClassMappings: dra.gpu.nvidia.com=gpu.nvidia.com dra.cpu=dra.cpu
+  argo controller: argo-server=quay.io/argoproj/argocli:v4.1.7 workflow-controller=quay.io/argoproj/workflow-controller:v4.1.7
+  gpu DRA driver : registry.k8s.io/dra-driver-nvidia/dra-driver-nvidia-gpu:v0.5.1, chart dra-driver-nvidia-gpu-0.5.1, values {"gpuResourcesEnabledOverride":true,"resources":{"computeDomains":{"enabled":false}}}
+  cpu DRA driver : registry.k8s.io/dra-driver-cpu/dra-driver-cpu:v0.3.1, chart dra-driver-cpu-0.3.1, values {"driverConfig":{"reservedCPUs":"18-19"}}
+  devices        : dra.cpu:cpudevnuma000 gpu.nvidia.com:gpu-0
+  GPU driver     : NVIDIA RTX PRO 2000 Blackwell, GPU-6f688ee8-c24c-1c16-8021-41bc8da67148, 595.112.07, 180 MHz, 3090 MHz, 405 MHz, 10251 MHz
+  opa            : 1.23.3 (/home/thc1006/.cache/smc-tools/opa)
+  argo CLI       : argo: v4.1.7
+  kueue imageID  : registry.k8s.io/kueue/kueue@sha256:2e8b74146b0fc77b12135413f6e7f081cf525c02cf72966bdb74d8b712cb21cb
+=== Checking prerequisites ===
+[PASS] kubectl available
+[PASS] argo CLI available
+
+=== Checking cluster controllers ===
+[PASS] Argo Workflow controller running (workflow-controller, 1 replica(s))
+[PASS] Kueue controller running (1 replica(s))
+
+=== Compiling validation mission plan ===
+[PASS] Mission plan compiled
+
+=== Argo Workflow ===
+[PASS] Argo Workflow rendered and lint passed
+Submitting Argo Workflow to cluster ...
+[PASS] Argo Workflow submitted: validation-live-ship-detection-2026-04-02t23-00-00z
+Waiting for Argo Workflow completion (up to 120s) ...
+[PASS] Argo Workflow completed: Succeeded, 3/3 Pod nodes Succeeded
+
+=== Kueue Job ===
+[PASS] Kueue Job rendered
+Submitting Kueue Job to cluster ...
+[PASS] Kueue Job submitted: validation-live-ship-detection-2026-04-02t23-00-00z-w7hfs
+Checking Kueue admission (up to 60s) ...
+[PASS] Kueue admission confirmed
+Waiting for Job completion (up to 120s) ...
+[PASS] Kueue Job completed (admission artifact: ran step 'preprocess'; not in this Job: detect,postprocess -- the Argo Workflow runs the full sequence)
+
+=== Summary ===
+PASS: 12  FAIL: 0
+RESULT: PASS

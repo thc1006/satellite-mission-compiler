@@ -1,0 +1,75 @@
+=== run r17974870942986188 ===
+  namespace=argo-dra-r17974870942986188 arms=free held shape=podSpecPatch
+  compiler commit: 14cccd9cf624f2ac1cf57a991df47e053df1c758
+  working tree   : clean
+  harness sha256 : ebf8942aefed5c0dc717b27687b0d6175dbecbb631960f5659a59b5d9e85d487
+  inputs sha256  : ff63730e26c0a0dbdae65a873f368d30445390e1e75b3e96b0fff10671d9f25b
+  harness inputs : validation_gpu_real.yaml 00-workflow-executor-rbac.yaml experiment_env.py 
+  interpreter    : /home/thc1006/.cache/smc-sweep4/wt/.venv/bin/python
+  compiler module: /home/thc1006/.cache/smc-sweep4/wt/src/orbital_mission_compiler/compiler.py
+=== environment ===
+  kubectl client : v1.38.0
+  kube-apiserver : v1.38.0
+  nodes          : thc-ubuntu=v1.38.0, containerd://2.4.3, kernel 7.0.0-44-generic, Ubuntu 26.04.1 LTS, cpu 20
+  scope          : one node, one GPU, one NUMA node
+  runc           : /usr/local/libexec/runc/v1.6.0/runc: runc version 1.6.0
+  kueue image    : registry.k8s.io/kueue/kueue:v0.21.1
+  kueue args     : --config=/controller_manager_config.yaml --zap-log-level=2
+  kueue deviceClassMappings: dra.gpu.nvidia.com=gpu.nvidia.com dra.cpu=dra.cpu
+  argo controller: argo-server=quay.io/argoproj/argocli:v4.1.7 workflow-controller=quay.io/argoproj/workflow-controller:v4.1.7
+  gpu DRA driver : registry.k8s.io/dra-driver-nvidia/dra-driver-nvidia-gpu:v0.5.1, chart dra-driver-nvidia-gpu-0.5.1, values {"gpuResourcesEnabledOverride":true,"resources":{"computeDomains":{"enabled":false}}}
+  cpu DRA driver : registry.k8s.io/dra-driver-cpu/dra-driver-cpu:v0.3.1, chart dra-driver-cpu-0.3.1, values {"driverConfig":{"reservedCPUs":"18-19"}}
+  devices        : dra.cpu:cpudevnuma000 gpu.nvidia.com:gpu-0
+  GPU driver     : NVIDIA RTX PRO 2000 Blackwell, GPU-6f688ee8-c24c-1c16-8021-41bc8da67148, 595.112.07, 180 MHz, 3090 MHz, 405 MHz, 10251 MHz
+  opa            : 1.23.3 (/home/thc1006/.cache/smc-tools/opa)
+  argo CLI       : argo: v4.1.7
+
+=== preconditions ===
+  gpu.nvidia.com claims already allocated: 0
+  dra.cpu claims already allocated: 0
+
+=== render-argo --dra-fallback --service-account orbital-workflow-runner --argo-lint ===
+  validation-gpu-real-gpu-inference-2026-04-04t19-00-00z.yaml: ResourceClaimTemplate validation-gpu-real-gpu-inference-2026-04-04t19-00-00-4ede0158, Workflow validation-gpu-real-gpu-inference-2026-04-04t19-00-00z
+  lint: passed
+=== arm free ===
+  workflow validation-gpu-real-gpu-inference-2026-04-04t19-00-00z: Succeeded, Pod nodes Succeeded 3/3 (serviceAccountName orbital-workflow-runner)
+  step-1-gpu-detect Pod validation-gpu-real-gpu-inference-2026-04-04t19-00-00z-step-1-gpu-detect-3810280721, claim validation-gpu-real-gpu-inference-2026-04-04t19-00--comp8xv92: gpu.nvidia.com gpu-0 
+  log | time=2026-12-17T05:58:29.765Z level=INFO msg="waiting for signals" argo=true signalPath=/var/run/argo/ctr/main/signal
+  log | [gpu-detect] PATH=GPU
+  log | Thu Dec 17 05:58:29 2026       
+  log | +-----------------------------------------------------------------------------------------+
+  log | | NVIDIA-SMI 595.112.07             Driver Version: 595.112.07     CUDA Version: 13.2     |
+  log | +-----------------------------------------+------------------------+----------------------+
+  log | | GPU  Name                 Persistence-M | Bus-Id          Disp.A | Volatile Uncorr. ECC |
+  log | | Fan  Temp   Perf          Pwr:Usage/Cap |           Memory-Usage | GPU-Util  Compute M. |
+  log | |                                         |                        |               MIG M. |
+  log | |=========================================+========================+======================|
+  log | |   0  NVIDIA RTX PRO 2000 Blac...    On  |   00000000:02:00.0 Off |                  Off |
+  log | | 30%   27C    P8              6W /   70W |       2MiB /  16311MiB |      0%      Default |
+  log | |                                         |                        |                  N/A |
+  log | +-----------------------------------------+------------------------+----------------------+
+  log | 
+  log | +-----------------------------------------------------------------------------------------+
+  log | | Processes:                                                                              |
+  log | |  GPU   GI   CI              PID   Type   Process name                        GPU Memory |
+  log | |        ID   ID                                                               Usage      |
+  log | |=========================================================================================|
+  log | |  No running processes found                                                             |
+  log | +-----------------------------------------------------------------------------------------+
+  log | time=2026-12-17T05:58:30.766Z level=INFO msg="sub-process exited" argo=true error=<nil>
+  log | time=2026-12-17T05:58:30.766Z level=INFO msg="file signal handler exiting due to context cancellation" argo=true
+PASS: arm free: Workflow Succeeded, 3/3 Pod nodes Succeeded, serviceAccountName orbital-workflow-runner
+  ResourceSlice for gpu-0: productName NVIDIA RTX PRO 2000 Blackwell, pciBusID 0000:02:00.0
+PASS: arm free: claim on gpu.nvidia.com, PATH=GPU, nvidia-smi shows that device
+=== arm held ===
+  holder Pod claim: gpu.nvidia.com gpu-0
+  workflow validation-gpu-real-gpu-inference-2026-04-04t19-00-00z: Succeeded, Pod nodes Succeeded 3/3 (serviceAccountName orbital-workflow-runner)
+  step-1-gpu-detect Pod validation-gpu-real-gpu-inference-2026-04-04t19-00-00z-step-1-gpu-detect-3810280721, claim validation-gpu-real-gpu-inference-2026-04-04t19-00--compsqmcv: dra.cpu cpudevnuma000 {"dra.cpu/cpu":"1"}
+  log | time=2026-12-17T05:59:09.991Z level=INFO msg="waiting for signals" argo=true signalPath=/var/run/argo/ctr/main/signal
+  log | [gpu-detect] PATH=CPU-FALLBACK (no GPU device)
+  log | time=2026-12-17T05:59:10.991Z level=INFO msg="sub-process exited" argo=true error=<nil>
+PASS: arm held: Workflow Succeeded, 3/3 Pod nodes Succeeded, serviceAccountName orbital-workflow-runner
+PASS: arm held: claim on dra.cpu consuming dra.cpu/cpu=1, PATH=CPU-FALLBACK
+
+PASS: 4  FAIL: 0
+RESULT: PASS

@@ -1,0 +1,112 @@
+=== run r17974853891531412 ===
+  namespace=compiled-jobs-r17974853891531412 clusterQueue=compiled-jobs-cq-r17974853891531412
+  compiler commit: 14cccd9cf624f2ac1cf57a991df47e053df1c758
+  working tree   : clean
+  harness sha256 : ca49a9f153693c35e0f188f44e071bbcba809f738408f14c4fec64279b5b46cf
+  inputs sha256  : aac229277e4a881063d32d08441b11de479fe9e3d36c6d1ccf63dae426a1cb0f
+  harness inputs : demo_gpu_fallback_fixed.yaml demo_gpu_no_fallback.yaml sample_download_only.yaml sample_fpga_signal.yaml sample_gpu_cpu_fallback.yaml sample_high_priority_gpu.yaml sample_maritime_surveillance.yaml sample_minimal_cpu.yaml sample_multi_instrument.yaml sample_multi_orbit.yaml sample_ocean_land_mixed.yaml sample_orchide_format.yaml sample_parallel_services.yaml validation_gpu_real.yaml validation_live_cluster.yaml experiment_env.py 
+  interpreter    : /home/thc1006/.cache/smc-sweep4/wt/.venv/bin/python
+  compiler module: /home/thc1006/.cache/smc-sweep4/wt/src/orbital_mission_compiler/compiler.py
+=== environment ===
+  kubectl client : v1.38.0
+  kube-apiserver : v1.38.0
+  nodes          : thc-ubuntu=v1.38.0, containerd://2.4.3, kernel 7.0.0-44-generic, Ubuntu 26.04.1 LTS, cpu 20
+  scope          : one node, one GPU, one NUMA node
+  runc           : /usr/local/libexec/runc/v1.6.0/runc: runc version 1.6.0
+  kueue image    : registry.k8s.io/kueue/kueue:v0.21.1
+  kueue args     : --config=/controller_manager_config.yaml --zap-log-level=2
+  kueue deviceClassMappings: dra.gpu.nvidia.com=gpu.nvidia.com dra.cpu=dra.cpu
+  argo controller: argo-server=quay.io/argoproj/argocli:v4.1.7 workflow-controller=quay.io/argoproj/workflow-controller:v4.1.7
+  gpu DRA driver : registry.k8s.io/dra-driver-nvidia/dra-driver-nvidia-gpu:v0.5.1, chart dra-driver-nvidia-gpu-0.5.1, values {"gpuResourcesEnabledOverride":true,"resources":{"computeDomains":{"enabled":false}}}
+  cpu DRA driver : registry.k8s.io/dra-driver-cpu/dra-driver-cpu:v0.3.1, chart dra-driver-cpu-0.3.1, values {"driverConfig":{"reservedCPUs":"18-19"}}
+  devices        : dra.cpu:cpudevnuma000 gpu.nvidia.com:gpu-0
+  GPU driver     : NVIDIA RTX PRO 2000 Blackwell, GPU-6f688ee8-c24c-1c16-8021-41bc8da67148, 595.112.07, 180 MHz, 3090 MHz, 405 MHz, 10251 MHz
+  opa            : 1.23.3 (/home/thc1006/.cache/smc-tools/opa)
+
+=== preconditions ===
+  gpu.nvidia.com claims already allocated: 0
+  dra.cpu claims already allocated: 0
+
+=== demo_gpu_fallback_fixed.yaml ===
+  demo-gpu-fallback-fixed-ship-detection-2026-04-15t10-30-00pz9kg: Admitted=True, charged cpu=1 dra.gpu.nvidia.com=1 memory=256Mi
+    image ghcr.io/example/ship-detector:0.1.0; pod: Pending ImagePullBackOff
+PASS: demo_gpu_fallback_fixed.yaml: demo-gpu-fallback-fixed-ship-detection-2026-04-15t10-30-00pz9kg admitted and charged what it requests
+=== demo_gpu_no_fallback.yaml ===
+  engine: opa (--policy-engine opa); the denial report does not name an engine
+PASS: demo_gpu_no_fallback.yaml: denied by the policy gate, nothing rendered
+=== sample_download_only.yaml ===
+  mission-download-only-quicklook-2029-11-08t05-00-00z-49rv7: Admitted=True, charged cpu=1 memory=256Mi
+    image busybox:1.36; pod: Running 
+PASS: sample_download_only.yaml: mission-download-only-quicklook-2029-11-08t05-00-00z-49rv7 admitted and charged what it requests
+=== sample_fpga_signal.yaml ===
+  mission-fpga-signal-sar-compression-2029-11-03t06-30-00z-tp6pn: Admitted=True, charged cpu=1 memory=256Mi xilinx.com/fpga=1
+    image ghcr.io/example/fpga-compress:0.1.0; pod: Pending Unschedulable
+PASS: sample_fpga_signal.yaml: mission-fpga-signal-sar-compression-2029-11-03t06-30-00z-tp6pn admitted and charged what it requests
+=== sample_gpu_cpu_fallback.yaml ===
+  mission-beta-wildfire-detection-2026-04-16t09-15-00z-mwxgb: Admitted=True, charged cpu=1 dra.gpu.nvidia.com=1 memory=256Mi
+    image ghcr.io/example/fire-detector:0.1.0; pod: Pending ImagePullBackOff
+PASS: sample_gpu_cpu_fallback.yaml: mission-beta-wildfire-detection-2026-04-16t09-15-00z-mwxgb admitted and charged what it requests
+=== sample_high_priority_gpu.yaml ===
+  mission-high-priority-gpu-emergency-detection-2029-11-6716sggb7: Admitted=True, charged cpu=1 dra.gpu.nvidia.com=1 memory=256Mi
+    image ghcr.io/example/emergency-classifier:0.1.0; pod: Pending ImagePullBackOff
+PASS: sample_high_priority_gpu.yaml: mission-high-priority-gpu-emergency-detection-2029-11-6716sggb7 admitted and charged what it requests
+=== sample_maritime_surveillance.yaml ===
+  mission-alpha-maritime-surveillance-2026-04-15t10-30-00z-vtdz2: Admitted=True, charged cpu=1 dra.gpu.nvidia.com=1 memory=256Mi
+    image ghcr.io/example/ship-detector:0.1.0; pod: Pending ImagePullBackOff
+PASS: sample_maritime_surveillance.yaml: mission-alpha-maritime-surveillance-2026-04-15t10-30-00z-vtdz2 admitted and charged what it requests
+=== sample_minimal_cpu.yaml ===
+  mission-minimal-cpu-thumbnail-gen-2029-11-06t10-00-00z-wj5hw: Admitted=True, charged cpu=1 memory=256Mi
+    image busybox:1.36; pod: Succeeded 
+PASS: sample_minimal_cpu.yaml: mission-minimal-cpu-thumbnail-gen-2029-11-06t10-00-00z-wj5hw admitted and charged what it requests
+=== sample_multi_instrument.yaml ===
+  mission-multi-instrument-ocean-color-2029-11-01t08-10-00z-5z2ms: Admitted=True, charged cpu=1 memory=256Mi
+    image ghcr.io/example/radiometric:0.2.0; pod: Pending ImagePullBackOff
+PASS: sample_multi_instrument.yaml: mission-multi-instrument-ocean-color-2029-11-01t08-10-00z-5z2ms admitted and charged what it requests
+  mission-multi-instrument-vegetation-index-2029-11-01t08-00ngcn5: Admitted=True, charged cpu=1 memory=256Mi
+    image ghcr.io/example/calibrate:0.2.0; pod: Pending ImagePullBackOff
+PASS: sample_multi_instrument.yaml: mission-multi-instrument-vegetation-index-2029-11-01t08-00ngcn5 admitted and charged what it requests
+=== sample_multi_orbit.yaml ===
+  mission-multi-orbit-terrain-mapping-pass1-2029-11-04t00-15rgdf2: Admitted=True, charged cpu=1 memory=256Mi
+    image ghcr.io/example/ortho:0.2.0; pod: Pending ImagePullBackOff
+PASS: sample_multi_orbit.yaml: mission-multi-orbit-terrain-mapping-pass1-2029-11-04t00-15rgdf2 admitted and charged what it requests
+  mission-multi-orbit-terrain-mapping-pass2-2029-11-04t01-457b9sx: Admitted=True, charged cpu=1 memory=256Mi
+    image ghcr.io/example/ortho:0.2.0; pod: Pending ImagePullBackOff
+PASS: sample_multi_orbit.yaml: mission-multi-orbit-terrain-mapping-pass2-2029-11-04t01-457b9sx admitted and charged what it requests
+  mission-multi-orbit-terrain-mapping-pass3-2029-11-04t03-1564ljh: Admitted=True, charged cpu=1 memory=256Mi
+    image ghcr.io/example/ortho:0.2.0; pod: Pending ImagePullBackOff
+PASS: sample_multi_orbit.yaml: mission-multi-orbit-terrain-mapping-pass3-2029-11-04t03-1564ljh admitted and charged what it requests
+=== sample_ocean_land_mixed.yaml ===
+  mission-ocean-land-mixed-coastal-fire-detection-2029-1-c1cl24hj: Admitted=True, charged cpu=1 dra.gpu.nvidia.com=1 memory=256Mi
+    image ghcr.io/example/fire-detector:0.1.0; pod: Pending ImagePullBackOff
+PASS: sample_ocean_land_mixed.yaml: mission-ocean-land-mixed-coastal-fire-detection-2029-1-c1cl24hj admitted and charged what it requests
+  mission-ocean-land-mixed-coastal-ship-detection-2029-1-dbevh45k: Admitted=True, charged cpu=1 dra.gpu.nvidia.com=1 memory=256Mi
+    image ghcr.io/example/ship-detector:0.1.0; pod: Pending ImagePullBackOff
+PASS: sample_ocean_land_mixed.yaml: mission-ocean-land-mixed-coastal-ship-detection-2029-1-dbevh45k admitted and charged what it requests
+=== sample_orchide_format.yaml ===
+  mission-orchide-demo-cloud-detection-2029-10-06t00-23-00z-jp899: Admitted=True, charged cpu=1 memory=256Mi
+    image ghcr.io/example/cloud-classifier:0.1.0; pod: Pending ImagePullBackOff
+PASS: sample_orchide_format.yaml: mission-orchide-demo-cloud-detection-2029-10-06t00-23-00z-jp899 admitted and charged what it requests
+  mission-orchide-demo-fire-detection-2029-10-06t00-30-00z-kmtkr: Admitted=True, charged cpu=1 dra.gpu.nvidia.com=1 memory=256Mi
+    image ghcr.io/example/fire-detector:0.1.0; pod: Pending ImagePullBackOff
+PASS: sample_orchide_format.yaml: mission-orchide-demo-fire-detection-2029-10-06t00-30-00z-kmtkr admitted and charged what it requests
+  mission-orchide-demo-maritime-surveillance-2029-10-06t00-24b977: Admitted=True, charged cpu=1 dra.gpu.nvidia.com=1 memory=256Mi
+    image ghcr.io/example/ship-detector:0.1.0; pod: Pending ImagePullBackOff
+PASS: sample_orchide_format.yaml: mission-orchide-demo-maritime-surveillance-2029-10-06t00-24b977 admitted and charged what it requests
+=== sample_parallel_services.yaml ===
+  mission-parallel-services-ship-tracking-2029-11-02t12-00-0n959v: Admitted=True, charged cpu=1 dra.gpu.nvidia.com=1 memory=256Mi
+    image ghcr.io/example/vessel-detector:0.3.0; pod: Pending ImagePullBackOff
+PASS: sample_parallel_services.yaml: mission-parallel-services-ship-tracking-2029-11-02t12-00-0n959v admitted and charged what it requests
+  mission-parallel-services-wave-analysis-2029-11-02t12-00-0b8j86: Admitted=True, charged cpu=1 memory=256Mi
+    image ghcr.io/example/spectra:0.3.0; pod: Pending ImagePullBackOff
+PASS: sample_parallel_services.yaml: mission-parallel-services-wave-analysis-2029-11-02t12-00-0b8j86 admitted and charged what it requests
+=== validation_gpu_real.yaml ===
+  validation-gpu-real-gpu-inference-2026-04-04t19-00-00z-tz9c4: Admitted=True, charged cpu=1 dra.gpu.nvidia.com=1 memory=256Mi
+    image nvidia/cuda:13.0.0-base-ubuntu22.04; pod: Succeeded 
+PASS: validation_gpu_real.yaml: validation-gpu-real-gpu-inference-2026-04-04t19-00-00z-tz9c4 admitted and charged what it requests
+=== validation_live_cluster.yaml ===
+  validation-live-ship-detection-2026-04-02t23-00-00z-6lx8s: Admitted=True, charged cpu=1 memory=256Mi
+    image busybox:1.36; pod: Running 
+PASS: validation_live_cluster.yaml: validation-live-ship-detection-2026-04-02t23-00-00z-6lx8s admitted and charged what it requests
+
+PASS: 22  FAIL: 0
+RESULT: PASS

@@ -1,0 +1,41 @@
+=== run ===
+  compiler commit: 14cccd9cf624f2ac1cf57a991df47e053df1c758
+  working tree   : clean
+  harness sha256 : 9fcb5c5b75ab3f92486541bc2f21a26ed5eef7595eac777a431ef8049d0387fd
+  inputs sha256  : 2f3c058c0793e89cee042c5a91fa08032fd4ddb80e43501e07c18e8c08685f71
+  harness inputs : validation_live_cluster.yaml experiment_env.py 
+  interpreter    : /home/thc1006/.cache/smc-sweep4/wt/.venv/bin/python
+  compiler module: /home/thc1006/.cache/smc-sweep4/wt/src/orbital_mission_compiler/compiler.py
+=== environment ===
+  argo CLI       : argo: v4.0.8
+  argo binary    : /home/thc1006/.cache/smc-tools/argo-v4.0.8/argo sha256 0cbc322ec700043333a72de5c144219aebc5e065e563eb466aa1c2b40f866d51
+  opa            : 1.23.3 (/home/thc1006/.cache/smc-tools/opa)
+
+  the file: apiVersion: argoproj.io/v1alpha1~kind: Workflow~metadata:~  name: [unclosed~
+
+=== (a) directory holding only the file: exit 1 ===
+  | time=2026-12-17T13:24:56.774+08:00 level=ERROR msg="yaml file is not valid" index=0 error="error converting YAML to JSON: yaml: line 4: did not find expected ',' or ']'"
+  | time=2026-12-17T13:24:56.775+08:00 level=ERROR msg="yaml file is not valid" index=0 error="error converting YAML to JSON: yaml: line 4: did not find expected ',' or ']'"
+  | ✖ found nothing to lint in the specified paths, failing...
+=== (b) the file beside a valid Workflow: exit 0 ===
+  | time=2026-12-17T13:24:56.791+08:00 level=ERROR msg="yaml file is not valid" index=0 error="error converting YAML to JSON: yaml: line 4: did not find expected ',' or ']'"
+  | time=2026-12-17T13:24:56.793+08:00 level=ERROR msg="yaml file is not valid" index=0 error="error converting YAML to JSON: yaml: line 4: did not find expected ',' or ']'"
+  | ✔ no linting errors found!
+=== (c) the file named alone: exit 1 ===
+  | time=2026-12-17T13:24:56.807+08:00 level=ERROR msg="yaml file is not valid" index=0 error="error converting YAML to JSON: yaml: line 4: did not find expected ',' or ']'"
+  | time=2026-12-17T13:24:56.807+08:00 level=ERROR msg="yaml file is not valid" index=0 error="error converting YAML to JSON: yaml: line 4: did not find expected ',' or ']'"
+  | ✖ found nothing to lint in the specified paths, failing...
+  (b) exits 0: the CHANGELOG line holds for this CLI
+
+=== render-argo --argo-lint into a directory holding the file ===
+  | {
+  |   "status": "lint-failed",
+  |   "files": [],
+  |   "lint_output": "zz-unparseable.yaml: cannot be parsed: while parsing a flow sequence\n  in \"<unicode string>\", line 4, column 9:\n      name: [unclosed\n            ^\nexpected ',' or ']', but got '<stream end>'\n  in \"<unicode string>\", line 5, column 1:\n    \n    ^",
+  |   "message": "the manifests this render would leave in gate include 1 document(s) that cannot be read as Kubernetes objects; it was left unchanged"
+  | }
+  exit 1, status lint-failed, directory holds: zz-unparseable.yaml
+PASS: the gate rejects the directory (exit 1, lint-failed) and publishes nothing
+
+PASS: 1  FAIL: 0
+RESULT: PASS

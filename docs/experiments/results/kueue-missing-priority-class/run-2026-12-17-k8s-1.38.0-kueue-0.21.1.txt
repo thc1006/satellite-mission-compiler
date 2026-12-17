@@ -1,0 +1,74 @@
+=== run r17974856951811622 ===
+  namespace=wpc-r17974856951811622 clusterQueue=wpc-cq-r17974856951811622 reps=3 observe=90s limit=2s
+  compiler commit: 14cccd9cf624f2ac1cf57a991df47e053df1c758
+  working tree   : clean
+  harness sha256 : 7191e67b485c0ae93c35cfc412b31c31f33bc11fa111e9298dc322771af71667
+  inputs sha256  : 48bb07350718e5a14078c176702e4732275266b2aa47a571ca1352cb6d9c074d
+  harness inputs : experiment_env.py 
+  interpreter    : /home/thc1006/.cache/smc-sweep4/wt/.venv/bin/python
+  compiler module: /home/thc1006/.cache/smc-sweep4/wt/src/orbital_mission_compiler/compiler.py
+=== environment ===
+  kubectl client : v1.38.0
+  kube-apiserver : v1.38.0
+  nodes          : thc-ubuntu=v1.38.0, containerd://2.4.3, kernel 7.0.0-44-generic, Ubuntu 26.04.1 LTS, cpu 20
+  scope          : one node, one GPU, one NUMA node
+  runc           : /usr/local/libexec/runc/v1.6.0/runc: runc version 1.6.0
+  kueue image    : registry.k8s.io/kueue/kueue:v0.21.1
+  kueue args     : --config=/controller_manager_config.yaml --zap-log-level=2
+  kueue deviceClassMappings: dra.gpu.nvidia.com=gpu.nvidia.com dra.cpu=dra.cpu
+  argo controller: argo-server=quay.io/argoproj/argocli:v4.1.7 workflow-controller=quay.io/argoproj/workflow-controller:v4.1.7
+  gpu DRA driver : registry.k8s.io/dra-driver-nvidia/dra-driver-nvidia-gpu:v0.5.1, chart dra-driver-nvidia-gpu-0.5.1, values {"gpuResourcesEnabledOverride":true,"resources":{"computeDomains":{"enabled":false}}}
+  cpu DRA driver : registry.k8s.io/dra-driver-cpu/dra-driver-cpu:v0.3.1, chart dra-driver-cpu-0.3.1, values {"driverConfig":{"reservedCPUs":"18-19"}}
+  devices        : dra.cpu:cpudevnuma000 gpu.nvidia.com:gpu-0
+  GPU driver     : NVIDIA RTX PRO 2000 Blackwell, GPU-6f688ee8-c24c-1c16-8021-41bc8da67148, 595.112.07, 180 MHz, 3090 MHz, 405 MHz, 10251 MHz
+  opa            : 1.23.3 (/home/thc1006/.cache/smc-tools/opa)
+  kueue gates    : JobsWatchWorkloadPriorityClasses=True
+
+=== preconditions ===
+  kueue-controller-manager available replicas: 1
+
+=== setup 2026-12-17T05:34:55.729572Z ===
+  created namespace/wpc-r17974856951811622 resourceflavor/wpc-flavor-r17974856951811622 clusterqueue/wpc-cq-r17974856951811622 localqueue/wpc-lq
+
+=== round 1/3: Job wpc-job-1 names wpc-class-r17974856951811622-1, which does not exist 2026-12-17T05:34:55.933984Z ===
+PASS: round 1: the API server accepted the Job (uid a5062c3f-4c7f-4fc5-b8e4-f2f7d9023e41)
+  2026-12-17T05:34:56.056034Z workload: [] job suspend=true
+  event: Warning WorkloadPriorityClassNotFound: WorkloadPriorityClass "wpc-class-r17974856951811622-1" not found
+  kueue reconciler errors for wpc-job-1 while the class was missing: 15
+PASS: round 1: no Workload for 90s, Job suspended, WorkloadPriorityClassNotFound recorded
+  2026-12-17T05:36:26.420928Z creating wpc-class-r17974856951811622-1
+  class created 2026-12-17T05:36:26Z, Workload job-wpc-job-1-946ef created 2026-12-17T05:36:27Z (1 s, server clock)
+  CreatedWorkload event 2026-12-17T05:36:27.466855Z by the controller's clock, 1.04593 s after this host's clock read before the create; Workload first listed 1.21158 s after that read
+  priority 100 from wpc-class-r17974856951811622-1, Admitted=True
+PASS: round 1: Workload 1s after the class, priority 100 from it, admitted
+
+=== round 2/3: Job wpc-job-2 names wpc-class-r17974856951811622-2, which does not exist 2026-12-17T05:36:29.447590Z ===
+PASS: round 2: the API server accepted the Job (uid cd382764-3a7d-4557-a39c-0bcc1198fc5c)
+  2026-12-17T05:36:29.568196Z workload: [] job suspend=true
+  event: Warning WorkloadPriorityClassNotFound: WorkloadPriorityClass "wpc-class-r17974856951811622-2" not found
+  kueue reconciler errors for wpc-job-2 while the class was missing: 15
+PASS: round 2: no Workload for 90s, Job suspended, WorkloadPriorityClassNotFound recorded
+  2026-12-17T05:37:59.926093Z creating wpc-class-r17974856951811622-2
+  class created 2026-12-17T05:37:59Z, Workload job-wpc-job-2-e9c2c created 2026-12-17T05:38:00Z (1 s, server clock)
+  CreatedWorkload event 2026-12-17T05:38:00.970189Z by the controller's clock, 1.0441 s after this host's clock read before the create; Workload first listed 1.20825 s after that read
+  priority 100 from wpc-class-r17974856951811622-2, Admitted=True
+PASS: round 2: Workload 1s after the class, priority 100 from it, admitted
+
+=== round 3/3: Job wpc-job-3 names wpc-class-r17974856951811622-3, which does not exist 2026-12-17T05:38:02.593617Z ===
+PASS: round 3: the API server accepted the Job (uid 5eb49f4f-d5e5-45f7-ab61-f5349c873a12)
+  2026-12-17T05:38:02.724961Z workload: [] job suspend=true
+  event: Warning WorkloadPriorityClassNotFound: WorkloadPriorityClass "wpc-class-r17974856951811622-3" not found
+  kueue reconciler errors for wpc-job-3 while the class was missing: 15
+PASS: round 3: no Workload for 90s, Job suspended, WorkloadPriorityClassNotFound recorded
+  2026-12-17T05:39:33.083250Z creating wpc-class-r17974856951811622-3
+  class created 2026-12-17T05:39:33Z, Workload job-wpc-job-3-39347 created 2026-12-17T05:39:34Z (1 s, server clock)
+  CreatedWorkload event 2026-12-17T05:39:34.128546Z by the controller's clock, 1.0453 s after this host's clock read before the create; Workload first listed 1.20427 s after that read
+  priority 100 from wpc-class-r17974856951811622-3, Admitted=True
+PASS: round 3: Workload 1s after the class, priority 100 from it, admitted
+
+=== summary ===
+  Workload after the class, server clock (s): 1 1 1
+  cleanup: none left of namespace/wpc-r17974856951811622 workloadpriorityclass/wpc-class-r17974856951811622-1 workloadpriorityclass/wpc-class-r17974856951811622-2 workloadpriorityclass/wpc-class-r17974856951811622-3 clusterqueue/wpc-cq-r17974856951811622 resourceflavor/wpc-flavor-r17974856951811622
+
+PASS: 9  FAIL: 0
+RESULT: PASS
