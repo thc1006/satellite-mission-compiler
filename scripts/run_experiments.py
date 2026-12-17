@@ -227,18 +227,19 @@ EXPERIMENTS = [
         ),
     ),
     Experiment(
-        # The GPU-free arm of argo-dra-fallback on its own. No Kueue is involved.
+        # The GPU-free arm of argo-dra-fallback on its own. No Kueue is involved. SHAPE is
+        # set so a SHAPE left in the caller's environment cannot change what runs.
         name="argo-gpu-real",
         script=Path("scripts/validate_argo_dra_fallback.sh"),
         inputs=ARGO_DRA_INPUTS,
-        env={"ARMS": "free"},
+        env={"ARMS": "free", "SHAPE": "podSpecPatch"},
         result_path=Path("docs/experiments/results/argo-dra-fallback/gpu-real-{date}-k8s-{k8s}.txt"),
     ),
     Experiment(
         name="argo-dra-fallback",
         script=Path("scripts/validate_argo_dra_fallback.sh"),
         inputs=ARGO_DRA_INPUTS,
-        env={"ARMS": "free held"},
+        env={"ARMS": "free held", "SHAPE": "podSpecPatch"},
         result_path=Path("docs/experiments/results/argo-dra-fallback/run-{date}-k8s-{k8s}.txt"),
     ),
     Experiment(
