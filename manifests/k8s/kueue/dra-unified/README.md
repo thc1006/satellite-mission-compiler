@@ -9,6 +9,9 @@ and demonstrates a **scheduler-level GPU→CPU fallback** that replaces the pape
 **Verified environment (2026-07-09):** host kubeadm cluster `thc1006-d630mt`
 (Intel i5-7400, 4 cores, 1 NUMA node), K8s v1.36.1, Kueue v0.17.3, NVIDIA DRA
 driver + **Quadro K2200**, `kubernetes-sigs/dra-driver-cpu` **v0.2.0** (alpha).
+Rerun on 2026-12-17 on K8s v1.38.0, Kueue v0.21.1, NVIDIA DRA driver chart 0.5.1,
+dra-driver-cpu chart 0.3.1 and an RTX PRO 2000 Blackwell:
+`results/run-2026-12-17-k8s-1.38.0-kueue-0.21.1.txt` (PASS 5).
 
 ## Two mechanisms, one boundary
 
@@ -95,7 +98,7 @@ python3 ../../../../scripts/kueue_device_class_mappings.py --apply \
 #     --feature-gates=DRAExtendedResources=true,DynamicResourceAllocation=true
 #   Kueue v0.18:
 #     --feature-gates=KueueDRAIntegration=true,KueueDRAIntegrationExtendedResource=true
-#   Kueue v0.19: no gate argument
+#   Kueue v0.19 and later: no gate argument
 #
 # The gates were renamed in v0.18 to avoid colliding with the upstream Kubernetes
 # ones, and v0.19 enables the integration without them: verified on this cluster,
@@ -127,8 +130,8 @@ kubectl apply -f 04-firstavailable-pods.yaml
 kubectl get resourceclaim -n dra-unified \
   -o 'custom-columns=NAME:.metadata.name,DEVICE:.status.allocation.devices.results[*].device'
 ```
-Two identical Pods, same claim: **demo-1 → `gpu-0` (K2200), demo-2 → `cpudevnuma000`
-(dra.cpu)**. Same spec, the scheduler falls back. Verified 2026-07-09.
+Two identical Pods, same claim: **accel-demo-1 → `gpu-0` (K2200), accel-demo-2 →
+`cpudevnuma000` (dra.cpu)**. Same spec, the scheduler falls back. Verified 2026-07-09.
 
 ## 4. Demo 3 — the boundary: `firstAvailable` under a Kueue queue
 
@@ -141,7 +144,8 @@ Kueue does not admit the Job: the claim's alternatives map to two logical resour
 Job stays suspended; Kueue does not admit it on cpu/memory alone. The reason and
 message change between Kueue releases; the dated captures are
 `docs/experiments/2026-07-09-unified-dra-cpu-integration.md` (v0.17.3) and
-`results-v0.18.3-20260716/03-check3-firstavailable-under-kueue.txt` (v0.18.3).
+`results-v0.18.3-20260716/03-check3-firstavailable-under-kueue.txt` (v0.18.3); the
+runs in `results/` record it on v0.21.1.
 
 ## Compiler integration
 
