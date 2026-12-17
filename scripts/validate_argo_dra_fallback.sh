@@ -2,12 +2,13 @@
 # validate_argo_dra_fallback.sh -- render-argo --dra-fallback on validation_gpu_real.yaml,
 # created with kubectl, runs to Succeeded: with the GPU free the gpu-detect step gets it
 # (arm "free"), with it held by another claim the step falls back to dra.cpu ("held").
-# ARMS picks the arms, default "free held". Needs a free GPU and dra.cpu; changes no
-# cluster configuration.
+# ARMS picks the arms, default "free held"; SHAPE=native adds --argo-resource-claims (Argo
+# v4.1.0 or later). Needs a free GPU and dra.cpu; changes no cluster configuration.
 set -uo pipefail
 
 PYTHON_BIN="${PYTHON_BIN:-python3}"
 ARMS="${ARMS:-free held}"
+SHAPE="${SHAPE:-podSpecPatch}"
 HERE="$(cd "$(dirname "$0")/.." && pwd)"
 PLAN="${HERE}/configs/mission_plans/validation_gpu_real.yaml"
 RBAC="${HERE}/manifests/k8s/argo/00-workflow-executor-rbac.yaml"
@@ -17,6 +18,8 @@ RUN_ID="r$(date +%s)$$"
 NS="argo-dra-${RUN_ID}"
 WORK="$(mktemp -d)"
 WATCH_PID=""
+RENDER=(--dra-fallback)
+[ "${SHAPE}" = native ] && RENDER+=(--argo-resource-claims)
 PASS=0
 FAIL=0
 CLEANED=0
@@ -171,6 +174,14 @@ print(f"{ok}/{len(tasks)} {len(pods)}")' "${WORK}/wf.json" 2>/dev/null)"
       report FAIL "${label}: expected dra.cpu consuming dra.cpu/cpu=1 and PATH=CPU-FALLBACK"
     fi
   fi
+  if [ "${SHAPE}" = native ]; then
+    kubectl get pod "${pod:-none}" -n "${NS}" -o json >"${WORK}/pod.json" 2>/dev/null
+    if claim_from_template "${claim}"; then
+      report PASS "${label}: the Pod's claim is the template's resourceClaims, no podSpecPatch"
+    else
+      report FAIL "${label}: expected the Pod's claim from the template's resourceClaims alone"
+    fi
+  fi
 
   kubectl delete -f "${BUNDLE}" --wait=true --timeout=120s >/dev/null 2>&1
   kubectl wait --for=delete pods -n "${NS}" -l "workflows.argoproj.io/workflow=${wf:-none}" --timeout=120s >/dev/null 2>&1
@@ -178,6 +189,69 @@ print(f"{ok}/{len(tasks)} {len(pods)}")' "${WORK}/wf.json" 2>/dev/null)"
     kubectl delete pod gpu-holder -n "${NS}" --wait=true --timeout=120s >/dev/null 2>&1
     kubectl delete resourceclaimtemplate holder-gpu -n "${NS}" --ignore-not-found >/dev/null 2>&1
   fi
+}
+
+# Whether the step Pod got claim $1 through the step template's resourceClaims, judged from
+# the Workflow read back after it finished (wf.json) and the Pod (pod.json): neither the
+# Workflow nor the ARGO_TEMPLATE the controller built the Pod from has a podSpecPatch.
+claim_from_template() {
+  "${PYTHON_BIN}" - "${BUNDLE}" "${WORK}/wf.json" "${WORK}/pod.json" "${STEP}" "$1" <<'PY'
+import json, sys, yaml
+bundle, wf_path, pod_path, step, claim = sys.argv[1:6]
+
+def step_template(wf):
+    spec = wf["spec"]
+    tasks = next(t for t in spec["templates"] if t["name"] == spec["entrypoint"])["dag"]["tasks"]
+    name = next(t["template"] for t in tasks if t["name"] == step)
+    return next(t for t in spec["templates"] if t["name"] == name)
+
+def patches(obj, path=""):
+    items = obj.items() if isinstance(obj, dict) else enumerate(obj) if isinstance(obj, list) else []
+    found = []
+    for k, v in items:
+        at = f"{path}.{k}" if isinstance(k, str) else f"{path}[{k}]"
+        found += [at] if k == "podSpecPatch" else patches(v, at)
+    return found
+
+def show(value):
+    return json.dumps(value, separators=(",", ":"))
+
+try:
+    docs = [d for d in yaml.safe_load_all(open(bundle)) if d]
+    sent = step_template(next(d for d in docs if d["kind"] == "Workflow"))
+    sent_claims = sent["container"]["resources"]["claims"]
+    wf = json.load(open(wf_path))
+    stored = step_template(wf)
+    pod = json.load(open(pod_path))
+    spec = pod["spec"]
+except (OSError, ValueError, KeyError, StopIteration) as exc:
+    print(f"  could not read the created objects: {exc!r}")
+    sys.exit(1)
+containers = spec.get("initContainers", []) + spec.get("containers", [])
+env = [e.get("value", "") for c in containers for e in c.get("env", [])
+       if e.get("name") == "ARGO_TEMPLATE"]
+try:
+    built = json.loads(env[0])
+except (IndexError, ValueError):
+    built = {}
+main = next((c for c in spec.get("containers", []) if c.get("name") == "main"), {})
+statuses = pod.get("status", {}).get("resourceClaimStatuses", [])
+by_name = {s.get("name"): s.get("resourceClaimName") for s in statuses}
+want = sent.get("resourceClaims")
+print(f"  Workflow read back: {step} resourceClaims {show(stored.get('resourceClaims'))}, "
+      f"podSpecPatch at {show(patches(wf))}")
+print(f"  Pod ARGO_TEMPLATE: resourceClaims {show(built.get('resourceClaims'))}, "
+      f"podSpecPatch at {show(patches(built))}")
+print(f"  Pod spec.resourceClaims {show(spec.get('resourceClaims'))}, main container claims "
+      f"{show(main.get('resources', {}).get('claims'))}, claim statuses {show(by_name)}")
+ok = (bool(want)
+      and want == stored.get("resourceClaims") == built.get("resourceClaims")
+      and want == spec.get("resourceClaims")
+      and not patches(wf) and not patches(built)
+      and main.get("resources", {}).get("claims") == sent_claims
+      and by_name.get(want[0]["name"]) == claim)
+sys.exit(0 if ok else 1)
+PY
 }
 
 # Whether the nvidia-smi table on stdin lists a GPU with productName $1 on PCI bus $2.
@@ -205,7 +279,7 @@ for s in json.load(sys.stdin)["items"]:
 
 INPUTS=("${PLAN}" "${RBAC}" "${HERE}/scripts/experiment_env.py")
 echo "=== run ${RUN_ID} ==="
-echo "  namespace=${NS} arms=${ARMS}"
+echo "  namespace=${NS} arms=${ARMS} shape=${SHAPE}"
 echo "  compiler commit: $(git -C "$HERE" rev-parse HEAD 2>/dev/null || echo unknown)"
 echo "  working tree   : $( [ -n "$(git -C "$HERE" status --porcelain 2>/dev/null)" ] && echo 'DIRTY -- this capture cannot be rebuilt from a commit' || echo 'clean' )"
 echo "  harness sha256 : $(sha256sum "$0" 2>/dev/null | cut -d' ' -f1 || echo unknown)"
@@ -225,6 +299,28 @@ PRE_OK=1
 for a in ${ARMS}; do
   case "${a}" in free|held) ;; *) echo "  unknown arm '${a}' (free, held)"; PRE_OK=0 ;; esac
 done
+case "${SHAPE}" in podSpecPatch|native) ;; *) echo "  unknown shape '${SHAPE}' (podSpecPatch, native)"; PRE_OK=0 ;; esac
+if [ "${SHAPE}" = native ]; then
+  # Template resourceClaims arrived in v4.1.0; an older controller ignores the field.
+  CONTROLLERS="$(kubectl get pods -A -o jsonpath='{range .items[*]}{range .spec.containers[*]}{.image}{"\n"}{end}{end}' 2>/dev/null \
+    | grep -E '(^|/)workflow-controller[:@]' | sort -u)"
+  echo "  workflow-controller images: $(printf '%s' "${CONTROLLERS:-none}" | tr '\n' ' ')"
+  if ! printf '%s\n' "${CONTROLLERS}" | "${PYTHON_BIN}" -c '
+import re, sys
+images = sys.stdin.read().split()
+old = []
+for image in images:
+    name = image.split("@")[0]
+    tag = name.rsplit(":", 1)[1] if ":" in name.rsplit("/", 1)[-1] else ""
+    m = re.fullmatch(r"v(\d+)\.(\d+)\.(\d+)", tag)
+    if not m or tuple(map(int, m.groups())) < (4, 1, 0):
+        old.append(image + " (" + (tag or "digest only, no version tag") + ")")
+for image in old:
+    print(f"  not v4.1.0 or later: {image}")
+sys.exit(0 if images and not old else 1)'; then
+    echo "  SHAPE=native needs every workflow-controller at v4.1.0 or later"; PRE_OK=0
+  fi
+fi
 for class in gpu.nvidia.com dra.cpu; do
   kubectl get deviceclass "${class}" >/dev/null 2>&1 || { echo "  no DeviceClass ${class}"; PRE_OK=0; }
 done
@@ -248,9 +344,9 @@ kubectl create namespace "${NS}" >/dev/null || { report FAIL "creating ${NS}"; e
 sed -E "s/^([[:space:]]*namespace:) orbital-demo\$/\1 ${NS}/" "${RBAC}" | kubectl apply -f - >/dev/null \
   || { report FAIL "applying the executor RBAC"; echo "RESULT: FAIL"; exit 1; }
 
-echo "=== render-argo --dra-fallback --service-account ${SA} --argo-lint ==="
+echo "=== render-argo ${RENDER[*]} --service-account ${SA} --argo-lint ==="
 if ! PYTHONPATH="${HERE}/src" "${PYTHON_BIN}" -m orbital_mission_compiler.cli render-argo \
-    --input "${PLAN}" --output-dir "${WORK}/render" --dra-fallback --namespace "${NS}" \
+    --input "${PLAN}" --output-dir "${WORK}/render" "${RENDER[@]}" --namespace "${NS}" \
     --service-account "${SA}" --argo-lint --policy-engine opa \
     >"${WORK}/render.json" 2>"${WORK}/render.err"; then
   sed 's/^/  /' "${WORK}/render.json" "${WORK}/render.err"

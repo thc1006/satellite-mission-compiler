@@ -470,6 +470,19 @@ def test_argo_resource_claims_is_citable_only_with_the_v401_lint():
     )
 
 
+def test_the_native_claim_run_is_its_own_experiment_beside_the_registered_two():
+    by_name = {e.name: e for e in runner.EXPERIMENTS}
+    native = by_name["argo-dra-fallback-native"]
+    paths = {by_name[n].result_path for n in ("argo-gpu-real", "argo-dra-fallback")}
+
+    assert native.script == by_name["argo-dra-fallback"].script
+    assert native.env == {"ARMS": "free held", "SHAPE": "native"}
+    assert native.result_path not in paths and native.inputs == runner.ARGO_DRA_INPUTS
+    # The runner passes the caller's environment through, so each entry names its shape.
+    assert by_name["argo-gpu-real"].env == {"ARMS": "free", "SHAPE": "podSpecPatch"}
+    assert by_name["argo-dra-fallback"].env == {"ARMS": "free held", "SHAPE": "podSpecPatch"}
+
+
 def test_the_offline_checks_record_an_interpreter_and_no_cluster_version():
     (exp,) = [e for e in runner.EXPERIMENTS if e.name == "offline-checks"]
     import re
