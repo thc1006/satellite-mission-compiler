@@ -1,6 +1,6 @@
 # Unified GPU + CPU DRA (reference set)
 
-Post-submission R&D for arXiv v2 / v0.4.3. **Not** part of the frozen camera-ready
+Post-submission R&D for arXiv v2, first tagged in v0.5.0. **Not** part of the frozen camera-ready
 (v0.4.2, DOI 21228150). Extends the §V-E single-class GPU cascade
 (`../dra-paper-test/`) to a **unified GPU + CPU** Dynamic Resource Allocation setup,
 and demonstrates a **scheduler-level GPU→CPU fallback** that replaces the paper's

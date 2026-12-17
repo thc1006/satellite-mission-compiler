@@ -2,15 +2,21 @@
 
 ## v0.6.0 (2026-12-17)
 
-Breaking changes come first under Changed. `compile`, `render-argo` and
-`render-kueue` run the policy before they write anything: a denied plan exits 1
-and writes nothing, and without `opa` on `PATH` they exit 2. The plan schema
-refuses input v0.5.0 accepted, such as unknown fields and duplicate keys. Python
-3.12 or newer is required. New harnesses run the DRA, Kueue and Argo experiments
-on a live cluster through `scripts/run_experiments.py`, most with a pass condition
-written before the run; the transcripts from Kubernetes v1.38.0, Kueue v0.21.1,
-Argo Workflows v4.1.7 and OPA 1.23.3 are in `docs/experiments/results/` and
-`manifests/k8s/kueue/*/results/`, indexed in `docs/experiments/results/README.md`.
+Upgrades from v0.5.0 are most likely to break in four places. `compile`,
+`render-argo` and `render-kueue` run the policy before they write anything: a
+denied plan exits 1 and writes nothing, and without `opa` on `PATH` they exit 2.
+A render refuses to replace output that this release did not write, including
+v0.5.0 output, so render into an empty directory. The plan loader and schema
+refuse input v0.5.0 accepted, such as duplicate keys and unknown fields. Python
+3.12 or newer is required. The Changed list names the other changes in
+behaviour.
+
+The DRA, Kueue and Argo experiments run on a live cluster through
+`scripts/run_experiments.py`, most with a pass condition written before the run.
+The latest transcripts, from Kubernetes v1.38.0, Kueue v0.21.1, Argo Workflows
+v4.1.7 and OPA v1.23.3, are in `docs/experiments/results/` and
+`manifests/k8s/kueue/*/results/`. `docs/experiments/results/README.md` indexes
+them.
 
 ### Changed
 - `compile`, `render-argo` and `render-kueue` run the policy before they render,
@@ -588,8 +594,9 @@ Argo Workflows v4.1.7 and OPA 1.23.3 are in `docs/experiments/results/` and
 
 Unified GPU+CPU DRA and a scheduler-level accelerator fallback, re-validated on
 Kueue v0.18.3, plus a reproducibility matrix binding the paper's DRA experiments to
-exact versions and commits. This is the public release that reproduces the extended
-arXiv version (the unified-DRA + scheduler-level-fallback section).
+exact versions and commits. This is the version that reproduces the extended arXiv
+version (the unified-DRA + scheduler-level-fallback section). It was tagged but not
+published as a GitHub release, so Zenodo has no record of it.
 
 ### Added
 - `manifests/k8s/kueue/dra-unified/`: the unified GPU+CPU Kueue Configuration

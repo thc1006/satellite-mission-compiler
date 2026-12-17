@@ -47,8 +47,8 @@ Captured environment: `manifests/k8s/kueue/dra-unified/results-v0.18.3-20260716/
    --namespace dra-unified --queue dra-unified-lq --dra-fallback`
    -> at **v0.5.0**, one `*-kueue.yaml` per intent holding the `firstAvailable`
    RCT, the `exactly` GPU RCT and the Job, which references the `exactly` claim
-   and never `firstAvailable`. That is what this table's commit produces; if you
-   are on a later `main`, the scheduler-route claim is written separately as
+   and never `firstAvailable`. That is what this table's commit produces; from
+   v0.6.0 on, the scheduler-route claim is written separately as
    `*-scheduler-fallback.yaml`, because nothing in the Kueue bundle referenced
    it. The Job's claim reference is the same either way.
 
@@ -75,7 +75,10 @@ Captured environment: `manifests/k8s/kueue/dra-unified/results-v0.18.3-20260716/
 The checks above were repeated on a new host in December 2026, each through
 `scripts/run_experiments.py` with a pass condition written before the run; the
 last full set ran on 2026-12-17, on Kubernetes v1.38.0, at commit 14cccd9 (the
-E17 runs at 5117f60). Each run in the table below
+E17 runs at 5117f60). Tag v0.6.0 holds the same code: after 5117f60 only the CLI
+help, a warning's wording and comments changed in `src/`. Its version bump changes
+the inputs checksum that E1/E2 (`offline-checks`) print, since `pyproject.toml` and `uv.lock` are
+among the inputs. Each run in the table below
 printed RESULT: PASS. `docs/experiments/results/README.md` lists every
 transcript, the commit it ran on, and the runs that did not pass.
 
