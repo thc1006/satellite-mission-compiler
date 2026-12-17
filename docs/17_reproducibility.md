@@ -105,8 +105,8 @@ and the runs that did not pass.
 | GPU admission cascade | `manifests/k8s/kueue/dra-paper-test/results/run-2026-12-17-k8s-1.38.0-kueue-0.21.1.txt`, and with Jobs from `render-kueue`, `compiler-jobs-run-2026-12-17-…` in the same directory |
 | Unified CPU quota cascade, scheduler-level fallback, `firstAvailable` under Kueue, compiler output admitted | `manifests/k8s/kueue/dra-unified/results/run-2026-12-17-k8s-1.38.0-kueue-0.21.1.txt` |
 
-A rerun at the tag records a different harness or inputs checksum from the latest
-filed transcript for six of the 22 experiments that `scripts/run_experiments.py`
+A rerun at tag v0.6.0 (10.5281/zenodo.25323680) records a different harness or
+inputs checksum from the latest filed transcript for six of the 22 experiments that `scripts/run_experiments.py`
 registers:
 
 - `offline-checks` (E1/E2): inputs. The version bump changed `pyproject.toml` and
