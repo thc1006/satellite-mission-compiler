@@ -345,6 +345,7 @@ EXPERIMENTS = [
         inputs=(
             "manifests/k8s/kueue/dra-unified/02-resourceclaimtemplates.yaml",
             "manifests/k8s/kueue/dra-unified/05-firstavailable-job-kueue.yaml",
+            ENV_HELPER,
         ),
         timeout_s=3600,
         only_by_name=True,

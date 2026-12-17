@@ -514,6 +514,49 @@
   GPU step. The Job's resources and annotations come from the step it runs, and
   the service-wide hints are kept as `orbital/service-requires-gpu` and
   `orbital/service-requires-fpga`.
+- `scripts/explore_kueue_merged_mapping.sh` (E17) checks what its first sweep
+  run missed. Before the change it pulls the controller's image in a throwaway
+  Pod on the controller's node with `imagePullPolicy: Always` and refuses,
+  changing nothing, if the pull fails or yields another digest; the first run
+  lost its new controller to a 503 from registry.k8s.io. "Controller Ready",
+  before the change, after it and after the restore, now needs every controller
+  Pod to come from the expected ReplicaSet, be Ready and not deleting, and one
+  of them to hold the leader lease; the restore had passed with a merged-mapping
+  Pod still listed and before the restored Pod took the lease. Each probe polls
+  ClusterQueue usage, 1 s between readings, while its Pod runs, prints each
+  reading with the Pod's phase before and after it, and needs
+  `dra.accelerator=1` in a reading with the Pod Running both times; a single
+  read had seen 0 for a Workload charged 1. A Pod that never runs gets its
+  PodScheduled message recorded. Each probe also checks the device:
+  `gpu.nvidia.com` in A, `dra.cpu` in B. The restore patches the ConfigMap
+  first, up to 5 tries, and rolls the Deployment back only once the ConfigMap
+  holds the original text, because the controller reads it only when it starts.
+  After the restore every controller container must be the one that ran before
+  the change (same Pod UID and containerID), or its log must hold the
+  "Configuration loaded" entry Kueue writes once at start at V(1), so at
+  `--zap-log-level=1` or higher, with the backup's deviceClassMappings; a
+  missing or unparseable entry fails, and a log `kubectl logs` cannot read is
+  reported as such, with its error, and not also as passing. This shows the
+  mappings the running container loaded. It is needed because a stuck merged
+  rollout leaves the original Pod serving, and a container that restarts, or a
+  Pod its ReplicaSet recreates, can load the merged mapping even after the
+  restore write: kubelet refreshes a ConfigMap volume only on a later Pod sync
+  and binds the subPath after the image pull. Before the change the harness
+  refuses unless the running controller's entry shows the live ConfigMap's
+  mappings; when the entry is missing it says that kubelet may have rotated the
+  log (at containerLogMaxSize, 10Mi by default; `kubectl logs` reads only the
+  current file) and that restarting the controller before the run logs it again.
+  The transcript ends with whether the Kueue configuration was restored; when it
+  was not, it always lists the controller Pods with their ReplicaSet and waiting
+  reason and the lease holder, then by case: the ConfigMap and Deployment
+  patches in that order when the ConfigMap patch failed, the Deployment patch
+  when only it failed, the commands to watch the rollout when both were applied
+  and the controller is not back, a delete of each Pod whose container did not
+  log the backup's mappings, and a controller restart when it is back but the
+  live objects differ from the backups. A leftover object ends a passing run at
+  exit 3. A runner timeout sends SIGTERM and SIGKILL 10 s later, before the
+  restore's wait of up to 300 s ends, so that transcript can stop before its
+  verdict.
 
 ### Documentation
 - The dev-host docs and the dev-environment-setup skill describe the host as
