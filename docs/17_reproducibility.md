@@ -106,8 +106,8 @@ and the runs that did not pass.
 | Unified CPU quota cascade, scheduler-level fallback, `firstAvailable` under Kueue, compiler output admitted | `manifests/k8s/kueue/dra-unified/results/run-2026-12-17-k8s-1.38.0-kueue-0.21.1.txt` |
 
 A rerun at tag v0.6.0 (10.5281/zenodo.25323680) records a different harness or
-inputs checksum from the latest filed transcript for six of the 22 experiments that `scripts/run_experiments.py`
-registers:
+inputs checksum from the latest filed transcript for six of the 22 experiments
+that `scripts/run_experiments.py` registers:
 
 - `offline-checks` (E1/E2): inputs. The version bump changed `pyproject.toml` and
   `uv.lock`, and the `Makefile` and `scripts/render_demo_samples.sh` changed. The
