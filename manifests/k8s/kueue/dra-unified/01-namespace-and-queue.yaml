@@ -2,7 +2,7 @@
 # Namespace + ResourceFlavor + ClusterQueue + LocalQueue — unified GPU+CPU DRA
 # =========================================================================
 # One ClusterQueue covers cpu, memory, AND both DRA logical resources
-# (dra.gpu.nvidia.com + dra.cpu) bound by 00's deviceClassMappings.
+# (dra.gpu.nvidia.com + dra.cpu), mapped by scripts/kueue_device_class_mappings.py.
 # Verified 2026-07-09 with Kueue v0.17.3 + K2200 + dra-driver-cpu v0.2.0.
 # =========================================================================
 apiVersion: v1
