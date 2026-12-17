@@ -2,11 +2,13 @@
 
 Verifies:
 1. Placeholder READMEs in manifests/k8s and manifests/observability are removed
-2. argo-gpu-cpu-fallback.yaml uses DAG format (compiler output), not steps format
+2. argo-gpu-cpu-fallback.yaml is render-argo output (DAG format), not steps format
 3. README.md does not offer docker compose; the compiler image has no opa binary
 """
 
 import re
+import subprocess
+import sys
 from pathlib import Path
 
 import yaml
@@ -92,3 +94,28 @@ def test_readme_does_not_point_at_docker_compose():
     """The compiler image has no opa binary, so compile and render exit 2 in it."""
     readme = (REPO_ROOT / "README.md").read_text(encoding="utf-8")
     assert not re.search(r"docker[ -]compose", readme, re.IGNORECASE)
+
+
+def test_argo_fallback_example_is_current_render_output(tmp_path):
+    """The example must stay byte-identical to what render-argo writes for its plan."""
+    plan = REPO_ROOT / "configs" / "mission_plans" / "sample_gpu_cpu_fallback.yaml"
+    subprocess.run(
+        [
+            sys.executable,
+            "-m",
+            "orbital_mission_compiler.cli",
+            "render-argo",
+            "--input",
+            str(plan),
+            "--output-dir",
+            str(tmp_path),
+            "--policy-engine",
+            "baseline",
+        ],
+        check=True,
+        capture_output=True,
+        cwd=REPO_ROOT,
+    )
+    (rendered,) = tmp_path.glob("*.yaml")
+    example = REPO_ROOT / "manifests" / "examples" / "argo-gpu-cpu-fallback.yaml"
+    assert rendered.read_bytes() == example.read_bytes()

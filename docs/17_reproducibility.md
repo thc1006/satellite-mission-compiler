@@ -38,8 +38,9 @@ instead (step 2 below).
 
 1. Install dra-driver-cpu:
    `bash manifests/k8s/kueue/dra-unified/install-dra-driver-cpu.sh`
-   (auto-detects a relocated kubelet `--root-dir`). At v0.5.0 the script installed
-   v0.2.0 with the kubelet-root-dir fix below; from v0.6.0 it installs chart 0.3.1.
+   (auto-detects a relocated kubelet `--root-dir`). At v0.5.0 the script pinned no
+   chart version and applied the kubelet-root-dir fix below; the captures used v0.2.0.
+   From v0.6.0 it installs chart 0.3.1.
 2. Add `deviceClassMappings` for both `gpu.nvidia.com` and `dra.cpu` to the Kueue
    Configuration and restart the controller, as in step 1 of
    `dra-unified/README.md`. The captures were taken on Kueue v0.18.3; installing that

@@ -7,8 +7,8 @@
 #
 # Kueue counts these claims against the ClusterQueue quota as `dra.gpu.nvidia.com`,
 # the name the deviceClassMappings entry from scripts/kueue_device_class_mappings.py
-# gives gpu.nvidia.com. Kueue v0.17 and v0.18 needed a feature gate for this (see
-# ../dra-unified/README.md); v0.19 and later need none, and v0.21.1 runs without one.
+# gives gpu.nvidia.com. Kueue v0.17 needed a feature gate for this (see
+# ../dra-unified/README.md); v0.18 and later enable it by default.
 # =========================================================================
 apiVersion: resource.k8s.io/v1
 kind: ResourceClaimTemplate
