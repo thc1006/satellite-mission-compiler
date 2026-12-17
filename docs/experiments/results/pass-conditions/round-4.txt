@@ -155,3 +155,14 @@ Amendment 2 (written before run 31, committed at 2026-12-17T06:23:22Z)
   the line and the harness indents it by two spaces. The check now allows leading
   space and still requires the whole line (sweep sha256 bf26af8497aadfd2). Run 30
   stands; the sweep resumes at run 31 at 5117f60. Pass conditions unchanged.
+
+Amendment 3 (written before the E4 reruns, committed at 2026-12-17T07:01:44Z)
+  Runs 01 to 07 (E4) ran with a load average of 5.5 to 6.8 before timing: a test run
+  for the #113 review was confined to CPUs 8-19, but shared the machine's memory,
+  cache and power. Round 3's E4 ran at 0.4 to 0.8. E4 is therefore run again on a
+  quiet host, at the same commit 14cccd9 and with the same arguments, under
+  taskset -c 2-7: scaling three times, policy-engines three times, ablation once,
+  each through the runner, nothing else running. Pass condition and readings as for
+  E4 above; in addition each transcript's load average before timing should be under
+  1.5, and one that is not is reported as such. Runs 01 to 07 stay filed as what they
+  are, labelled with their load.
