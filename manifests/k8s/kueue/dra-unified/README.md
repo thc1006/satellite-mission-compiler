@@ -49,7 +49,13 @@ ConfigMap and the Deployment there first, restores both on exit, and fails
 unless the live ConfigMap data and Deployment spec equal the backups and every
 controller Pod is from the original ReplicaSet, Ready, with one holding the
 leader lease. It changes nothing if the controller's image cannot be pulled
-first, since each controller rollout pulls it again.
+first, since each controller rollout pulls it again, or if the controller's log
+does not hold its "Configuration loaded" entry with the live ConfigMap's
+mappings. Kueue writes that entry once at start at log level 1 or higher, and
+kubelet can rotate it away from a long-running controller; restarting the
+controller logs it again. After the restore, a controller container that is not
+the one running before the change is judged by that entry, which must show the
+backup's deviceClassMappings.
 
 ## 0. Prerequisites: install dra-driver-cpu
 

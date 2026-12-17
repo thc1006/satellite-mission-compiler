@@ -497,26 +497,27 @@
   "Configuration loaded" entry Kueue writes once at start at V(1), so at
   `--zap-log-level=1` or higher, with the backup's deviceClassMappings; a
   missing or unparseable entry fails, and a log `kubectl logs` cannot read is
-  reported as such, with its error. This shows the mappings the running
-  container loaded. It is needed because a stuck merged rollout leaves the
-  original Pod serving, and a container that restarts, or a Pod its ReplicaSet
-  recreates, can load the merged mapping even after the restore write: kubelet
-  refreshes a ConfigMap volume only on a later Pod sync and binds the subPath
-  after the image pull. Before the change the harness refuses unless the running
-  controller's entry shows the live ConfigMap's mappings; when the entry is
-  missing it says that kubelet may have rotated the log (at containerLogMaxSize,
-  10Mi by default; `kubectl logs` reads only the current file) and that
-  restarting the controller before the run logs it again. The transcript ends
-  with whether the Kueue configuration was restored; when it was not, it always
-  lists the controller Pods with their ReplicaSet and waiting reason and the
-  lease holder, then by case: the ConfigMap and Deployment patches in that order
-  when the ConfigMap patch failed, the Deployment patch when only it failed, the
-  commands to watch the rollout when both were applied and the controller is not
-  back, a delete of each Pod whose container did not log the backup's mappings,
-  and a controller restart when it is back but the live objects differ from the
-  backups. A leftover object ends a passing run at exit 3. A runner timeout
-  sends SIGTERM and SIGKILL 10 s later, before the restore's wait of up to 300 s
-  ends, so that transcript can stop before its verdict.
+  reported as such, with its error, and not also as passing. This shows the
+  mappings the running container loaded. It is needed because a stuck merged
+  rollout leaves the original Pod serving, and a container that restarts, or a
+  Pod its ReplicaSet recreates, can load the merged mapping even after the
+  restore write: kubelet refreshes a ConfigMap volume only on a later Pod sync
+  and binds the subPath after the image pull. Before the change the harness
+  refuses unless the running controller's entry shows the live ConfigMap's
+  mappings; when the entry is missing it says that kubelet may have rotated the
+  log (at containerLogMaxSize, 10Mi by default; `kubectl logs` reads only the
+  current file) and that restarting the controller before the run logs it again.
+  The transcript ends with whether the Kueue configuration was restored; when it
+  was not, it always lists the controller Pods with their ReplicaSet and waiting
+  reason and the lease holder, then by case: the ConfigMap and Deployment
+  patches in that order when the ConfigMap patch failed, the Deployment patch
+  when only it failed, the commands to watch the rollout when both were applied
+  and the controller is not back, a delete of each Pod whose container did not
+  log the backup's mappings, and a controller restart when it is back but the
+  live objects differ from the backups. A leftover object ends a passing run at
+  exit 3. A runner timeout sends SIGTERM and SIGKILL 10 s later, before the
+  restore's wait of up to 300 s ends, so that transcript can stop before its
+  verdict.
 
 ### Documentation
 - The dev-host docs and the dev-environment-setup skill describe the host as

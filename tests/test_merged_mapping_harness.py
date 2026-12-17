@@ -238,11 +238,14 @@ def test_a_controller_that_loaded_other_mappings_is_not_restored(tmp_path, stuck
         assert "Kueue configuration: restored" in out
     else:
         assert _fails(out) == [merged_fail, f"FAIL: restore: {stale_pod} {STALE}"]
+        assert ALL_CLEAN not in out
         assert f"kubectl -n kueue-system delete pod {stale_pod}" in _advice(out)
 
 
 READ_ERROR = "could not read its log: error: error from server (InternalError)"
 ROTATED = "kubelet rotates a container log at"
+ROTATED_WHY = "containerLogMaxSize (10Mi by default) and kubectl logs reads only the current"
+ALL_CLEAN = "PASS: restore: every controller container ran before the change or logged"
 
 
 def test_a_controller_log_that_cannot_be_read_after_the_restore_is_not_a_missing_entry(tmp_path):
@@ -253,6 +256,7 @@ def test_a_controller_log_that_cannot_be_read_after_the_restore_is_not_a_missing
     assert result.returncode == 1, out
     assert f"{XVSW8}: {READ_ERROR}" in restore
     assert "no Configuration loaded entry" not in restore
+    assert ALL_CLEAN not in restore
     assert _fails(out) == [
         "FAIL: controller not Ready with the merged mapping after 300s",
         f"FAIL: restore: could not read the log of {XVSW8} so its mappings are unknown",
@@ -285,6 +289,7 @@ def test_a_controller_whose_log_cannot_show_its_mappings_changes_nothing(
     assert _patches(calls) == []
     # The rotation advice is for a log read whole that lacks the entry, not a failed read.
     assert (ROTATED in out) == (log_before == "none")
+    assert (ROTATED_WHY in out) == (log_before == "none")
     assert (f"kubectl -n kueue-system delete pod {XVSW8}" in out) == (log_before == "none")
 
 
