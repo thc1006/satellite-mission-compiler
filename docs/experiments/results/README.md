@@ -77,7 +77,7 @@ E17 ran three times at 5117f60 (runs 30, 32 and 34), each followed by dra-unifie
 
 On v1.38.0 none of the 60 readings taken while a probe B Pod ran was 0. By the reading round-4.txt fixed in advance, that supports "a merged mapping charges the fallback leg once and the ClusterQueue shows it". In runs 30 and 34 the first reading of B, taken while its Pod was still Pending, was `cpu=0 dra.accelerator=0 memory=0`. That fits 08f26ff, whose single read was taken at admission. It does not explain round-3 run 23, whose single read was taken after the Pod was Ready, on v1.38.0-rc.1, and read 0.
 
-In E15 (runs 17 and 11 of round 3) `kueue_integration_smoke.sh` reports its Job admitted, then `did not complete within 120s`, and exits 0; round-2.txt asks only for admission. The transcripts do not record the Pod's state, so why the Job did not finish is not known. The plan it renders names images under `ghcr.io/example/`.
+In E15 (round-4 run 17 and round-3 run 11) `kueue_integration_smoke.sh` reports its Job admitted, then `did not complete within 120s`, and exits 0; round-2.txt asks only for admission. The transcripts do not record the Pod's state, so why the Job did not finish is not known. The plan it renders names images under `ghcr.io/example/`.
 
 ## Round 3: 2026-12-16, commit 98db60c
 
@@ -120,7 +120,7 @@ E18 is compared with dra-drivers-08f26ff.txt, as round-3.txt asks; that run is f
 
 round-2.txt asks E11 for its differences from the first section of [`paper/experiment-gpu-real.txt`](../../../paper/experiment-gpu-real.txt) (2026-04-04). In run 20 Kubernetes is v1.38.0-rc.1 instead of v1.35.1; the GPU is an NVIDIA RTX PRO 2000 Blackwell with 16311 MiB instead of a GeForce RTX 5080 with 16303 MiB; the driver is 595.112.07 with CUDA 13.2 instead of 580.126.09 with CUDA 13.0; and the DRA driver is dra-driver-nvidia-gpu v0.5.1 where the paper file names nvidia-dra-driver-gpu without a version. The paper file added the ResourceClaim by hand through podSpecPatch; in run 20 `render-argo --dra-fallback` writes a ResourceClaimTemplate with the Workflow, and the claim was allocated gpu-0 on gpu.nvidia.com. Both Workflows Succeeded with 3/3 steps. The paper file records durations (40 s for the Workflow; 9, 3 and 4 s for the steps), which the transcript does not; the transcript records the service account, orbital-workflow-runner, which the paper file does not. The plan at 98db60c names the same three images.
 
-The paper file's Phase 4 found two DRA GPU Jobs admitted past a GPU quota of 1. Its commit, a4631de, gives Kueue v0.17.0 and says DRA quota needs v0.18 or later. On v0.21.1, E7 (run 23) admitted the second Job only after the first completed.
+The paper file's Phase 4 found two DRA GPU Jobs admitted past a GPU quota of 1. Its commit, a4631de, gives Kueue v0.17.0 and says DRA quota needs v0.18 or later. On v0.21.1, E7 (round-4 run 23) admitted the second Job only after the first completed.
 
 E17 maps gpu.nvidia.com and dra.cpu to one Kueue resource, `dra.accelerator`, and probes with the GPU free (A) and held by a Pod outside Kueue (B). Three E17 runs reached both probes, and all three are filed; the others registered (the first attempt at run 23 and run 25) stopped before any probe and are not. In each of the three, both probes were admitted with one charge on `dra.accelerator=1`, the Pod ran on gpu.nvidia.com in A and on dra.cpu with `dra.cpu/cpu=1` in B, A read ClusterQueue usage `dra.accelerator=1`, and the restore checks passed. Probe B's usage differs:
 

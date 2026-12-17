@@ -576,8 +576,8 @@ them.
 
 ### Documentation
 - The dev-host docs and the dev-environment-setup skill describe the host as
-  rebuilt on 2026-12-12 (Kubernetes v1.38.0-rc.1, Calico, Kueue v0.21.1, Argo
-  v4.1.7). The Multus section is gone.
+  rebuilt on 2026-12-12 and moved to Kubernetes v1.38.0 on 2026-12-17 (Calico,
+  Kueue v0.21.1, Argo v4.1.7). The Multus section is gone.
 - Commands that failed are fixed or removed: `kubectl apply -f
   manifests/k8s/kueue/` (the sample Jobs use generateName), the Docker Compose
   section (the compiler image has no opa binary), `scripts/install_k3s.sh`, and
