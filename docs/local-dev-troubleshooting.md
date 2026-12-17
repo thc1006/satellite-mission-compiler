@@ -1,13 +1,13 @@
 # Local Development Troubleshooting
 
-> **Host facts checked 2026-12-12.** Re-verify against current CNI / Argo /
+> **Host facts checked 2026-12-17.** Re-verify against current CNI / Argo /
 > Kueue / kernel versions before relying on these recipes verbatim.
 
 This file documents real failures encountered while reproducing paper
 §V-D's live cluster experiments on the dev host (hostname referred to
 throughout as `<dev-host>`) and their resolutions. Adjust the hostname to
 match your machine. The host was rebuilt on 2026-12-12: Ubuntu 26.04.1,
-kernel 7.0.0-44, no Docker, kubeadm Kubernetes v1.38.0-rc.1 with Calico
+kernel 7.0.0-44, no Docker, kubeadm Kubernetes v1.38.0 (rc.1 until 2026-12-17) with Calico
 3.33.1, NVIDIA DRA driver 0.5.1, dra-driver-cpu 0.3.1, Kueue v0.21.1 and
 Argo Workflows v4.1.7. §B and §C were met on the previous cluster and
 still apply.
@@ -17,7 +17,7 @@ still apply.
 ```bash
 # 1. Use the existing host kubeadm cluster (NOT kind/k3s; see §A).
 #    kubectl reads ~/.kube/config.
-kubectl get nodes   # expect: <dev-host> Ready, control-plane, v1.38.0-rc.1
+kubectl get nodes   # expect: <dev-host> Ready, control-plane, v1.38.0
 
 # 2. Install Argo, then Kueue, with --server-side (see §B). Argo first:
 #    Kueue's Deployment webhook rejects Argo's Deployments while Kueue is
@@ -52,7 +52,7 @@ listen tcp :6443: bind: address already in use
 
 ### Root cause
 
-The host `<dev-host>` runs a full **kubeadm K8s v1.38.0-rc.1 control plane**
+The host `<dev-host>` runs a full **kubeadm K8s v1.38.0 control plane**
 with the kubelet as a systemd service (`kubelet.service`). Its API server
 owns port 6443.
 
@@ -62,7 +62,7 @@ Use the existing host cluster. Don't install kind/k3s/minikube on the
 same host.
 
 ```bash
-kubectl get nodes          # expect: <dev-host> Ready, control-plane, v1.38.0-rc.1
+kubectl get nodes          # expect: <dev-host> Ready, control-plane, v1.38.0
 kubectl get deviceclasses  # dra.cpu, gpu.nvidia.com, mig.nvidia.com, vfio.gpu.nvidia.com
 ```
 
@@ -164,7 +164,7 @@ for any diagnostic that touches Tailscale.
 
 ---
 
-## §E. Verified live reproduction outcome (2026-08-02, rerun 2026-12-14 and 2026-12-16)
+## §E. Verified live reproduction outcome (2026-08-02, rerun 2026-12-14, 2026-12-16 and 2026-12-17)
 
 `scripts/validate_live_cluster.sh` against the host kubeadm cluster:
 
@@ -191,6 +191,7 @@ renders a Job and nothing else.
 This independently validates paper §V-D claim "Rendered Argo Workflow
 YAML is validated by argo lint" and "live cluster validation."
 
-On the rebuilt host (Kubernetes v1.38.0-rc.1, Kueue v0.21.1, Argo Workflows v4.1.7)
-the script printed `PASS: 12  FAIL: 0` in three runs on 2026-12-14 and three more
-on 2026-12-16; the transcripts are in `docs/experiments/results/live-cluster/`.
+On the rebuilt host (Kueue v0.21.1, Argo Workflows v4.1.7) the script printed
+`PASS: 12  FAIL: 0` in three runs on each of 2026-12-14 and 2026-12-16 (Kubernetes
+v1.38.0-rc.1) and 2026-12-17 (v1.38.0); the transcripts are in
+`docs/experiments/results/live-cluster/`.
