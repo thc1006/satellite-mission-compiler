@@ -35,3 +35,37 @@ paper/
 # Local scratch. Untracked and unignored, ruff walked into it and reported
 # findings from files no pull request contains.
 scratchpad/
+
+# Local copies of MIT-licensed files from wshobson/agents at 4893f601. Not
+# tracked: the copies carry no license notice.
+/.claude/agents/architect-review.md
+/.claude/agents/code-reviewer.md
+/.claude/agents/kubernetes-architect.md
+/.claude/agents/python-pro.md
+/.claude/agents/security-auditor.md
+/.claude/agents/tdd-orchestrator.md
+/.claude/agents/test-automator.md
+/.claude/commands/full-review.md
+/.claude/commands/pr-enhance.md
+/.claude/commands/tdd-cycle.md
+/.claude/commands/tdd-green.md
+/.claude/commands/tdd-red.md
+/.claude/commands/tdd-refactor.md
+/.claude/commands/test-generate.md
+/.claude/skills/github-actions-templates/SKILL.md
+/.claude/skills/k8s-manifest-generator/SKILL.md
+/.claude/skills/k8s-manifest-generator/assets/configmap-template.yaml
+/.claude/skills/k8s-manifest-generator/assets/deployment-template.yaml
+/.claude/skills/k8s-manifest-generator/assets/service-template.yaml
+/.claude/skills/k8s-manifest-generator/references/deployment-spec.md
+/.claude/skills/k8s-manifest-generator/references/service-spec.md
+/.claude/skills/k8s-security-policies/SKILL.md
+/.claude/skills/k8s-security-policies/assets/network-policy-template.yaml
+/.claude/skills/k8s-security-policies/references/rbac-patterns.md
+/.claude/skills/python-design-patterns/SKILL.md
+/.claude/skills/python-error-handling/SKILL.md
+/.claude/skills/python-packaging/SKILL.md
+/.claude/skills/python-packaging/references/advanced-patterns.md
+/.claude/skills/python-testing-patterns/SKILL.md
+/.claude/skills/python-testing-patterns/references/advanced-patterns.md
+/.claude/skills/python-type-safety/SKILL.md
