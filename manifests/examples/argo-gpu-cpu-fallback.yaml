@@ -6,26 +6,35 @@ metadata:
     mission-id: mission-beta
     service-id: wildfire-detection
     priority: '75'
+    orbital/mission-fingerprint: 1dfbeebe583a9512
+    app.kubernetes.io/managed-by: orbital-mission-compiler
+    orbital/renderer: argo
+    orbital/owner-scope: mission
+    orbital/artifact-role: workflow
+    orbital/ownership-schema: v1
   annotations:
     orbital/priority: '75'
+    orbital/orchide-priority: '2'
     orbital/execution-mode: sequential
     orbital/requires-gpu: 'true'
     orbital/requires-fpga: 'false'
     orbital/fallback-enabled: 'true'
+    orbital/raw-mission-id: mission-beta
+    orbital/owner-id: mission-beta
 spec:
   entrypoint: main
   templates:
   - name: main
     dag:
       tasks:
-      - name: preprocess
+      - name: step-0-preprocess
         template: step-0-preprocess
-      - name: detect-wildfire
+      - name: step-1-detect-wildfire
         template: step-1-detect-wildfire
-        depends: preprocess
-      - name: postprocess
+        depends: step-0-preprocess
+      - name: step-2-postprocess
         template: step-2-postprocess
-        depends: detect-wildfire
+        depends: step-1-detect-wildfire
   - name: step-0-preprocess
     container:
       image: ghcr.io/example/preprocess:0.1.0

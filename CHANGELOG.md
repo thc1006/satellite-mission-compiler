@@ -580,6 +580,9 @@ them.
 - `make render-samples`, `argo-smoke`, `demo-phase2` and `k8s-smoke` pass the
   Makefile's Python to the scripts as `PYTHON_BIN`. The scripts fell back to
   `python3`, which lacks the project's dependencies unless a venv is active.
+- `manifests/examples/argo-gpu-cpu-fallback.yaml` is again what `render-argo`
+  writes for `sample_gpu_cpu_fallback.yaml`. It lacked the ownership labels and
+  had older DAG task names.
 
 ### Documentation
 - The dev-host docs and the dev-environment-setup skill describe the host as
