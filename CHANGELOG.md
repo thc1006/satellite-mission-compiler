@@ -400,6 +400,16 @@
   `kubectl create --dry-run=server --validate=strict` on both bundles in a
   run-named namespace and passes when the server returns the claim as sent.
   The `--argo-resource-claims` entry above rested on two hand-run scripts.
+- `validate_argo_dra_fallback.sh` takes `SHAPE=native`, which renders with
+  `--argo-resource-claims` and runs that Workflow on the controller in both
+  arms; it is registered as `argo-dra-fallback-native`. In that shape each arm
+  has a third check: the Workflow as created and the step Pod's `ARGO_TEMPLATE`
+  hold no `podSpecPatch`, and the Pod's `spec.resourceClaims` and claim status
+  match the template's `resourceClaims`. The harness refuses `SHAPE=native`
+  unless every `workflow-controller` image is v4.1.0 or later. Without `SHAPE`
+  it makes the same kubectl calls and render as before, so `argo-gpu-real` and
+  `argo-dra-fallback` run as registered. The native shape has not been run on
+  a cluster yet.
 - `scripts/record_offline_checks.sh`, registered as `offline-checks`. It runs
   the test suite on every Python from 3.12 to 3.15 that uv can find, under
   umask 0002 and 0022, and says whether the kubectl parity tests ran or were
