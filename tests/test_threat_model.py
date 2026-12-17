@@ -132,13 +132,13 @@ class TestThreatCoverage:
 
 
 class TestCcsdsTerminology:
-    """CCSDS 522.0-B terminology must be mapped."""
+    """CCSDS 529.0-G-1 terminology must be mapped."""
 
     @pytest.mark.parametrize("term", [
         "Plan Elaboration",
         "Activity Plan",
         "Planning Constraint",
-        "522.0",
+        "529.0",
     ])
     def test_ccsds_term_present(self, term: str):
         doc = _read_doc()
