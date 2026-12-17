@@ -241,16 +241,51 @@ def test_a_controller_that_loaded_other_mappings_is_not_restored(tmp_path, stuck
         assert f"kubectl -n kueue-system delete pod {stale_pod}" in _advice(out)
 
 
-@pytest.mark.parametrize("log_before", ["none", "merged"])
-def test_a_controller_whose_log_cannot_show_its_mappings_changes_nothing(tmp_path, log_before):
-    """Without the entry, as below --zap-log-level=2, the restore check could not pass."""
+READ_ERROR = "could not read its log: error: error from server (InternalError)"
+ROTATED = "kubelet rotates a container log at"
+
+
+def test_a_controller_log_that_cannot_be_read_after_the_restore_is_not_a_missing_entry(tmp_path):
+    result, _ = _run(tmp_path, stuck="late_unreadable")
+    out = result.stdout
+    restore = out[out.index("=== restore ==="):]
+
+    assert result.returncode == 1, out
+    assert f"{XVSW8}: {READ_ERROR}" in restore
+    assert "no Configuration loaded entry" not in restore
+    assert _fails(out) == [
+        "FAIL: controller not Ready with the merged mapping after 300s",
+        f"FAIL: restore: could not read the log of {XVSW8} so its mappings are unknown",
+    ]
+    advice = _advice(out)
+    assert f"kubectl -n kueue-system logs {XVSW8} -c manager | grep -m1" in advice
+    assert f"delete pod {XVSW8}" not in advice
+
+
+@pytest.mark.parametrize(
+    ("log_before", "said"),
+    [
+        ("none", f"{XVSW8}: no Configuration loaded entry in its log; nothing will be changed."),
+        ("merged", "not the live ConfigMap's; nothing will be changed"),
+        ("garbled", "Configuration loaded entry unparseable: JSONDecodeError, not the live"),
+        ("unreadable", f"{XVSW8}: {READ_ERROR}"),
+    ],
+)
+def test_a_controller_whose_log_cannot_show_its_mappings_changes_nothing(
+    tmp_path, log_before, said
+):
+    """Kueue logs the entry once at start at V(1). Without it, as below --zap-log-level=1 or
+    after the log rotated, the restore check could not pass."""
     result, calls = _run(tmp_path, log_before=log_before)
     out = result.stdout
 
     assert result.returncode == 1, out
-    assert "not the live ConfigMap's; nothing will be changed" in out
+    assert said in out
     assert _fails(out) == ["FAIL: preconditions not met; nothing was changed"]
     assert _patches(calls) == []
+    # The rotation advice is for a log read whole that lacks the entry, not a failed read.
+    assert (ROTATED in out) == (log_before == "none")
+    assert (f"kubectl -n kueue-system delete pod {XVSW8}" in out) == (log_before == "none")
 
 
 def _advice(out: str) -> str:

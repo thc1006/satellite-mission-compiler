@@ -36,6 +36,7 @@ STUCK = {
     "late_restored": (ORIG_POD, ("u-xvsw8", "c-xvsw8-2", AFTER_RESTORE, "orig")),
     "late_no_entry": (ORIG_POD, ("u-xvsw8", "c-xvsw8-2", AFTER_RESTORE, "none")),
     "late_garbled": (ORIG_POD, ("u-xvsw8", "c-xvsw8-2", AFTER_RESTORE, "garbled")),
+    "late_unreadable": (ORIG_POD, ("u-xvsw8", "c-xvsw8-2", AFTER_RESTORE, "unreadable")),
 }
 # Kueue's "Configuration loaded" entry prints the decoded config with sorted keys.
 LOADED_MAPPINGS = {
@@ -217,8 +218,9 @@ def mutate(args: list[str], s: dict, sc: dict) -> tuple[int, str, str]:
     return 0, "", ""
 
 
-def log(pod: str, s: dict, sc: dict) -> str:
-    """The controller container's log: its "Configuration loaded" entry, as Kueue writes it."""
+def log(pod: str, s: dict, sc: dict) -> str | None:
+    """The controller container's log with Kueue's "Configuration loaded" entry; None if
+    the read fails."""
     if stuck(sc) and s["phase"] == "restored":
         loaded = STUCK[sc["stuck"]][1][3]
     elif pod in CONTAINERS:
@@ -229,6 +231,8 @@ def log(pod: str, s: dict, sc: dict) -> str:
         loaded = sc["log_before"]
     if s["phase"] != "before" and sc.get("rotated") and pod == ORIG_POD:
         loaded = "none"
+    if loaded == "unreadable":
+        return None
     start = '{"level":"info","ts":"2026-12-17T01:00:31Z","logger":"setup","msg":"Starting"}\n'
     if loaded == "none":
         return start
@@ -242,7 +246,11 @@ def log(pod: str, s: dict, sc: dict) -> str:
 
 def answer(args: list[str], s: dict, sc: dict) -> tuple[int, str, str]:
     if "logs" in args:
-        return 0, log(args[args.index("logs") + 1], s, sc), ""
+        out = log(args[args.index("logs") + 1], s, sc)
+        if out is None:
+            return 1, "", ('error: error from server (InternalError): Internal error occurred:'
+                           ' unable to retrieve container logs\n')
+        return 0, out, ""
     if "get" not in args:
         return mutate(args, s, sc)
     text = " ".join(args)
