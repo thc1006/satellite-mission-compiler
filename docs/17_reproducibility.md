@@ -47,8 +47,8 @@ Captured environment: `manifests/k8s/kueue/dra-unified/results-v0.18.3-20260716/
    --namespace dra-unified --queue dra-unified-lq --dra-fallback`
    -> at **v0.5.0**, one `*-kueue.yaml` per intent holding the `firstAvailable`
    RCT, the `exactly` GPU RCT and the Job, which references the `exactly` claim
-   and never `firstAvailable`. That is what this table's commit produces; if you
-   are on a later `main`, the scheduler-route claim is written separately as
+   and never `firstAvailable`. That is what this table's commit produces; from
+   v0.6.0 on, the scheduler-route claim is written separately as
    `*-scheduler-fallback.yaml`, because nothing in the Kueue bundle referenced
    it. The Job's claim reference is the same either way.
 
@@ -73,10 +73,15 @@ Captured environment: `manifests/k8s/kueue/dra-unified/results-v0.18.3-20260716/
 ## Re-run on the rebuilt host (2026-12)
 
 The checks above were repeated on a new host in December 2026, each through
-`scripts/run_experiments.py` with a pass condition written before the run; the
-last full set ran on 2026-12-17, on Kubernetes v1.38.0, at commit 14cccd9 (the
-E17 runs at 5117f60). Each run in the table below
-printed RESULT: PASS. `docs/experiments/results/README.md` lists every
+`scripts/run_experiments.py` with a pass condition written before the run; the last
+full set ran on 2026-12-17, on Kubernetes v1.38.0, at commit 14cccd9 (the E17 runs
+at 5117f60). Tag v0.6.0 holds the same `src/`: after 5117f60 only the CLI help, a
+warning's wording and comments changed there. A rerun of E1/E2 (`offline-checks`) at
+the tag differs from the filed transcript in two ways: the version bump changes the
+inputs checksum, since `pyproject.toml` and `uv.lock` are among the inputs, and the
+38 tests added with E17 (`tests/test_merged_mapping_harness.py`) make it 1335
+passed, 3 skipped where the transcript has 1297 passed, 3 skipped. Each run in the
+table below printed RESULT: PASS. `docs/experiments/results/README.md` lists every
 transcript, the commit it ran on, and the runs that did not pass.
 
 | Component | Version |
