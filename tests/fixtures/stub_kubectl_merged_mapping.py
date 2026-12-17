@@ -1,28 +1,23 @@
 """A kubectl for scripts/explore_kueue_merged_mapping.sh that never reaches a cluster.
 
-It logs each call to $STUB_LOG and answers from canned objects shaped like the ones
-read from Kueue v0.21.1. $STUB_STATE holds what earlier calls changed: the ConfigMap
-patch moves it to "changed", the Deployment patch to "restored". $STUB_SCENARIO, a
-JSON object, makes one property false; its keys are read in answer().
+It logs each call to $STUB_LOG and answers from objects shaped like Kueue v0.21.1's on
+a two-node cluster, the controller on node-1. $STUB_STATE holds what earlier calls
+changed. $STUB_SCENARIO, a JSON object, makes one property false; answer() reads its keys.
 """
 
 import json
 import os
 import sys
 
+NODE, OTHER_NODE = "node-1", "node-2"
 ORIG, NEW = "7d7b79c7b5", "57cf96f574"
-POD = "kueue-controller-manager-{}-{}"
-ORIG_POD, NEW_POD, BACK_POD = POD.format(ORIG, "xvsw8"), POD.format(NEW, "h97tn"), POD.format(
-    ORIG, "znhd9"
-)
+ORIG_POD = f"kueue-controller-manager-{ORIG}-xvsw8"
+NEW_POD = f"kueue-controller-manager-{NEW}-h97tn"
+BACK_POD = f"kueue-controller-manager-{ORIG}-znhd9"
 IMAGE_ID = "registry.k8s.io/kueue/kueue@sha256:" + "2e8b" * 16
 OTHER_ID = "registry.k8s.io/kueue/kueue@sha256:" + "9f00" * 16
-CONFIG = """apiVersion: config.kueue.x-k8s.io/v1beta2
-kind: Configuration
-leaderElection:
-  leaderElect: true
-  resourceName: c1f6bfd2.kueue.x-k8s.io
-resources:
+PULL_ERROR = "|ErrImagePull|failed to pull: 503 Service Unavailable"
+MAPPINGS = """resources:
   deviceClassMappings:
   - name: dra.gpu.nvidia.com
     deviceClassNames:
@@ -31,136 +26,213 @@ resources:
     deviceClassNames:
     - dra.cpu
 """
+MERGED = """resources:
+  deviceClassMappings:
+  - name: dra.accelerator
+    deviceClassNames:
+    - gpu.nvidia.com
+    - dra.cpu
+"""
+HEAD = """apiVersion: config.kueue.x-k8s.io/v1beta2
+kind: Configuration
+leaderElection:
+  leaderElect: true
+  resourceName: c1f6bfd2.kueue.x-k8s.io
+"""
 MANAGER = {
     "name": "manager",
     "image": "registry.k8s.io/kueue/kueue:v0.21.1",
     "imagePullPolicy": "Always",
     "args": ["--config=/controller_manager_config.yaml", "--zap-log-level=2"],
 }
-DEPLOYMENT = {
-    "spec": {
-        "template": {
-            "metadata": {"annotations": {"kubectl.kubernetes.io/restartedAt": "2026-12-12"}},
-            "spec": {"containers": [MANAGER]},
-        }
-    }
+USAGE = {
+    "one": "cpu=100m dra.accelerator=1 memory=64Mi ",
+    "zero": "cpu=0 dra.accelerator=0 memory=0 ",
+    "ten": "cpu=100m dra.accelerator=10 memory=64Mi ",
 }
-USAGE_ONE = "cpu=100m dra.accelerator=1 memory=64Mi "
-USAGE_ZERO = "cpu=0 dra.accelerator=0 memory=0 "
 ALLOCATION = {
     "gpu.nvidia.com": "gpu.nvidia.com compute/gpu gpu-0 ",
     "dra.cpu": 'dra.cpu compute/cpu cpudevnuma000 {"dra.cpu/cpu":"1"}',
 }
+PHASES = ["Pending"] * 2 + ["Running"] * 8 + ["Succeeded"]
 
 
-def pod_line(name: str, hash_: str, deleting: bool = False) -> str:
-    return f"{name}|{hash_}|True|thc-ubuntu|{IMAGE_ID}|{'2026-12-16T23:34:00Z' if deleting else ''}"
+def pod_line(name: str, hash_: str, over: dict | None = None) -> str:
+    """One controller Pod as the harness's jsonpath prints it; `over` changes its fields."""
+    p = {"ready": "True", "deleting": False, "reason": "", "message": "", **(over or {})}
+    ts = "2026-12-16T23:34:00Z" if p["deleting"] else ""
+    image_id = "" if p["reason"] else IMAGE_ID
+    return f"{name}|{hash_}|{p['ready']}|{NODE}|{image_id}|{ts}|{p['reason']}|{p['message']}\n"
 
 
-def answer(args: list[str], s: dict, sc: dict) -> tuple[int, str]:
+def controller_pods(s: dict, sc: dict) -> str:
+    phase = s["phase"]
+    if phase == "before" or (phase == "changed" and sc.get("no_new_rs")):
+        return pod_line(ORIG_POD, ORIG)
+    new = pod_line(NEW_POD, NEW, sc.get("new_pod"))
+    if phase == "changed":
+        s["changed_reads"] += 1
+        old = pod_line(ORIG_POD, ORIG, {"deleting": True}) if s["changed_reads"] == 1 else ""
+        return old + new
+    return pod_line(BACK_POD, ORIG, sc.get("back_pod")) + (
+        new if sc.get("restore_leaves_merged") else ""
+    )
+
+
+def pull_status(s: dict, sc: dict) -> str:
+    """The kubelet's view of the pull Pod: the image is cached on both nodes."""
+    body = s["pull_body"]
+    node = OTHER_NODE
+    for line in body.splitlines():
+        if line.strip().startswith("nodeName:"):
+            node = line.split(":", 1)[1].strip()
+    always = "imagePullPolicy: Always" in body
+    pull = sc.get("pull", "ok")
+    if not always:
+        return f"{IMAGE_ID}||"
+    if pull == "outage" or (pull == "controller_node" and node == NODE):
+        return PULL_ERROR
+    return f"{OTHER_ID if pull == 'digest' else IMAGE_ID}||"
+
+
+def deployment(s: dict, sc: dict, text: str) -> str:
+    if "observedGeneration" in text:
+        gen = {"before": 10, "changed": 11, "restored": 12}[s["phase"]]
+        if s["phase"] == "changed" and sc.get("no_new_rs"):
+            return "10 10 10"
+        if s["phase"] == "changed" and s["stale_reads"] < sc.get("stale_reads", 1):
+            s["stale_reads"] += 1
+            return f"{gen} {gen - 1} {gen - 1}"
+        return f"{gen} {gen} {gen}"
+    if "imagePullPolicy" in text:
+        return f"{MANAGER['image']} {MANAGER['imagePullPolicy']}"
+    annotations = {"kubectl.kubernetes.io/restartedAt": s["restarted"]}
+    return json.dumps(
+        {"spec": {"template": {"metadata": {"annotations": annotations},
+                               "spec": {"containers": [MANAGER]}}}}
+    )
+
+
+def probe_pod(s: dict, sc: dict, pod: str, text: str) -> str:
+    if "resourceClaimStatuses" in text:
+        return f"claim-{s['jobs']}"
+    if "PodScheduled" in text:
+        return "Unschedulable: 0/2 nodes are available: 2 cannot allocate all claims."
+    phases = sc.get("phases", PHASES)
+    n = s["phase_reads"].get(pod, 0)
+    s["phase_reads"][pod] = n + 1
+    s["last_phase"] = phases[min(n, len(phases) - 1)]
+    return s["last_phase"]
+
+
+def usage(s: dict, sc: dict) -> str:
+    """Usage at a moment between two phase reads, judged by the earlier one."""
+    kind = sc.get("usage", "running")
+    one = (
+        kind == "always"
+        or (kind == "running" and s["last_phase"] == "Running")
+        or (kind == "pending" and s["last_phase"] == "Pending")
+    )
+    if kind == "ten" and s["last_phase"] == "Running":
+        return USAGE["ten"]
+    return USAGE["one"] if one else USAGE["zero"]
+
+
+def mutate(args: list[str], s: dict, sc: dict) -> tuple[int, str, str]:
     text = " ".join(args)
-    verb = next((a for a in args if not a.startswith("-") and a != "kueue-system"), "")
-    if verb == "patch" and "configmap" in args and "apply-configmap.json" in text:
-        s["phase"] = "changed"
-    elif verb == "patch" and "deployment" in args:
-        s["phase"] = "restored"
-    elif verb == "create" and "-f" in args and "--dry-run=server" not in text:
+    if "patch" in args and "configmap" in args:
+        if "apply-configmap.json" in text:
+            s["cm"] = "merged"
+        elif sc.get("restore_cm_patch_fails"):
+            return 1, "", "the server is currently unable to handle the request"
+        else:
+            s["cm"] = "orig"
+    elif "patch" in args and "deployment" in args:
+        s["phase"], s["restarted"] = "restored", "2026-12-12"
+    elif "rollout" in args and "restart" in args:
+        s["phase"], s["restarted"] = "changed", "2026-12-17"
+    elif "create" in args and "-f" in args and "--dry-run=server" not in text:
         body = sys.stdin.read()
         if "kind: Job" in body:
             s["jobs"] += 1
-            return 0, "dra-unified-firstavailable-job"
-    if verb != "get":
-        return 0, ""
+            return 0, "dra-unified-firstavailable-job", ""
+        if "kueue-image-pull" in body:
+            s["pull_body"] = body
+    return 0, "", ""
 
-    phase = s["phase"]
+
+def answer(args: list[str], s: dict, sc: dict) -> tuple[int, str, str]:
+    if "get" not in args:
+        return mutate(args, s, sc)
+    text = " ".join(args)
     if "-o" in args and args[args.index("-o") + 1] == "name":
-        return 0, f"clusterqueue.kueue.x-k8s.io/merged-cq-{s['jobs']}\n" if sc.get("leak") else ""
-    if "deviceclass" in args:
-        return 0, ""
-    if "resourceclaims" in args:
-        return 0, ""
+        leak = f"clusterqueue.kueue.x-k8s.io/merged-cq-{s['jobs']}\n"
+        return 0, leak if sc.get("leak") else "", ""
+    if "deviceclass" in args or "resourceclaims" in args:
+        return 0, "", ""
     if "configmap" in args:
-        return 0, json.dumps({"data": {"controller_manager_config.yaml": CONFIG}})
+        config = HEAD + (MERGED if s["cm"] == "merged" else MAPPINGS)
+        return 0, json.dumps({"data": {"controller_manager_config.yaml": config}}), ""
     if "deployment" in args:
-        if "observedGeneration" in text:
-            gen = {"before": 10, "changed": 11, "restored": 12}[phase]
-            return 0, f"{gen} {gen} {gen}"
-        if "imagePullPolicy" in text:
-            return 0, "registry.k8s.io/kueue/kueue:v0.21.1 Always"
-        return 0, json.dumps(DEPLOYMENT)
+        return 0, deployment(s, sc, text), ""
     if "replicasets" in args:
-        return 0, {
-            "before": f"10 {ORIG}\n9 {NEW}\n",
-            "changed": f"10 {ORIG}\n11 {NEW}\n",
-            "restored": f"12 {ORIG}\n11 {NEW}\n",
-        }[phase]
+        rev = {"before": f"10 {ORIG}\n9 {NEW}\n", "changed": f"10 {ORIG}\n11 {NEW}\n",
+               "restored": f"12 {ORIG}\n11 {NEW}\n"}
+        return 0, rev[s["phase"]], ""
     if "control-plane=controller-manager" in args:
-        if phase == "before":
-            return 0, pod_line(ORIG_POD, ORIG) + "\n"
-        if phase == "changed":
-            s["changed_reads"] += 1
-            old = pod_line(ORIG_POD, ORIG, deleting=True) + "\n" if s["changed_reads"] == 1 else ""
-            return 0, old + pod_line(NEW_POD, NEW) + "\n"
-        left = pod_line(NEW_POD, NEW) + "\n" if sc.get("restore_leaves_merged") else ""
-        return 0, pod_line(BACK_POD, ORIG) + "\n" + left
+        return 0, controller_pods(s, sc), ""
     if "lease" in args:
-        holder = {"before": ORIG_POD, "changed": NEW_POD, "restored": BACK_POD}[phase]
-        return 0, sc.get(f"lease_{phase}", holder) + "_e14df692"
+        holder = {"before": ORIG_POD, "changed": NEW_POD, "restored": BACK_POD}[s["phase"]]
+        if s["phase"] == "changed" and sc.get("no_new_rs"):
+            holder = ORIG_POD
+        return 0, sc.get(f"lease_{s['phase']}", holder) + "_e14df692", ""
     if "kueue-image-pull" in args:
-        return 0, {
-            "ok": f"{IMAGE_ID}||",
-            "digest": f"{OTHER_ID}||",
-            "err": "|ErrImagePull|failed to pull: 503 Service Unavailable",
-        }[sc.get("pull", "ok")]
+        return 0, pull_status(s, sc), ""
     if "job" in args:
-        return 0, f"uid-{s['jobs']}"
+        return 0, f"uid-{s['jobs']}", ""
     if "workloads" in args:
         if "Admitted" in text:
-            return 0, "True"
+            return 0, "True", ""
         if "resourceUsage" in text:
-            return 0, '{"cpu":"100m","dra.accelerator":"1","memory":"64Mi"}'
+            return 0, '{"cpu":"100m","dra.accelerator":"1","memory":"64Mi"}', ""
         if "conditions[*]" in text:
-            return 0, "QuotaReserved=True QuotaReserved: ok\nAdmitted=True Admitted: ok\n"
-        return 0, ""
+            return 0, "QuotaReserved=True QuotaReserved: ok\nAdmitted=True Admitted: ok\n", ""
+        return 0, "", ""
     if "batch.kubernetes.io/job-name" in text:
-        return 0, f"probe-pod-{s['jobs']}"
+        return 0, f"probe-pod-{s['jobs']}", ""
     if "gpu-holder" in args:
-        return 0, "holder-claim"
-    pod = f"probe-pod-{s['jobs']}"
-    if pod in args and "resourceClaimStatuses" in text:
-        return 0, f"claim-{s['jobs']}"
-    if pod in args:
-        n = s["phase_reads"].get(pod, 0)
-        s["phase_reads"][pod] = n + 1
-        s["last_phase"] = "Pending" if n < 2 else "Running" if n < 10 else "Succeeded"
-        return 0, s["last_phase"]
+        return 0, "holder-claim", ""
+    if f"probe-pod-{s['jobs']}" in args:
+        return 0, probe_pod(s, sc, f"probe-pod-{s['jobs']}", text), ""
     if "clusterqueue" in args:
-        usage = sc.get("usage", "running")
-        one = (usage == "running" and s["last_phase"] == "Running") or (
-            usage == "pending" and s["last_phase"] == "Pending"
-        )
-        return 0, USAGE_ONE if one else USAGE_ZERO
+        return 0, usage(s, sc), ""
     if "resourceclaim" in args:
         if "holder-claim" in args:
-            return 0, ALLOCATION["gpu.nvidia.com"]
-        want = sc.get("device_a", "gpu.nvidia.com") if s["jobs"] == 1 else sc.get(
-            "device_b", "dra.cpu"
-        )
-        return 0, ALLOCATION[want]
-    return 1, ""
+            return 0, ALLOCATION["gpu.nvidia.com"], ""
+        key = "device_a" if s["jobs"] == 1 else "device_b"
+        default = "gpu.nvidia.com" if s["jobs"] == 1 else "dra.cpu"
+        return 0, ALLOCATION[sc.get(key, default)], ""
+    return 1, "", ""
 
 
 def main() -> int:
     args = sys.argv[1:]
-    with open(os.environ["STUB_STATE"], encoding="utf-8") as f:
-        state = json.load(f)
+    path = os.environ["STUB_STATE"]
+    try:
+        with open(path, encoding="utf-8") as f:
+            state = json.load(f)
+    except FileNotFoundError:
+        state = {"phase": "before", "cm": "orig", "restarted": "2026-12-12", "jobs": 0,
+                 "changed_reads": 0, "stale_reads": 0, "phase_reads": {}, "last_phase": "",
+                 "pull_body": ""}
     scenario = json.loads(os.environ.get("STUB_SCENARIO", "{}"))
     with open(os.environ["STUB_LOG"], "a", encoding="utf-8") as f:
         f.write(json.dumps({"phase": state["phase"], "args": args}) + "\n")
-    code, out = answer(args, state, scenario)
-    with open(os.environ["STUB_STATE"], "w", encoding="utf-8") as f:
+    code, out, err = answer(args, state, scenario)
+    with open(path, "w", encoding="utf-8") as f:
         json.dump(state, f)
     sys.stdout.write(out)
+    sys.stderr.write(err)
     return code
 
 

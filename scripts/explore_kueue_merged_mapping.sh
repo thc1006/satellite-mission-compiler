@@ -25,6 +25,10 @@ ORIG_HASH=""
 CHANGED=0
 RESTORED=0
 RESTORE_OK=0
+# What the restore saw, for the advice printed when it fails.
+CM_PATCH_ERR=""
+DEPLOY_PATCH_ERR=""
+RESTORE_READY=0
 FINISHED=0
 CLEANUP_FAILED=0
 PASS=0
@@ -37,11 +41,8 @@ report() {
 
 now() { date -u +%H:%M:%SZ; }
 
-print_restore_commands() {
-  echo "    kubectl -n ${KNS} patch configmap ${CM} --type=json --patch-file ${BACKUP}/restore-configmap.json"
-  echo "    kubectl -n ${KNS} patch deployment ${DEPLOY} --type=json --patch-file ${BACKUP}/restore-deployment.json"
-  echo "    kubectl -n ${KNS} rollout status deployment/${DEPLOY}"
-}
+CM_RESTORE="kubectl -n ${KNS} patch configmap ${CM} --type=json --patch-file ${BACKUP}/restore-configmap.json"
+DEPLOY_RESTORE="kubectl -n ${KNS} patch deployment ${DEPLOY} --type=json --patch-file ${BACKUP}/restore-deployment.json"
 
 # Cluster-scoped first: they outlive a namespace delete that never finishes.
 request_deletes() {
@@ -65,9 +66,14 @@ delete_test_objects() {
   fi
 }
 
-# name|pod-template-hash|Ready|node|imageID|deletionTimestamp, one controller Pod a line.
+# name|pod-template-hash|Ready|node|imageID|deletionTimestamp|waiting reason|waiting message,
+# one controller Pod a line.
 controller_pods() {
-  kubectl -n "${KNS}" get pods -l control-plane=controller-manager -o jsonpath='{range .items[*]}{.metadata.name}|{.metadata.labels.pod-template-hash}|{.status.conditions[?(@.type=="Ready")].status}|{.spec.nodeName}|{.status.containerStatuses[0].imageID}|{.metadata.deletionTimestamp}{"\n"}{end}' 2>/dev/null
+  kubectl -n "${KNS}" get pods -l control-plane=controller-manager -o jsonpath='{range .items[*]}{.metadata.name}|{.metadata.labels.pod-template-hash}|{.status.conditions[?(@.type=="Ready")].status}|{.spec.nodeName}|{.status.containerStatuses[0].imageID}|{.metadata.deletionTimestamp}|{.status.containerStatuses[0].state.waiting.reason}|{.status.containerStatuses[0].state.waiting.message}{"\n"}{end}' 2>/dev/null
+}
+
+lease_holder() {
+  kubectl -n "${KNS}" get lease "${LEASE}" -o jsonpath='{.spec.holderIdentity}' 2>/dev/null
 }
 
 image_ids() {
@@ -110,8 +116,9 @@ controller_ready() {
   local want="$1" pods holder seen last="" i
   for i in $(seq 1 "$2"); do
     pods="$(controller_pods)"
-    holder="$(kubectl -n "${KNS}" get lease "${LEASE}" -o jsonpath='{.spec.holderIdentity}' 2>/dev/null)"
-    seen="$(printf '%s\n' "${pods}" | awk -F'|' 'NF {printf "%s %s Ready=%s%s; ", $1, $2, $3, ($6 == "" ? "" : " deleting")}')lease ${holder:-unread}"
+    holder="$(lease_holder)"
+    seen="$(printf '%s\n' "${pods}" | awk -F'|' 'NF {printf "%s %s Ready=%s%s%s; ", $1, $2, $3,
+      ($6 == "" ? "" : " deleting"), ($7 == "" ? "" : " " $7)}')lease ${holder:-unread}"
     if [ "${seen}" != "${last}" ]; then echo "  $(now) ${seen}"; last="${seen}"; fi
     # The holder identity is <pod name>_<uuid>.
     if printf '%s\n' "${pods}" | awk -F'|' -v want="${want}" -v leader="${holder%%_*}" '
@@ -129,18 +136,23 @@ controller_ready() {
 restore() {
   [ "${CHANGED}" -eq 1 ] && [ "${RESTORED}" -eq 0 ] || return 0
   RESTORED=1
-  local cm_patched=1 deploy_patched=1 fails="${FAIL}"
+  local fails="${FAIL}" err
   # Both patches go out before anything is printed.
-  kubectl -n "${KNS}" patch configmap "${CM}" --type=json \
-    --patch-file "${BACKUP}/restore-configmap.json" >/dev/null 2>&1 || cm_patched=0
-  kubectl -n "${KNS}" patch deployment "${DEPLOY}" --type=json \
-    --patch-file "${BACKUP}/restore-deployment.json" >/dev/null 2>&1 || deploy_patched=0
+  if ! err="$(kubectl -n "${KNS}" patch configmap "${CM}" --type=json \
+      --patch-file "${BACKUP}/restore-configmap.json" 2>&1 >/dev/null)"; then
+    CM_PATCH_ERR="${err:-failed}"
+  fi
+  if ! err="$(kubectl -n "${KNS}" patch deployment "${DEPLOY}" --type=json \
+      --patch-file "${BACKUP}/restore-deployment.json" 2>&1 >/dev/null)"; then
+    DEPLOY_PATCH_ERR="${err:-failed}"
+  fi
   # Before the rollout wait, which a SIGKILL from the runner's timeout may cut.
   request_deletes
   echo "=== restore ==="
-  [ "${cm_patched}" -eq 1 ] || echo "  ConfigMap patch failed"
-  [ "${deploy_patched}" -eq 1 ] || echo "  Deployment patch failed"
+  [ -z "${CM_PATCH_ERR}" ] || echo "  ConfigMap patch failed: ${CM_PATCH_ERR}"
+  [ -z "${DEPLOY_PATCH_ERR}" ] || echo "  Deployment patch failed: ${DEPLOY_PATCH_ERR}"
   if controller_ready "${ORIG_HASH}" 150; then
+    RESTORE_READY=1
     report PASS "restore: every controller Pod is from ReplicaSet ${ORIG_HASH} and Ready, one holds ${LEASE}"
   else
     report FAIL "restore: the controller is not back on ReplicaSet ${ORIG_HASH} alone with the lease after 300s"
@@ -165,6 +177,35 @@ PY2
   [ "${FAIL}" -ne "${fails}" ] || RESTORE_OK=1
 }
 
+# Advice from what the restore saw. Its patches have been applied unless they failed, so
+# the ConfigMap patch, whose JSON test expects the merged text, is offered only then.
+explain_not_restored() {
+  echo "  Kueue configuration: NOT restored"
+  if [ -n "${CM_PATCH_ERR}" ]; then
+    echo "  the ConfigMap patch failed (${CM_PATCH_ERR}); once the API server takes it:"
+    echo "    ${CM_RESTORE}"
+  else
+    echo "  the ConfigMap patch was applied"
+  fi
+  if [ -n "${DEPLOY_PATCH_ERR}" ]; then
+    echo "  the Deployment patch failed (${DEPLOY_PATCH_ERR}); once the API server takes it:"
+    echo "    ${DEPLOY_RESTORE}"
+  else
+    echo "  the Deployment patch was applied"
+  fi
+  echo "  backups: ${BACKUP}/backup-configmap.yaml ${BACKUP}/backup-deployment.yaml"
+  [ "${RESTORE_READY}" -eq 0 ] || return 0
+  echo "  controller Pods, ReplicaSet ${ORIG_HASH} wanted alone:"
+  controller_pods | awk -F'|' 'NF {printf "    %s ReplicaSet %s Ready=%s%s%s\n", $1, $2, $3,
+    ($6 == "" ? "" : " deleting"), ($7 == "" ? "" : " waiting " $7 ": " $8)}'
+  echo "  lease ${LEASE} holder: $(lease_holder)"
+  [ -z "${DEPLOY_PATCH_ERR}" ] || return 0
+  echo "  The Deployment replaces the other Pods once a ${ORIG_HASH} Pod is Ready. A pull error"
+  echo "  (ErrImagePull, ImagePullBackOff) clears when the registry answers; watch with:"
+  echo "    kubectl -n ${KNS} get pods -l control-plane=controller-manager -w"
+  echo "    kubectl -n ${KNS} get lease ${LEASE} -o jsonpath='{.spec.holderIdentity}'"
+}
+
 # Restoring Kueue comes first and must finish: a second signal, or a stdout
 # whose reader has gone, would otherwise stop it.
 on_exit() {
@@ -182,8 +223,7 @@ on_exit() {
   elif [ "${RESTORE_OK}" -eq 1 ]; then
     echo "  Kueue configuration: restored"
   else
-    echo "  Kueue configuration: NOT restored; restore by hand:"
-    print_restore_commands
+    explain_not_restored
   fi
   rm -rf "${WORK}"
   echo
@@ -232,7 +272,7 @@ pod_phase() {
 # $2 is the driver the Pod's device must come from.
 probe() {
   local label="$1" want="$2" job uid admitted="" pod="" charged allocation="" usage p1 p2
-  local readings=0 hits=0 driver
+  local running=0 hits=0 driver
   echo "=== ${label} ==="
   job="$(render 05-firstavailable-job-kueue.yaml | kubectl create -f - -o jsonpath='{.metadata.name}')"
   uid="$(kubectl get job "${job}" -n "${NS}" -o jsonpath='{.metadata.uid}')"
@@ -263,9 +303,9 @@ probe() {
       usage="$(kubectl get clusterqueue "${CQ}" \
         -o jsonpath='{range .status.flavorsUsage[*].resources[*]}{.name}={.total} {end}' 2>/dev/null)"
       p2="$(pod_phase "${pod}")"
-      readings=$((readings + 1))
       echo "    $(now) ${p1:-unread}/${p2:-unread} ${usage:-unread}"
       if [ "${p1}" = Running ] && [ "${p2}" = Running ]; then
+        running=$((running + 1))
         [[ " ${usage} " != *" ${MERGED}=1 "* ]] || hits=$((hits + 1))
         # Read while Running: the claim is deallocated once the Pod ends.
         [ -n "${allocation}" ] || allocation="$(pod_allocation "${pod}")"
@@ -274,6 +314,8 @@ probe() {
       sleep 1
     done
     echo "  pod ${pod:-none}: ${allocation:-no allocation read while Running}"
+    [ -z "${pod}" ] || [ "${running}" -gt 0 ] || echo "  ${pod} PodScheduled: $(kubectl get pod "${pod}" -n "${NS}" \
+      -o jsonpath='{.status.conditions[?(@.type=="PodScheduled")].reason}: {.status.conditions[?(@.type=="PodScheduled")].message}' 2>/dev/null)"
     driver="${allocation%% *}"
     if [ -n "${allocation}" ] && [ "${driver}" = "${want}" ]; then
       report PASS "${label}: the Pod's device is from ${want}"
@@ -281,9 +323,9 @@ probe() {
       report FAIL "${label}: the Pod's device is from ${driver:-nothing}, not ${want}"
     fi
     if [ -n "${charged}" ] && [ "${hits}" -gt 0 ]; then
-      report PASS "${label}: admitted, charged ${charged}; usage ${MERGED}=1 in ${hits} of ${readings} readings while the Pod ran"
+      report PASS "${label}: admitted, charged ${charged}; usage ${MERGED}=1 in ${hits} of ${running} readings while the Pod ran"
     else
-      report FAIL "${label}: admitted, but the charge is missing or no reading of ${readings} showed ${MERGED}=1 while the Pod ran"
+      report FAIL "${label}: admitted, but the charge is missing or none of ${running} readings while the Pod ran showed ${MERGED}=1"
     fi
   elif conditions "${uid}" | grep -q '^QuotaReserved=False'; then
     report PASS "${label}: not admitted after 90s; conditions recorded"
@@ -472,7 +514,9 @@ if [ "${PRE_OK}" -ne 1 ]; then
 fi
 (cd "${BACKUP}" && sha256sum backup-* restore-*) | sed 's/^/  backup /'
 echo "  restore by hand, if this run cannot:"
-print_restore_commands
+echo "    ${CM_RESTORE}"
+echo "    ${DEPLOY_RESTORE}"
+echo "    kubectl -n ${KNS} rollout status deployment/${DEPLOY}"
 echo
 
 echo "=== apply the merged mapping ==="

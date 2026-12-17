@@ -477,19 +477,25 @@
   `orbital/service-requires-fpga`.
 - `scripts/explore_kueue_merged_mapping.sh` (E17) checks what its first sweep
   run missed. Before the change it pulls the controller's image in a throwaway
-  Pod with `imagePullPolicy: Always` and refuses, changing nothing, if the pull
-  fails or yields another digest; the first run lost its new controller to a 503
-  from registry.k8s.io. "Controller Ready", after the change and after the
-  restore, now needs every controller Pod to come from the expected ReplicaSet,
-  be Ready, and one of them to hold the leader lease; the restore had passed
-  with a merged-mapping Pod still listed and before the restored Pod took the
-  lease. Each probe polls ClusterQueue usage, 1 s between readings, while its
-  Pod runs, prints each reading with the Pod's phase, and needs
-  `dra.accelerator=1` in a reading taken while the Pod was Running; a single
-  read had seen 0 for a Workload charged 1. It also checks the device:
-  `gpu.nvidia.com` in probe A, `dra.cpu` in probe B. The transcript ends with
-  whether the Kueue configuration was restored, and a leftover object ends a
-  passing run at exit 3.
+  Pod on the controller's node with `imagePullPolicy: Always` and refuses,
+  changing nothing, if the pull fails or yields another digest; the first run
+  lost its new controller to a 503 from registry.k8s.io. "Controller Ready",
+  before the change, after it and after the restore, now needs every controller
+  Pod to come from the expected ReplicaSet, be Ready and not deleting, and one
+  of them to hold the leader lease; the restore had passed with a merged-mapping
+  Pod still listed and before the restored Pod took the lease. Each probe polls
+  ClusterQueue usage, 1 s between readings, while its Pod runs, prints each
+  reading with the Pod's phase before and after it, and needs
+  `dra.accelerator=1` in a reading with the Pod Running both times; a single
+  read had seen 0 for a Workload charged 1. A Pod that never runs gets its
+  PodScheduled message recorded. Each probe also checks the device:
+  `gpu.nvidia.com` in A, `dra.cpu` in B. The transcript ends with whether the
+  Kueue configuration was restored; when it was not, it lists the controller
+  Pods with their ReplicaSet and waiting reason, the lease holder, which restore
+  patches were applied, and a patch command only for one that failed. A leftover
+  object ends a passing run at exit 3. A runner timeout sends SIGTERM and
+  SIGKILL 10 s later, before the restore's wait of up to 300 s ends, so that
+  transcript can stop before its verdict.
 
 ### Documentation
 - The dev-host docs and the dev-environment-setup skill describe the host as
