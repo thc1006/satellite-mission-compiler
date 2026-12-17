@@ -8,7 +8,9 @@ INPUT="$(cat)"
 PROJECT_DIR="${CLAUDE_PROJECT_DIR:?CLAUDE_PROJECT_DIR is not set}"
 cd "$PROJECT_DIR"
 
-# The system python3 may not have the project's dependencies.
+# The system python3 may not have the project's dependencies; opa and argo live in
+# .venv/bin on the dev host.
+export PATH="$PROJECT_DIR/.venv/bin:$PATH"
 PY="$PROJECT_DIR/.venv/bin/python"
 [ -x "$PY" ] || PY=python3
 

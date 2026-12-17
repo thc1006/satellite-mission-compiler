@@ -1,5 +1,6 @@
 ---
 applyTo: "**"
+excludeAgent: "cloud-agent"
 ---
 
 # Satellite Mission Compiler: Copilot Review Instructions
