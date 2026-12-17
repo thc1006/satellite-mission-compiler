@@ -18,7 +18,7 @@ def test_docs_13_no_stale_counts():
 
 def test_docs_14_parallel_claim_updated():
     """Strategic analysis should not claim parallel mode is unsupported anymore."""
-    text = (_REPO_ROOT / "docs" / "14_strategic_analysis.md").read_text(encoding="utf-8")
+    text = (_REPO_ROOT / "docs" / "archive" / "14_strategic_analysis.md").read_text(encoding="utf-8")
     assert "parallel 宣稱支援但 renderer 完全沒做" not in text
 
 

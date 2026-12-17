@@ -16,7 +16,7 @@
    Future ORCHIDE work may add ground-side validation or policy features. Mitigation: monitor ORCHIDE releases and differentiate on OPA/Kueue/MCP.
 
 3. **Schema divergence**
-   ORCHIDE's mission plan format (per-detector workflows, numeric priorities 1-4) is more detailed than this repo's current schema. Mitigation: align schema incrementally (see docs/06_execution_plan.md).
+   ORCHIDE's mission plan format (per-detector workflows, numeric priorities 1-4) is more detailed than this repo's current schema. Mitigation: align schema incrementally (see docs/14_traceability_matrix.md).
 
 ## Engineering risks
 1. **Argo <-> Kueue gap**

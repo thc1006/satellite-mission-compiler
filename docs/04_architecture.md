@@ -39,6 +39,8 @@ Note: this repo produces **rendered YAML artifacts**. It does not deploy to or c
 | `mcp/server.py` | — (not in ORCHIDE) | — | Optional: 6 MCP tools for AI agents |
 | `eval_runner.py` + `evals/golden/` | — (not in ORCHIDE) | — | Ground-side: golden translation tests |
 
+Both renderers name their output after the intent's `workflow_name`. The Kueue Job's `generateName` is that name cut to 62 characters plus `-`. The API server cuts a `generateName` to 58 characters before it adds 5 random characters, so a Job name keeps at most the first 58 characters of the workflow name.
+
 ## Validation layering
 
 Schema validation (Pydantic) and policy validation (OPA/Rego) intentionally overlap on some rules for defense-in-depth. The schema layer is fail-closed on shape: a plan carrying a field the models do not define is rejected rather than loaded with that field dropped, because the policy layer evaluates the model dump and cannot see what Pydantic discarded.

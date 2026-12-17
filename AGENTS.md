@@ -28,7 +28,7 @@ See `docs/13_market_positioning.md` for competitive analysis.
 
 ## Mandatory working sequence
 1. Read `docs/00_transcript_grounding.md`.
-2. Read `docs/05_breakthrough_direction.md`.
+2. Read `docs/13_market_positioning.md`.
 3. Read `docs/04_architecture.md`.
 4. Read `docs/07_installation_matrix.md`.
 5. Only then modify code, scripts, or manifests.
