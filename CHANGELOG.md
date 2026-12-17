@@ -436,6 +436,15 @@
   CI runs it with `--fail-on-empty`, and `make rego-test` runs it locally.
 
 ### Fixed
+- `scripts/mcp_agent_demo.py` (`mcp-agent-demo`) checks each tool result and
+  exits 1 at the first that does not hold, naming the step and what it got.
+  `validate_plan` and `explain_policy` must deny `demo_gpu_no_fallback.yaml`
+  for OMP-004 and the missing `fallback_resource_class`, `explain_policy` must
+  allow `demo_gpu_fallback_fixed.yaml` with no deny, and `compile_plan` and
+  `render_argo` must return `ok` with at least one intent and one manifest. It
+  printed "plan admitted" and exited 0 whatever the tools returned. The output
+  calls it a scripted client and says step 3 uses a corrected plan written in
+  advance.
 - `manifests/k8s/kueue/06-sample-job-gpu.yaml` sets the `nvidia.com/gpu` limit.
   Without it the API server refused the Job ("Limit must be set for non
   overcommitable resources").
