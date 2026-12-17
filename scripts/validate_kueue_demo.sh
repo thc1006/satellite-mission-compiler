@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
-# validate_kueue_demo.sh -- the README's Kueue demo path: kueue_demo_apply.sh, then
-# kueue_integration_smoke.sh, then the sample Jobs 05 (CPU) and 06 (nvidia.com/gpu), each
-# admitted by orbital-demo-cq. Refuses to start if a demo object exists and differs from
-# its manifest; deletes on exit only what this run created. Needs a free GPU.
+# validate_kueue_demo.sh -- the Kueue demo path in docs/12_phase2_local_demo.md:
+# kueue_demo_apply.sh, then kueue_integration_smoke.sh, then the sample Jobs 05 (CPU) and
+# 06 (nvidia.com/gpu), each admitted by orbital-demo-cq. Refuses to start if a demo object
+# exists and differs from its manifest; deletes on exit only what this run created.
+# Needs a free GPU.
 set -uo pipefail
 
 PYTHON_BIN="${PYTHON_BIN:-python3}"
