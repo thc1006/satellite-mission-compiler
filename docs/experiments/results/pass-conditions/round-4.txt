@@ -137,3 +137,13 @@ E17 kueue-merged-mapping, three runs, each followed by dra-unified (owner approv
     the ClusterQueue does not show the charge for that leg, which is then the
     finding; it is not explained away.
   - Every run is reported with its transcript; none is dropped.
+
+Amendment 1 (written before run 30, committed at 2026-12-17T06:18:40Z)
+  Runs 1 to 29 finished at 14cccd9, all ok; the cluster snapshot equalled the
+  starting one. #113 merged as 5117f60. The E17 runs 30 to 35 run there, from a
+  clean worktree, with the same sweep script (sha256 d477dffda2ca0462) resuming at
+  run 30 against the starting snapshot. 5117f60 differs from 14cccd9 only in
+  scripts/explore_kueue_merged_mapping.sh, its stub and tests, the dra-unified
+  README, CHANGELOG, and the kueue-merged-mapping entry of scripts/run_experiments.py
+  (one input added); the dra-unified harness and its inputs are the same, so runs 31,
+  33 and 35 are the experiment run 29 was. Pass conditions unchanged.
