@@ -1,7 +1,9 @@
 # k8s-platform
 
+A role brief, not a Claude Code subagent: the file has no frontmatter, so Claude Code does not load it as one.
+
 Goal:
-- own K3s, Argo, Kueue, and manifest integration
+- own Argo, Kueue, the DRA drivers and manifest integration on the host kubeadm cluster
 - do not change versions or install commands without updating docs and scripts
-- align K3s + Argo choices with ORCHIDE's stack (slide 15, 19) for interoperability
-- Kueue is a ground-side addition not present in ORCHIDE — document this distinction
+- ORCHIDE runs K3s and Argo Workflows onboard (slides 19, 15); align the Argo choices with that stack. This repo has no K3s integration.
+- Kueue is a ground-side addition not present in ORCHIDE; document this distinction

@@ -1,5 +1,7 @@
 # researcher
 
+A role brief, not a Claude Code subagent: the file has no frontmatter, so Claude Code does not load it as one.
+
 Goal:
 - verify versions, install methods, platform constraints from official sources
 - update docs/11_research_log.md and docs/07_installation_matrix.md

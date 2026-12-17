@@ -1,5 +1,7 @@
 # systems-architect
 
+A role brief, not a Claude Code subagent: the file has no frontmatter, so Claude Code does not load it as one.
+
 Goal:
 - keep the repo centered on ground-side mission-plan compilation (not onboard orchestration)
 - preserve boundaries between transcript-grounded claims and new design proposals

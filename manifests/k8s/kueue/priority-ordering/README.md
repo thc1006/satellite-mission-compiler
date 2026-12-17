@@ -85,10 +85,11 @@ Set `RUN_ID` to reproduce a specific run's names.
 
 ## Result (live, this cluster)
 
-`results/` holds a captured run, verbatim -- the transcript is the artifact, with
-nothing written around it. Every version it was taken against is in the transcript,
-read from the cluster by the run itself, along with the commit, the working-tree
-state and the checksum of the harness that produced it.
+`results/` holds the captured runs, one per stack and round, verbatim -- each
+transcript is the artifact, with nothing written around it. Every version a run was
+taken against is in its transcript, read from the cluster by the run itself, along
+with the commit, the working-tree state and the checksum of the harness that
+produced it.
 
 Produce it with `python3 scripts/run_experiments.py`, which files the transcript
 only when it carries all of those; otherwise it keeps it as `.rejected.txt` outside
@@ -121,11 +122,13 @@ The script tears down the namespace, queue, and classes on completion.
   starvation of a low tier under a stream of high ones, are neither shown nor bounded.
 - **Queue sorting only.** Preemption, cohort borrowing, admission checks and fair
   sharing use the same priority field and are not exercised. In this configuration a
-  a mission-critical plan does *not* evict a running lower-priority one — the blocker
+  mission-critical plan does *not* evict a running lower-priority one: the blocker
   holds its quota at priority 0 throughout and is never preempted.
 - **One trigger.** Quota is freed by deleting the blocker; quota increases, queue
   creation and normal completion are other admission triggers and are not covered.
 - **One shape.** CPU-only single-container Jobs, one flavor, one namespace, one node,
-  Kubernetes v1.36.3, Kueue v0.19.0, the v1beta2 `priorityClassRef` form. No DRA or
-  GPU workload takes part.
-- **`--policy-engine baseline`.** The Rego path is not exercised by this run.
+  Kubernetes v1.36.3 with Kueue v0.19.0, then v1.38.0-rc.1 and v1.38.0 with Kueue
+  v0.21.1, the v1beta2 `priorityClassRef` form. No DRA or GPU workload takes part.
+- **One policy engine per run.** The v1.36.3 run (f310770) and the 2026-12-12 run
+  (2a95cf8) render with `--policy-engine baseline`, so they do not exercise the Rego
+  path. The runs from 98db60c on use `--policy-engine opa`.

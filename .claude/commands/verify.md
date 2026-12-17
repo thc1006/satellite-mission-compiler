@@ -1,1 +1,1 @@
-Run: python scripts/verify.py ; python -m pytest -q ; python -m orbital_mission_compiler.eval_runner
+Run: PATH="$PWD/.venv/bin:$PATH" sh -c 'make verify && make test && make eval && make lint && make rego-test'

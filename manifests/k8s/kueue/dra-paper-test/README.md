@@ -6,6 +6,11 @@ Verified end-to-end on **2026-06-09** against:
 * NVIDIA DRA driver (DeviceClass `gpu.nvidia.com` with `extendedResourceName: nvidia.com/gpu`)
 * NVIDIA GeForce GT 1030 single-GPU node
 
+Rerun on 2026-12-17 on Kubernetes v1.38.0, Kueue v0.21.1, NVIDIA DRA driver chart 0.5.1
+and an RTX PRO 2000 Blackwell, as the runner's `dra-quota-cascade` experiment:
+`results/run-2026-12-17-k8s-1.38.0-kueue-0.21.1.txt` (PASS 6; in each round the
+second admission came 1 s after the first completion by the API timestamps).
+
 This artifact set corresponds to paper §V-E "DRA-Backed GPU Admission on a Live Cluster". The captured experimental output lives at `docs/experiments/2026-06-09-dra-quota-cascade-output.md`.
 
 ## Run it as one experiment
@@ -54,8 +59,8 @@ python3 ../../../../scripts/kueue_device_class_mappings.py --apply \
 
 # 2. Kueue v0.17.x only, the version this run used: enable BOTH feature gates
 #    on the CLI args, not in the ConfigMap (Kueue refuses to start if both set
-#    them). v0.18 renamed the gates and v0.19 and later need none: skip this
-#    step there.
+#    them). v0.18 renamed the gates and turns claim quota on by default: skip
+#    this step from v0.18 on.
 kubectl patch deployment kueue-controller-manager -n kueue-system \
   --type=json \
   -p='[{"op":"replace","path":"/spec/template/spec/containers/0/args",
@@ -118,4 +123,4 @@ A fourth bug surfaced after start: Workloads stayed `pending=2` because the Clus
 - Cascade gap ("~5 seconds") was inferred from job log timestamps: job-1 done at 18:04:45 UTC, job-2 starting at 18:04:50 UTC. The 5-second gap is wall-time between job-1 Pod completion and job-2 container start, which includes (a) Job controller marking job-1 Complete, (b) Kueue Workload reconciliation, (c) Workload quota release, (d) second Workload Admitted transition, (e) DRA driver creating ResourceClaim from template, (f) Pod scheduling and Pull-If-Necessary, (g) container start. No individual step was measured.
 - "Both Workloads Admitted=True" in the final snapshot reflects the END-STATE — both reached Admitted=True at different times in sequence (job-1 first, job-2 after job-1 completed). Quota was never exceeded.
 - Job-1's ResourceClaim was garbage-collected on Job completion (DRA ResourceClaim ownerRef = Pod, Pod completion releases). Only job-2's RC was visible in the t=~45s snapshot because job-1 had just released.
-- The cluster was upgraded from K8s v1.35.x (used for §V-D experiments) to v1.36.1 between the two experiment sessions. Paper §V-D records the older cluster; this directory records the current one.
+- The cluster was upgraded from K8s v1.35.x (used for §V-D experiments) to v1.36.1 between the two experiment sessions. Paper §V-D records the older cluster; the 2026-06-09 files here record v1.36.1.
