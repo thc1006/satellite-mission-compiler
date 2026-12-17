@@ -1,4 +1,4 @@
-# Reproducibility: DRA experiments (v0.5.0)
+# Reproducibility: DRA experiments (v0.5.0 captures, 2026-12 rerun)
 
 Binds the DRA experiments in the IEEE SMC-IT/SCC 2026 paper and its extended arXiv
 version to the exact artifacts, versions, and commit that produced them, so a reader
@@ -36,9 +36,10 @@ instead (step 2 below).
 
 ## Reproduce
 
-1. Install dra-driver-cpu with the kubelet-root-dir fix:
+1. Install dra-driver-cpu:
    `bash manifests/k8s/kueue/dra-unified/install-dra-driver-cpu.sh`
-   (auto-detects a relocated kubelet `--root-dir`).
+   (auto-detects a relocated kubelet `--root-dir`). At v0.5.0 the script installed
+   v0.2.0 with the kubelet-root-dir fix below; from v0.6.0 it installs chart 0.3.1.
 2. Add `deviceClassMappings` for both `gpu.nvidia.com` and `dra.cpu` to the Kueue
    Configuration and restart the controller, as in step 1 of
    `dra-unified/README.md`. The captures were taken on Kueue v0.18.3; installing that
@@ -61,8 +62,8 @@ instead (step 2 below).
 
 - **dra-driver-cpu kubelet-root-dir**: the v0.2.0 Helm chart hardcodes
   `/var/lib/kubelet`; on a relocated `--root-dir` the registrar socket lands where
-  the kubelet does not watch. The install script applies a documented local
-  workaround (repoint the `plugin-registry` hostPath). Upstream fix tracked at
+  the kubelet does not watch. At v0.5.0 the install script applied a documented
+  local workaround (repoint the `plugin-registry` hostPath). Upstream fix tracked at
   kubernetes-sigs/dra-driver-cpu#231 (open as of 2026-07).
 - **firstAvailable + Kueue boundary**: Kueue does not admit a `firstAvailable`
   request whose alternatives map to different logical resources in its
@@ -138,7 +139,7 @@ resource, the same Job is admitted and charged once, and its Pod falls back to
 (`docs/experiments/results/kueue-merged-mapping/run-2026-12-17-…`).
 
 The kubelet-root-dir note above applies to dra-driver-cpu 0.2.0. Chart 0.3.1 takes
-the directory as the value `kubeletRootDir`, which `install-dra-driver-cpu.sh` now
-sets. That was not exercised here: the drivers on this host were installed with
+the directory as the value `kubeletRootDir`, which `install-dra-driver-cpu.sh` sets
+from v0.6.0. That was not exercised here: the drivers on this host were installed with
 Helm directly, with `reservedCPUs` 18-19 and no `kubeletRootDir`, not through the
 script, and the kubelet uses the default `/var/lib/kubelet`.
