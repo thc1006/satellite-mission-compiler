@@ -55,14 +55,17 @@ def step_template(wf: dict) -> dict:
 
 
 def created_workflow(s: dict, sc: dict, read: bool = True) -> dict:
-    """The Workflow as the server returns it; `stored` changes where it keeps the claim, and
-    "edited" changes it only after the controller built the Pod, so only a read sees it."""
+    """The Workflow as the server returns it; `stored` changes where it keeps the claim.
+    "rewritten" and "rewritten_container" change it before the controller builds the Pod,
+    "edited" only after, so only the harness's read sees it."""
     wf = sent_workflow(s)
     t = step_template(wf)
     claims = t.get("resourceClaims") or yaml.safe_load(t["podSpecPatch"])["resourceClaims"]
     stored = sc.get("stored")
-    if stored == "edited" and read:
+    if stored == "rewritten" or (stored == "edited" and read):
         t["resourceClaims"] = [{"name": "compute", "resourceClaimTemplateName": "other"}]
+    elif stored == "rewritten_container":
+        t["container"]["resources"]["claims"] = [{"name": "compute", "request": "gpu"}]
     if stored in ("podSpecPatch", "pruned", "workflow_claims"):
         t.pop("resourceClaims", None)
     if stored == "podSpecPatch":

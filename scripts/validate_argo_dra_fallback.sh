@@ -192,8 +192,8 @@ print(f"{ok}/{len(tasks)} {len(pods)}")' "${WORK}/wf.json" 2>/dev/null)"
 }
 
 # Whether the step Pod got claim $1 through the step template's resourceClaims, judged from
-# the Workflow and the Pod as created (wf.json, pod.json): neither the Workflow nor the
-# ARGO_TEMPLATE the controller built the Pod from has a podSpecPatch.
+# the Workflow read back after it finished (wf.json) and the Pod (pod.json): neither the
+# Workflow nor the ARGO_TEMPLATE the controller built the Pod from has a podSpecPatch.
 claim_from_template() {
   "${PYTHON_BIN}" - "${BUNDLE}" "${WORK}/wf.json" "${WORK}/pod.json" "${STEP}" "$1" <<'PY'
 import json, sys, yaml
@@ -238,7 +238,7 @@ main = next((c for c in spec.get("containers", []) if c.get("name") == "main"), 
 statuses = pod.get("status", {}).get("resourceClaimStatuses", [])
 by_name = {s.get("name"): s.get("resourceClaimName") for s in statuses}
 want = sent.get("resourceClaims")
-print(f"  Workflow as created: {step} resourceClaims {show(stored.get('resourceClaims'))}, "
+print(f"  Workflow read back: {step} resourceClaims {show(stored.get('resourceClaims'))}, "
       f"podSpecPatch at {show(patches(wf))}")
 print(f"  Pod ARGO_TEMPLATE: resourceClaims {show(built.get('resourceClaims'))}, "
       f"podSpecPatch at {show(patches(built))}")
@@ -303,13 +303,21 @@ case "${SHAPE}" in podSpecPatch|native) ;; *) echo "  unknown shape '${SHAPE}' (
 if [ "${SHAPE}" = native ]; then
   # Template resourceClaims arrived in v4.1.0; an older controller ignores the field.
   CONTROLLERS="$(kubectl get pods -A -o jsonpath='{range .items[*]}{range .spec.containers[*]}{.image}{"\n"}{end}{end}' 2>/dev/null \
-    | grep -E '(^|/)workflow-controller:' | sort -u)"
+    | grep -E '(^|/)workflow-controller[:@]' | sort -u)"
   echo "  workflow-controller images: $(printf '%s' "${CONTROLLERS:-none}" | tr '\n' ' ')"
   if ! printf '%s\n' "${CONTROLLERS}" | "${PYTHON_BIN}" -c '
 import re, sys
-tags = [image.split("@")[0].rsplit(":", 1)[1] for image in sys.stdin.read().split()]
-found = [re.fullmatch(r"v(\d+)\.(\d+)\.(\d+)", tag) for tag in tags]
-sys.exit(0 if found and all(m and tuple(map(int, m.groups())) >= (4, 1, 0) for m in found) else 1)'; then
+images = sys.stdin.read().split()
+old = []
+for image in images:
+    name = image.split("@")[0]
+    tag = name.rsplit(":", 1)[1] if ":" in name.rsplit("/", 1)[-1] else ""
+    m = re.fullmatch(r"v(\d+)\.(\d+)\.(\d+)", tag)
+    if not m or tuple(map(int, m.groups())) < (4, 1, 0):
+        old.append(image + " (" + (tag or "digest only, no version tag") + ")")
+for image in old:
+    print(f"  not v4.1.0 or later: {image}")
+sys.exit(0 if images and not old else 1)'; then
     echo "  SHAPE=native needs every workflow-controller at v4.1.0 or later"; PRE_OK=0
   fi
 fi

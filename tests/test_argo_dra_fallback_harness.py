@@ -91,7 +91,7 @@ def test_the_native_shape_passes_every_check_and_shows_where_the_claim_came_from
         assert f"PASS: arm {arm}: the Pod's claim is the template's resourceClaims" in out
         assert f'claim statuses {{"compute":"step-claim-{arm}"}}' in out
     claims = '[{"name":"compute","resourceClaimTemplateName":"validation-gpu-real-gpu-inference-'
-    assert f"  Workflow as created: step-1-gpu-detect resourceClaims {claims}" in out
+    assert f"  Workflow read back: step-1-gpu-detect resourceClaims {claims}" in out
     assert f"  Pod ARGO_TEMPLATE: resourceClaims {claims}" in out
     assert out.count("podSpecPatch at []") == 4
     assert sum(c[:2] == ["get", "pod"] and c[-2:] == ["-o", "json"] for c in calls) == 2
@@ -110,7 +110,7 @@ def test_the_default_shape_makes_the_same_calls_less_the_native_ones(tmp_path):
     assert "PASS: 4  FAIL: 0" in default.stdout
     assert " arms=free held shape=podSpecPatch" in default.stdout
     assert "=== render-argo --dra-fallback --service-account" in default.stdout
-    assert "Workflow as created" not in default.stdout
+    assert "Workflow read back" not in default.stdout
     assert "workflow-controller images" not in default.stdout
 
     def comparable(calls: list[list[str]], root: Path) -> list[str]:
@@ -142,6 +142,10 @@ def test_the_default_shape_makes_the_same_calls_less_the_native_ones(tmp_path):
         ({"stored": "workflow_claims"}, "step-1-gpu-detect resourceClaims null"),
         # The Workflow names another claim template than the one the Pod was built from.
         ({"stored": "edited"}, '"resourceClaimTemplateName":"other"'),
+        # The claim, or the container's use of it, was changed before the Pod was built, so
+        # the Workflow, ARGO_TEMPLATE and Pod agree with each other but not with the render.
+        ({"stored": "rewritten"}, '"resourceClaimTemplateName":"other"'),
+        ({"stored": "rewritten_container"}, 'main container claims [{"name":"compute","request"'),
         # The controller built the Pod from a template carrying a podSpecPatch.
         ({"argo_template": "podSpecPatch"}, "Pod ARGO_TEMPLATE: resourceClaims null"),
         ({"argo_template": "both"}, 'podSpecPatch at [".podSpecPatch"]'),
@@ -166,7 +170,7 @@ def test_a_claim_not_from_the_step_template_fails_the_shape_check(tmp_path, scen
         # The Pod has no claim: no spec.resourceClaims and no status.
         ({"pod_claims": "missing"}, "Pod spec.resourceClaims null"),
         # A CRD without the field pruned it, so neither the Workflow nor the Pod has a claim.
-        ({"stored": "pruned"}, "Workflow as created: step-1-gpu-detect resourceClaims null"),
+        ({"stored": "pruned"}, "Workflow read back: step-1-gpu-detect resourceClaims null"),
         # The Pod names the claim, but no ResourceClaim was made for it.
         ({"claim_status": "missing"}, "claim statuses {}"),
     ],
@@ -225,7 +229,6 @@ def test_a_claim_on_the_wrong_driver_fails_in_either_shape(tmp_path, shape, allo
         [CONTROLLER.format("v4.1.7"), CONTROLLER.format("v4.0.1")],
         [CONTROLLER.format("latest")],
         [CONTROLLER.format("v4.1.0-rc1")],
-        ["quay.io/argoproj/workflow-controller@sha256:" + "ab" * 32],
         [],
     ],
 )
@@ -236,6 +239,11 @@ def test_the_native_shape_is_refused_unless_every_controller_is_v4_1_or_later(
     out = result.stdout
 
     assert result.returncode == 1, out
+    for image in controllers:
+        if not image.endswith(":v4.1.7"):
+            assert f"  not v4.1.0 or later: {image} (" in out
+    if not controllers:
+        assert "  workflow-controller images: none\n" in out
     assert "SHAPE=native needs every workflow-controller at v4.1.0 or later" in out
     assert _lines(out, "FAIL: ") == [REFUSED]
     assert not any(c[0] in ("create", "apply") for c in calls)
@@ -254,6 +262,18 @@ def test_the_native_shape_runs_on_a_controller_at_v4_1_or_later(tmp_path, image)
 
     assert result.returncode == 0, result.stdout
     assert "PASS: 3  FAIL: 0" in result.stdout
+
+
+def test_a_controller_pinned_by_digest_alone_is_named_and_refused(tmp_path):
+    image = "registry.example:5000/argoproj/workflow-controller@sha256:" + "ab" * 32
+    result, calls = _run(tmp_path, shape="native", controllers=[image])
+    out = result.stdout
+
+    assert result.returncode == 1, out
+    assert f"  workflow-controller images: {image}\n" in out
+    assert f"  not v4.1.0 or later: {image} (digest only, no version tag)" in out
+    assert _lines(out, "FAIL: ") == [REFUSED]
+    assert not any(c[0] in ("create", "apply") for c in calls)
 
 
 def test_the_default_shape_does_not_read_the_controller(tmp_path):
