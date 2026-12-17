@@ -33,6 +33,8 @@ env:
   # Pinned in docs/07_installation_matrix.md alongside the live-cluster version.
   ARGO_VERSION: v4.1.7
   UV_VERSION: "0.13.17"
+  # setup-uv v10.4.2 bundles checksums only up to 0.13.12; this is the release's .sha256.
+  UV_SHA256: aed32e5d7f83da8d91dc5cd266791282eb2c4d0393ae825d26786d1cf72ac55c
   # uv's own Python builds for every version; the runner has no 3.15.
   UV_PYTHON_PREFERENCE: only-managed
   KUBECONFORM_VERSION: v0.8.0
@@ -56,6 +58,7 @@ jobs:
         uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           version: ${{ env.UV_VERSION }}
+          checksum: ${{ env.UV_SHA256 }}
           require-checksums: true
 
       # 3.12 is the oldest supported Python and the one coverage is measured on;
@@ -399,7 +402,7 @@ jobs:
             rm -rf "$out" "$err"
           done
 
-      # Schemas for Kubernetes 1.38 are not published yet, hence 1.37.3. The
+      # Schemas for Kubernetes 1.38 are not published yet, hence 1.37.4. The
       # priority-ordering directory holds templates with placeholder names and
       # mission plans, which are not Kubernetes objects.
       - name: Validate manifests against their schemas (kubeconform)
@@ -422,7 +425,7 @@ jobs:
             python3 -m orbital_mission_compiler.cli "render-$kind" --dra-fallback \
               --input configs/mission_plans/sample_gpu_cpu_fallback.yaml --output-dir "$out/dra/$kind" >/dev/null
           done
-          "$TMP_DIR/kubeconform" -strict -summary -kubernetes-version 1.37.3 \
+          "$TMP_DIR/kubeconform" -strict -summary -kubernetes-version 1.37.4 \
             -schema-location default \
             -schema-location "${CRDS_CATALOG}/{{.Group}}/{{.ResourceKind}}_{{.ResourceAPIVersion}}.json" \
             -ignore-filename-pattern priority-ordering \
@@ -460,6 +463,7 @@ jobs:
         uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           version: ${{ env.UV_VERSION }}
+          checksum: ${{ env.UV_SHA256 }}
           require-checksums: true
 
       - name: Install dependencies
