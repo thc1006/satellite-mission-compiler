@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # validate_dra_drivers.sh -- nvidia-smi in a gpu.nvidia.com claim sees the allocated GPU,
-# and each dra.cpu claim pins one CPU that the GPU Pod's CPU set no longer has. Needs a
-# free GPU and no allocated dra.cpu claim; changes no cluster configuration.
+# each dra.cpu claim pins one CPU that the GPU Pod's CPU set no longer has, and a CUDA
+# kernel runs on the allocated GPU. Needs a free GPU and no allocated dra.cpu claim;
+# changes no cluster configuration.
 set -uo pipefail
 
 PYTHON_BIN="${PYTHON_BIN:-python3}"
@@ -9,12 +10,16 @@ HERE="$(cd "$(dirname "$0")/.." && pwd)"
 PLAN="${HERE}/configs/mission_plans/sample_gpu_cpu_fallback.yaml"
 TEMPLATES="${HERE}/manifests/k8s/kueue/dra-unified/02-resourceclaimtemplates.yaml"
 CUDA_IMAGE=docker.io/nvidia/cuda:13.0.0-base-ubuntu22.04
+# NVIDIA's vectorAdd sample; the image's ENTRYPOINT is /cuda-samples/sample.
+SAMPLE_IMAGE=nvcr.io/nvidia/k8s/cuda-sample:vectoradd-cuda12.5.0-ubuntu22.04@sha256:7c7540bdf1f942d4fb6db97069fd6c289471b54ac29e3c7fcdf914cf77af7d41
 BUSYBOX_IMAGE=docker.io/library/busybox:1.37
 RUN_ID="r$(date +%s)$$"
 NS="dra-drivers-${RUN_ID}"
 WORK="$(mktemp -d)"
 PASS=0
 FAIL=0
+CLEANED=0
+CLEANUP_FAILED=0
 
 report() {
   if [ "$1" = PASS ]; then PASS=$((PASS + 1)); else FAIL=$((FAIL + 1)); fi
@@ -23,8 +28,18 @@ report() {
 
 cleanup() {
   trap '' INT TERM HUP
+  [ "${CLEANED}" -eq 0 ] || return 0
+  CLEANED=1
   kubectl delete namespace "${NS}" --ignore-not-found --wait=true --timeout=180s >/dev/null 2>&1
   rm -rf "${WORK}"
+  local left
+  if ! left="$(kubectl get "namespace/${NS}" --ignore-not-found -o name 2>/dev/null)"; then
+    CLEANUP_FAILED=1
+    echo "cleanup: could not check what run ${RUN_ID} left behind" >&2
+  elif [ -n "${left}" ]; then
+    CLEANUP_FAILED=1
+    echo "cleanup: still present: $(printf '%s' "${left}" | tr '\n' ' ')" >&2
+  fi
 }
 trap cleanup EXIT
 trap 'exit 130' INT
@@ -246,8 +261,37 @@ PY
   fi
 fi
 
+echo "=== check 3: a CUDA kernel in a gpu.nvidia.com claim ==="
+# fallback-1 holds the GPU from check 2.
+kubectl delete pod fallback-1 -n "${NS}" --ignore-not-found --wait=true --timeout=120s >/dev/null 2>&1
+# A claim made from a template is deleted once its Pod is done; the sleep keeps it readable.
+make_pod cuda-check "${SAMPLE_IMAGE}" single-gpu '/cuda-samples/sample; rc=$?; sleep 30; exit $rc'
+read -r SAMPLE_DRIVER SAMPLE_DEVICE _ <<<"$(allocation cuda-check)"
+echo "  claim: ${SAMPLE_DRIVER:-not allocated} ${SAMPLE_DEVICE:-}"
+PHASE=""
+for _ in $(seq 1 60); do
+  PHASE="$(kubectl get pod cuda-check -n "${NS}" -o jsonpath='{.status.phase}' 2>/dev/null)"
+  case "${PHASE}" in Succeeded | Failed) break ;; esac
+  sleep 2
+done
+echo "  pod phase: ${PHASE:-unknown}"
+SAMPLE="$(kubectl logs -n "${NS}" cuda-check 2>/dev/null)"
+printf '%s\n' "${SAMPLE:-no output}" | sed 's/^/  vectorAdd: /'
+if [ "${PHASE}" = Succeeded ] && printf '%s\n' "${SAMPLE}" | grep -qx 'Test PASSED' \
+    && ! printf '%s\n' "${SAMPLE}" | grep -qiE 'no kernel image|error|fail' \
+    && [ "${SAMPLE_DRIVER}" = gpu.nvidia.com ] && [ -n "${UUID}" ] \
+    && [ "${SAMPLE_DRIVER} ${SAMPLE_DEVICE}" = "${DRIVER} ${DEVICE}" ]; then
+  report PASS "check 3: vectorAdd passed on the device check 1 found in the ResourceSlice"
+else
+  report FAIL "check 3: expected vectorAdd to pass on the gpu.nvidia.com device of check 1"
+fi
+
+cleanup
 echo
 echo "PASS: ${PASS}  FAIL: ${FAIL}"
-if [ "${FAIL}" -eq 0 ]; then echo "RESULT: PASS"; exit 0; fi
-echo "RESULT: FAIL"
-exit 1
+if [ "${FAIL}" -ne 0 ]; then echo "RESULT: FAIL"; exit 1; fi
+if [ "${CLEANUP_FAILED}" -ne 0 ]; then
+  echo "RESULT: PASS, CLEANUP FAILED -- objects from this run may remain"; exit 3
+fi
+echo "RESULT: PASS"
+exit 0

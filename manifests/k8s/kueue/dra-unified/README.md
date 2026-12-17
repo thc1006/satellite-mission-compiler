@@ -37,7 +37,12 @@ transcript under `results/`.
 `scripts/validate_dra_drivers.sh` (`--only dra-drivers`) checks what the drivers
 give a container: `nvidia-smi` in a `gpu.nvidia.com` claim lists the allocated
 GPU, and the `dra.cpu` arm of the compiler's fallback template and `single-cpu`
-each pin one CPU that the GPU Pod's CPU set no longer has. No Kueue is involved.
+each pin one CPU that the GPU Pod's CPU set no longer has. `nvidia-smi` shows that
+the GPU is visible, not that it computes, so a third check runs NVIDIA's vectorAdd
+sample (`nvcr.io/nvidia/k8s/cuda-sample:vectoradd-cuda12.5.0-ubuntu22.04`, pinned
+by digest) in a `gpu.nvidia.com` claim. It passes when the Pod Succeeded, its log
+has `Test PASSED` and no error, and the claim was allocated the device check 1
+found in the ResourceSlice. No Kueue is involved.
 
 `scripts/explore_kueue_merged_mapping.sh` submits demo 3's Job after mapping
 `gpu.nvidia.com` and `dra.cpu` to one logical resource, once with the GPU free
