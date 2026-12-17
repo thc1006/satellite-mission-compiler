@@ -236,7 +236,7 @@ In the quiet runs the OPA column spreads by 0.9% to 4.1% and the ratio by 1.7% t
 | 1000 | OPA subprocess (ms) | 50.9 ± 0.8 | 52.3 | 45.9 | +2.8% | -9.8% | -11.6% to -7.9% |
 | 1000 | OPA / baseline | 82× | 83× | 74× | +1.2% | -10.2% | -12.2% to -8.5% |
 
-On the quiet host the baseline is within 1.2% of round 3 from N=50 up. At N=10 the printed values differ by 9.5%; worked back from the OPA time and the ratio, the quiet mean is 0.0065 ms against 0.0067 ms in round 3, 3.3% lower.
+On the quiet host the baseline is within 1.2% of round 3 from N=50 up. At N=10 the printed values differ by 9.5%; worked back from the OPA time and the ratio, the quiet mean is 0.0065 ms against 0.0067 ms in round 3, about 3% lower (2.0% to 4.8% given the printed precision).
 
 ## Policy engines against 2026-07-07-opa-vs-baseline.md
 
