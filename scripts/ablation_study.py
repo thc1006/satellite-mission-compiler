@@ -31,7 +31,7 @@ REPO = Path(__file__).resolve().parent.parent
 def main() -> None:
     if not opa_available():
         print("ERROR: OPA CLI not found. Install OPA to run the ablation study.")
-        print("  See: https://www.openpolicyagent.org/docs/latest/#1-download-opa")
+        print("  See docs/07_installation_matrix.md for the pinned version and source.")
         print("  Verify the downloaded binary checksum before running it.")
         raise SystemExit(1)
 

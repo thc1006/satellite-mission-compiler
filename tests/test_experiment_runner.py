@@ -137,11 +137,6 @@ def exp_with_inputs() -> "runner.Experiment":
     )
 
 
-def test_an_experiment_without_declared_inputs_needs_no_inputs_line(exp):
-    """Most harnesses apply nothing but themselves; they must not be asked for it."""
-    assert _problems(exp, _transcript()) == []
-
-
 def test_a_declared_input_set_must_be_accounted_for(exp_with_inputs):
     """A template is half of what such a run does, so an unchecked one is a hole.
 

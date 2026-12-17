@@ -1,6 +1,14 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+# The applies below write to the cluster; stop on --help or any other argument.
+if [ "$#" -ne 0 ]; then
+  echo "usage: bash scripts/kueue_demo_apply.sh" >&2
+  echo "Takes no arguments. Applies the Kueue demo queues and the Argo executor RBAC" >&2
+  echo "to the current kubectl context." >&2
+  exit 2
+fi
+
 if ! command -v kubectl >/dev/null 2>&1; then
   echo "kubectl not found"
   exit 2

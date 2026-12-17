@@ -11,7 +11,7 @@
 #
 # These are PLAIN Pods on purpose: Kueue does not admit this claim (see 05), so
 # the fallback lives at the scheduler layer. Verified
-# 2026-07-09 on K2200: demo-1 -> gpu-0, demo-2 -> cpudevnuma000.
+# 2026-07-09 on K2200: accel-demo-1 -> gpu-0, accel-demo-2 -> cpudevnuma000.
 #
 # Inspect:  kubectl get resourceclaim -n dra-unified -o \
 #   'custom-columns=NAME:.metadata.name,STATE:.status.allocation.devices.results[*].device'

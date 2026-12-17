@@ -4,7 +4,8 @@ Validates that render_kueue_job and render_resource_claim_templates
 produce correct DRA-aware output for GPU, FPGA, and CPU workloads.
 
 Issue #46: Kueue DRA rendering for heterogeneous accelerators.
-Reference: ORCHIDE slide 14 (heterogeneous hardware), Kueue v0.17 DRA docs.
+Reference: ORCHIDE slide 14 (heterogeneous hardware), Kueue DRA docs
+(https://kueue.sigs.k8s.io/docs/tasks/run/dra/).
 """
 
 

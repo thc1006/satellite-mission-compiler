@@ -2,7 +2,7 @@
 
 `--prune` deletes, so the question it asks has to be answerable. Inferring the
 answer from a fingerprint that is either a mission or `None` cannot distinguish
-"no document names a mission" from "some do and some do not", from "two名 disagree",
+"no document names a mission" from "some do and some do not", from "two disagree",
 from "the label is not even a string" -- and the caller that reconciles
 cluster-scoped artifacts admits everything that answered `None`.
 

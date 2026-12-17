@@ -4,6 +4,9 @@ OPA ?= opa
 PACKAGE = orbital_mission_compiler
 export PYTHONPATH := src:.
 export PYTHON
+# scripts/*.sh read PYTHON_BIN and fall back to python3 without it.
+PYTHON_BIN ?= $(PYTHON)
+export PYTHON_BIN
 
 .PHONY: verify test lint fmt compile-sample render-samples argo-smoke opa-smoke rego-test demo-phase2 eval benchmark print-tree k8s-smoke ablation
 
@@ -20,7 +23,9 @@ fmt:
 	$(PYTHON) -m ruff format .
 
 compile-sample:
-	$(PYTHON) -m $(PACKAGE).cli compile 		--input configs/mission_plans/sample_maritime_surveillance.yaml 		--output out/sample_workflow.yaml
+	$(PYTHON) -m $(PACKAGE).cli compile \
+		--input configs/mission_plans/sample_maritime_surveillance.yaml \
+		--output out/sample_workflow.yaml
 
 render-samples:
 	bash scripts/render_demo_samples.sh

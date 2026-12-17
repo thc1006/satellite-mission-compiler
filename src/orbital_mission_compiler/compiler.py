@@ -57,7 +57,7 @@ def sanitize_k8s_name(name: str, max_len: int = 63) -> str:
 
 # An RFC 1123 DNS label: lowercase alphanumerics and '-', at most 63 characters,
 # no dots. A Namespace name is one of these. A ServiceAccount and a LocalQueue
-# are not -- see _RFC1123_SUBDOMAIN_RE below. Names the compiler derives from a
+# are not -- see _require_k8s_subdomain below. Names the compiler derives from a
 # plan are sanitized; these arrive from the operator and are copied into the
 # manifest verbatim, so they are checked instead.
 _RFC1123_LABEL_RE = re.compile(r"[a-z0-9]([-a-z0-9]*[a-z0-9])?\Z")
@@ -93,9 +93,6 @@ _QUANTITY_RE = re.compile(
 # of these, so `workflow.runner` is a legal account name. Verified against a live
 # API server: `kubectl create serviceaccount workflow.runner --dry-run=server`
 # is accepted, while a Namespace with a dot is rejected.
-_RFC1123_SUBDOMAIN_RE = re.compile(r"[a-z0-9]([-a-z0-9.]*[a-z0-9])?\Z")
-
-
 def _require_k8s_subdomain(value: str, field: str, max_len: int = 253) -> str:
     """Reject a name the API server would reject, for objects named as subdomains.
 
@@ -1856,15 +1853,6 @@ def _in_scope(
     return False
 
 
-def _artifact_kinds(path: Path) -> set[str]:
-    """The kinds a rendered file holds, for deciding whose artifact it is."""
-    try:
-        docs = list(yaml.safe_load_all(path.read_text(encoding="utf-8")))
-    except Exception:  # noqa: BLE001 - unreadable is not ours; see _is_rendered_artifact
-        return set()
-    return {d["kind"] for d in docs if isinstance(d, dict) and isinstance(d.get("kind"), str)}
-
-
 class ArtifactOwner(Enum):
     """What a rendered file says about whose it is.
 
@@ -2052,7 +2040,7 @@ def stale_rendered_artifacts(
         # fingerprint and mission scoping alone can never retire it: turning
         # --emit-priority-classes off left the classes on disk for the next apply
         # to reinstate. A caller that writes such artifacts says so, and
-        # `attribute_stale` still holds each renderer to the kinds only it emits.
+        # `attribute_stale` then gives each renderer only the files it wrote.
         and _in_scope(
             _artifact_mission(p), missions, include_unmissioned, installation,
             set(owner_ids) if owner_ids is not None else None,
@@ -2060,14 +2048,7 @@ def stale_rendered_artifacts(
     )
 
 
-# Every kind that belongs to exactly one renderer. Kept here so `attribute_stale`
-# can ask what the OTHER side owns without its caller having to say.
-_ALL_EXCLUSIVE_KINDS = frozenset({"Workflow", "Job", "WorkloadPriorityClass"})
-
-
-def attribute_stale(
-    stale: list[Path], renderer: str, exclusive_kinds: set[str] | None = None
-) -> tuple[list[Path], list[Path]]:
+def attribute_stale(stale: list[Path], renderer: str) -> tuple[list[Path], list[Path]]:
     """Split stale candidates into this renderer's, and everyone else's.
 
     Read from the label the writer stamped, not guessed from the kinds the file
@@ -2081,11 +2062,7 @@ def attribute_stale(
     in the second list: reported, never deleted. Erring toward a file that stays
     is the right direction for a delete, and reporting it is what keeps that from
     being silent. Re-rendering adopts it.
-
-    `exclusive_kinds` is accepted and ignored, so callers that still pass the old
-    argument keep working while they are updated.
     """
-    del exclusive_kinds
     mine: list[Path] = []
     unattributable: list[Path] = []
     for path in stale:

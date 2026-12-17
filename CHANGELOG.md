@@ -131,9 +131,9 @@ them.
   3.12, 3.13, 3.14 and 3.15. PyYAML 6.0.4 matches merged keys by string
   identity, so `<<: [*a, *b]` would take a's `p` but b's `priority`; the plan
   loader resolves merge keys itself and loads plans as 6.0.2 did.
-- `scripts/bootstrap_local.sh` runs `uv sync --locked --extra dev --extra mcp`,
-  so it needs uv. It made a venv with `python3 -m venv` and ran
-  `pip install -e ".[dev]"`.
+- `scripts/bootstrap_local.sh` and `scripts/run_eval.sh` are removed. The first
+  made a venv, ran `pip install -e ".[dev]"` and `scripts/verify.py`; the README's
+  install step replaces it. The second ran what `make eval` runs.
 - `install_argo.sh` installs Argo Workflows v4.1.7 and `install_kueue.sh` Kueue
   v0.21.1; both wait until the controller is available. They were v4.0.1 and
   v0.17.0. Neither has been run on the dev host.
@@ -573,6 +573,14 @@ them.
   exit 3. A runner timeout sends SIGTERM and SIGKILL 10 s later, before the
   restore's wait of up to 300 s ends, so that transcript can stop before its
   verdict.
+- `scripts/kueue_demo_apply.sh` exits 2 with a usage message when given any
+  argument. It ignored arguments, so `--help` applied the demo manifests.
+- `make render-samples`, `argo-smoke`, `demo-phase2` and `k8s-smoke` pass the
+  Makefile's Python to the scripts as `PYTHON_BIN`. The scripts fell back to
+  `python3`, which lacks the project's dependencies unless a venv is active.
+- `manifests/examples/argo-gpu-cpu-fallback.yaml` is again what `render-argo`
+  writes for `sample_gpu_cpu_fallback.yaml`. It lacked the ownership labels and
+  had older DAG task names.
 
 ### Documentation
 - The dev-host docs and the dev-environment-setup skill describe the host as

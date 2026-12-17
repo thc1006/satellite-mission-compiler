@@ -130,8 +130,6 @@ EXPERIMENTS = [
         ),
     ),
     Experiment(
-        # Present only on the branch that adds it; skipped elsewhere rather than
-        # failing, so this runner is usable from any branch in the stack.
         name="kueue-priority",
         script=Path("scripts/validate_kueue_priority.sh"),
         # The queue's cpu quota of 1 is what makes the blocker block, and the two
