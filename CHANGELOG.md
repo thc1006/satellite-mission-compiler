@@ -381,6 +381,17 @@
   one CPU. `scripts/validate_dra_quota_cascade.sh` checks that two GPU Jobs
   under a quota of 1 are admitted one at a time. Both are registered in the
   runner.
+- `validate_dra_drivers.sh` (`dra-drivers`) has a third check, a CUDA kernel
+  on the GPU. Check 1 runs only `nvidia-smi`, which shows that the container
+  sees the GPU, not that it computes. Check 3 deletes the check-2 Pod that holds
+  the GPU and runs NVIDIA's vectorAdd sample
+  (`nvcr.io/nvidia/k8s/cuda-sample:vectoradd-cuda12.5.0-ubuntu22.04`, pinned by
+  digest) in a `gpu.nvidia.com` claim. It passes when the Pod Succeeded, its log
+  has a `Test PASSED` line and no line containing "no kernel image", "error" or
+  "fail" in any case, and the claim, read while the Pod still runs, is on the
+  driver and device check 1 found in the ResourceSlice. The transcript prints
+  the claim, the Pod phase and the log. A passing run reads PASS 6. The harness
+  has not run check 3 on a cluster yet.
 - `scripts/explore_kueue_merged_mapping.sh` maps `gpu.nvidia.com` and `dra.cpu`
   to one Kueue resource, submits the dra-unified demo 3 Job, and restores the
   Kueue configuration on exit. It changes the cluster's Kueue configuration,

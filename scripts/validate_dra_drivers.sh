@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # validate_dra_drivers.sh -- nvidia-smi in a gpu.nvidia.com claim sees the allocated GPU,
-# and each dra.cpu claim pins one CPU that the GPU Pod's CPU set no longer has. Needs a
-# free GPU and no allocated dra.cpu claim; changes no cluster configuration.
+# each dra.cpu claim pins one CPU that the GPU Pod's CPU set no longer has, and a CUDA
+# kernel runs on the allocated GPU. Needs a free GPU and no allocated dra.cpu claim;
+# changes no cluster configuration.
 set -uo pipefail
 
 PYTHON_BIN="${PYTHON_BIN:-python3}"
@@ -9,6 +10,8 @@ HERE="$(cd "$(dirname "$0")/.." && pwd)"
 PLAN="${HERE}/configs/mission_plans/sample_gpu_cpu_fallback.yaml"
 TEMPLATES="${HERE}/manifests/k8s/kueue/dra-unified/02-resourceclaimtemplates.yaml"
 CUDA_IMAGE=docker.io/nvidia/cuda:13.0.0-base-ubuntu22.04
+# NVIDIA's vectorAdd sample; the image's ENTRYPOINT is /cuda-samples/sample.
+SAMPLE_IMAGE=nvcr.io/nvidia/k8s/cuda-sample:vectoradd-cuda12.5.0-ubuntu22.04@sha256:7c7540bdf1f942d4fb6db97069fd6c289471b54ac29e3c7fcdf914cf77af7d41
 BUSYBOX_IMAGE=docker.io/library/busybox:1.37
 RUN_ID="r$(date +%s)$$"
 NS="dra-drivers-${RUN_ID}"
@@ -244,6 +247,31 @@ PY
   else
     report FAIL "check 2: ${PREPARE_FAILED} FailedPrepareDynamicResources event(s)"
   fi
+fi
+
+echo "=== check 3: a CUDA kernel in a gpu.nvidia.com claim ==="
+# fallback-1 holds the GPU from check 2.
+kubectl delete pod fallback-1 -n "${NS}" --ignore-not-found --wait=true --timeout=120s >/dev/null 2>&1
+# A claim made from a template is deleted once its Pod is done; the sleep keeps it readable.
+make_pod cuda-check "${SAMPLE_IMAGE}" single-gpu '/cuda-samples/sample; rc=$?; sleep 30; exit $rc'
+read -r SAMPLE_DRIVER SAMPLE_DEVICE _ <<<"$(allocation cuda-check)"
+echo "  claim: ${SAMPLE_DRIVER:-not allocated} ${SAMPLE_DEVICE:-}"
+PHASE=""
+for _ in $(seq 1 60); do
+  PHASE="$(kubectl get pod cuda-check -n "${NS}" -o jsonpath='{.status.phase}' 2>/dev/null)"
+  case "${PHASE}" in Succeeded | Failed) break ;; esac
+  sleep 2
+done
+echo "  pod phase: ${PHASE:-unknown}"
+SAMPLE="$(kubectl logs -n "${NS}" cuda-check 2>/dev/null)"
+printf '%s\n' "${SAMPLE:-no output}" | sed 's/^/  vectorAdd: /'
+if [ "${PHASE}" = Succeeded ] && printf '%s\n' "${SAMPLE}" | grep -qx 'Test PASSED' \
+    && ! printf '%s\n' "${SAMPLE}" | grep -qiE 'no kernel image|error|fail' \
+    && [ "${SAMPLE_DRIVER}" = gpu.nvidia.com ] && [ -n "${UUID}" ] \
+    && [ "${SAMPLE_DRIVER} ${SAMPLE_DEVICE}" = "${DRIVER} ${DEVICE}" ]; then
+  report PASS "check 3: vectorAdd passed on the device check 1 found in the ResourceSlice"
+else
+  report FAIL "check 3: expected vectorAdd to pass on the gpu.nvidia.com device of check 1"
 fi
 
 echo
