@@ -66,7 +66,7 @@ Design intent: schema catches structural errors at parse time. Policy catches se
 
 The policy layer is a real admission gate, not just an available check: the file-level entrypoints (`compile_file`, `write_individual_workflows`, `render_workflows_for_file`), the CLI `compile` / `render-argo` / `render-kueue` commands, and the MCP `compile_plan` / `render_argo` tools **fail closed by default** — a plan the policy layer would deny produces no artifact and a non-zero exit / `denied` result carrying the typed violations (`rule`/`rule_id`/`severity`/`provenance`/`path`/`message`).
 
-The gate runs through `evaluate_policy_decision(plan, engine, bundle, decision)` with a selectable engine. The CLI artifact commands default to **`opa`** — executing the versioned, independently-auditable Rego bundle, the same artifact an external reviewer runs — and fail closed (a distinct exit code) if `opa` cannot render a decision, never silently downgrading. The **`baseline`** engine (`baseline_validator`) is the proven-equivalent in-process mirror used offline/in tests and as the library default. Equivalence is asserted in `tests/test_structured_violations.py` (identical typed violations on well-formed inputs) and `tests/test_policy_engine.py` (identical decisions across engines).
+The gate runs through `evaluate_policy_decision(plan, engine, bundle, decision)` with a selectable engine. The CLI artifact commands default to **`opa`** — executing the versioned, independently-auditable Rego bundle, the same artifact an external reviewer runs — and fail closed (a distinct exit code) if `opa` cannot render a decision, never silently downgrading. The **`baseline`** engine (`baseline_validator`) is the in-process mirror used offline/in tests and as the library default. Equivalence is asserted in `tests/test_structured_violations.py` (identical typed violations on well-formed inputs) and `tests/test_policy_engine.py` (identical decisions across engines).
 
 The four stages nonetheless remain independent modules — the enforcement-free primitives (`compile_plan_to_intents`, `render_argo_workflow`, `render_kueue_job`, `baseline_validator`) are callable in isolation for ablation, benchmarking, and standalone audit — and an explicit `enforce_policy=False` / `--unsafe-skip-policy` / `unsafe_skip_policy=True` opt-out bypasses the gate for development, forfeiting the pre-uplink guarantee. The standalone `policy` subcommand and `scripts/opa_smoke.sh` gate on the OPA decision itself (non-zero exit on any deny via `--fail-defined`), so OPA-side CI also fails closed.
 
@@ -91,7 +91,7 @@ Mission Plan YAML
 
 ## ORCHIDE platform services (contracts only — not implemented here)
 
-These components exist in ORCHIDE's orchestrator node (slide 20) and are candidates for interface contracts in Phase 5:
+These components exist in ORCHIDE's orchestrator node (slide 20) and have data contracts in `contracts/`:
 
 | ORCHIDE component | Slide | D3.1 section | Contract status |
 |---|---|---|---|
@@ -100,7 +100,7 @@ These components exist in ORCHIDE's orchestrator node (slide 20) and are candida
 | Communication Manager | 20 | §3.2.1.1.3 | `contracts/communication.py` — contract only |
 | Security Manager | 20 | §3.2.1.4 | `contracts/security.py` — contract only |
 | Simulation Framework | 7 | §2.4.1.2 | `contracts/simulation.py` — contract only |
-| SDK / Application Builder | 7 | §2.4.1.1, §5.1 | `contracts/packaging.py` — contract only (on PR #15) |
+| SDK / Application Builder | 7 | §2.4.1.1, §5.1 | `contracts/packaging.py` — contract only |
 
 ## Non-goals
 - Flight software or onboard runtime

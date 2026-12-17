@@ -38,7 +38,7 @@ See `docs/13_market_positioning.md` for competitive analysis.
 - `make test` — unit tests
 - `make lint` — Ruff
 - `make fmt` — Ruff format
-- `make compile-sample` — compile sample mission plan
+- `make compile-sample` — compile sample mission plan (needs `opa`)
 - `make eval` — run golden translation checks
 - `make k8s-smoke` — optional live cluster E2E validation
 - `make print-tree` — show repo tree
@@ -55,7 +55,7 @@ A change is done only if:
 - Do not claim flight readiness.
 - Do not claim to replace ORCHIDE or any onboard platform; this repo is a ground-side complement.
 - Do not silently change pinned versions in docs or scripts.
-- Do not introduce unverified install commands without adding an official source to `docs/11_research_log.md`.
+- Do not introduce unverified install commands without adding an official source to `docs/07_installation_matrix.md`.
 - Do not replace transcript-grounded statements with inference unless explicitly labeled.
 - Do not add “latest” floating versions to scripts.
 
@@ -64,9 +64,9 @@ A change is done only if:
 2. **Gate**: a change is not done until `make verify && make test && make eval` all exit 0. Do not merge, commit, or declare completion before this passes.
 3. **Doc-sync**: any change to schemas, compiler, policy, or rendering must update the relevant docs before the gate check:
    - schema changes → `docs/04_architecture.md`
-   - compiler/rendering changes → `docs/04_architecture.md`, `docs/12_phase2_local_demo.md`
-   - policy changes → `docs/08_risks_and_unknowns.md`, add eval fixtures
-   - dependency changes → `docs/07_installation_matrix.md`, `docs/11_research_log.md`
+   - compiler/rendering changes → `docs/04_architecture.md`, `docs/cli.md`
+   - policy changes → `docs/08_risks_and_unknowns.md`, `docs/14_traceability_matrix.md`
+   - dependency changes → `docs/07_installation_matrix.md`
    - validation changes → `docs/09_validation_checklist.md`
 
 ## Document update rules

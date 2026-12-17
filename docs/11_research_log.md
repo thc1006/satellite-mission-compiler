@@ -1,20 +1,20 @@
 # 11_research_log
 
-This document records the official sources used to pin or compare the toolchain.
+This document records the official sources used to pin or compare the toolchain. The official source of each pinned dependency is in the Official source column of docs/07_installation_matrix.md.
 
 ## Core selected stack
-- K3s docs and releases
 - Argo Workflows docs and releases
 - Kueue docs and releases
 - OPA docs and releases
 - Pydantic docs and releases
-- Hera docs / PyPI
 - FastMCP docs / repository
 - Ruff releases
 - PyYAML PyPI
 - pytest docs / PyPI
 
 ## Candidate stack also reviewed
+- K3s
+- Hera
 - k0s
 - MicroK8s
 - Talos

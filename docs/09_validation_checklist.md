@@ -34,7 +34,7 @@ make eval                       # golden translation checks
 - [x] Golden eval expansion: 6-field comparison (workflow_name, steps, resource_hints)
 - [x] Hera dead dependency removed from pyproject.toml
 - [x] Python version aligned to >=3.12
-- [x] Kueue workload renderer (render_kueue_job + CLI + 3 tests)
+- [x] Kueue workload renderer (render_kueue_job + CLI + tests/test_kueue.py)
 - [x] Kueue cluster integration smoke (admission confirmed)
 - [x] Market positioning documented (docs/13_market_positioning.md)
 - [x] All docs aligned with ORCHIDE-complementary mission statement
@@ -51,15 +51,15 @@ make eval                       # golden translation checks
 - [x] New sample plan: configs/mission_plans/sample_orchide_format.yaml
 - [x] Golden evals pass with expanded schema (backward-compatible)
 - [x] Existing sample plans still load (test_existing_plans_still_load)
-- [x] 8 schema-specific tests in tests/test_schema.py
+- [x] Schema-specific tests in tests/test_schema.py
 
 ### Phase 2 — Policy guardrails expansion
 - [x] 6 new Rego rules: zero priority, acceleration-on-CPU, download-with-services, download-without-visibility, empty-steps, invalid landscape_type
-- [x] 12 policy tests (10 negative + 2 positive), every deny rule covered
+- [x] Policy tests in tests/test_policy.py, every deny rule covered
 - [x] `make test` passes, `make opa-smoke` passes
 
 ### Phase 3 — Custom translation layer formalization
-- [x] WorkflowIntent IR tested independently (10 tests in test_ir.py)
+- [x] WorkflowIntent IR tested independently (test_ir.py)
 - [x] IR carries ORCHIDE slide 9 fields: orbit, duration_seconds, landscape_type
 - [x] Argo and Kueue renderers both consume same IR (verified in test_ir.py)
 - [x] Golden evals updated and passing with expanded resource_hints
@@ -93,7 +93,7 @@ make eval                       # golden translation checks
 - [x] All existing tests still pass
 
 ## Cluster integration checks (require live cluster)
-- [x] K3s / K8s cluster accessible
+- [x] K8s (kubeadm) cluster accessible
 - [x] Argo Workflows installed and pods Running
 - [x] Kueue installed and pods Running
 - [x] Kueue demo queues applied (ClusterQueue, LocalQueue, ResourceFlavors)
@@ -102,7 +102,7 @@ make eval                       # golden translation checks
 - [x] Argo CLI installed and lint passes
 - [x] DRA GPU claim allocated and quota-counted on a real accelerator node (Quadro K2200, Kueue v0.18.3); captured in `manifests/k8s/kueue/dra-unified/results-v0.18.3-20260716/`
 - [ ] GPU code run through that path (the captured containers only `sleep`)
-- [x] dra-unified demos 1-3 and the compiler's `--dra-fallback` output pass `scripts/validate_dra_unified.sh` (Kueue v0.21.1, k8s v1.38.0-rc.1)
+- [x] dra-unified demos 1-3 and the compiler's `--dra-fallback` output pass `scripts/validate_dra_unified.sh` (Kueue v0.21.1, k8s v1.38.0, 2026-12-17)
 - [ ] MCP server runtime tested with a real MCP host
 - [ ] Cluster-level observability stack tested
 
