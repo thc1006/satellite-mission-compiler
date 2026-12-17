@@ -25,7 +25,9 @@ closing the diagnose/repair/verify loop with an autonomous agent is future work.
 - Each step checks its tool's result. The script prints an `ok:` line per check
   and exits 1 at the first that does not hold, naming the step and what it got;
   `tests/test_mcp_agent_demo.py` breaks each check in turn. The transcript below
-  was captured on 2026-07-07, before the script had these checks.
+  (captured on 2026-07-07) and the filed transcripts `results/mcp-agent-demo.txt`
+  (at 18199762) and `results/2026-12-16/mcp-agent-demo.txt` (at 98db60c) were
+  produced before the script had these checks.
 
 ## Captured transcript
 

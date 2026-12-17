@@ -78,16 +78,20 @@ async def _demo(server) -> None:
 
     step = f"[2] explain_policy({BAD})"
     print(f"{step}  -- the Rego decision and its deny messages")
-    value = _policy_value(step, await _call(server, "explain_policy", {"path": BAD}))
+    result = await _call(server, "explain_policy", {"path": BAD})
+    value = _policy_value(step, result)
     deny = value.get("deny") or []
     print("    allow:", value.get("allow"))
     for d in deny:
         print("    DENY:", d)
+    # `denied` is the tool's own verdict; it is None when the decision contradicts itself.
     _expect(
         step,
-        value.get("allow") is False and any(FALLBACK_MESSAGE in d for d in deny),
-        f'allow False with a deny that says "{FALLBACK_MESSAGE}"',
-        f"allow {value.get('allow')!r}, deny {deny}",
+        result.get("denied") is True
+        and value.get("allow") is False
+        and any(FALLBACK_MESSAGE in d for d in deny),
+        f'denied True, allow False and a deny that says "{FALLBACK_MESSAGE}"',
+        f"denied {result.get('denied')!r}, allow {value.get('allow')!r}, deny {deny}",
     )
     print()
 
@@ -97,14 +101,15 @@ async def _demo(server) -> None:
 
     step = f"[4] explain_policy({FIXED})"
     print(f"{step}  -- re-check with the corrected plan")
-    value = _policy_value(step, await _call(server, "explain_policy", {"path": FIXED}))
+    result = await _call(server, "explain_policy", {"path": FIXED})
+    value = _policy_value(step, result)
     deny = value.get("deny", [])
     print("    allow:", value.get("allow"), "| deny:", deny)
     _expect(
         step,
-        value.get("allow") is True and deny == [],
-        "allow True and no deny",
-        f"allow {value.get('allow')!r}, deny {deny}",
+        result.get("denied") is False and value.get("allow") is True and deny == [],
+        "denied False, allow True and no deny",
+        f"denied {result.get('denied')!r}, allow {value.get('allow')!r}, deny {deny}",
     )
     print()
 

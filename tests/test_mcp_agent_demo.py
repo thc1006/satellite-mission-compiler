@@ -72,8 +72,8 @@ def test_the_real_tools_pass_every_check(monkeypatch, capsys):
     assert code == 0, out
     assert [line for line in out.splitlines() if line.startswith("    ok: ")] == [
         "    ok: policy_allowed False with an OMP-004 violation",
-        '    ok: allow False with a deny that says "must declare fallback_resource_class"',
-        "    ok: allow True and no deny",
+        '    ok: denied True, allow False and a deny that says "must declare fallback_resource_class"',
+        "    ok: denied False, allow True and no deny",
         "    ok: status ok with at least one intent",
         "    ok: status ok with at least one manifest",
     ]
@@ -92,12 +92,18 @@ def test_the_real_tools_pass_every_check(monkeypatch, capsys):
          lambda r: {**r, "violations": [{**v, "rule_id": "OMP-001"} for v in r["violations"]]}, 1,
          "policy_allowed False, rule ids ['OMP-001']"),
         ("validate_plan", BAD, lambda r: UNDECIDABLE, 1, "policy_allowed None, rule ids []"),
-        ("explain_policy", BAD, _decision(allow=True), 2, "allow True, deny ['accelerator step"),
+        ("explain_policy", BAD, _decision(allow=True), 2,
+         "denied True, allow True, deny ['accelerator step"),
         ("explain_policy", BAD, _decision(deny=["priority must be an integer"]), 2,
-         "allow False, deny ['priority must be an integer']"),
+         "denied True, allow False, deny ['priority must be an integer']"),
+        ("explain_policy", BAD, lambda r: {**r, "denied": None, "error": "disagrees"}, 2,
+         "denied None, allow False, deny ['accelerator step"),
         ("explain_policy", BAD, lambda r: UNDECIDABLE, 2, "{'status': 'error'"),
-        ("explain_policy", FIXED, _decision(allow=False), 4, "allow False, deny []"),
-        ("explain_policy", FIXED, _decision(deny=["x"]), 4, "allow True, deny ['x']"),
+        ("explain_policy", FIXED, _decision(allow=False), 4, "denied False, allow False, deny []"),
+        ("explain_policy", FIXED, _decision(deny=["x"]), 4, "denied False, allow True, deny ['x']"),
+        # A pack whose violations disagree with allow and deny: the tool says denied None.
+        ("explain_policy", FIXED, lambda r: {**r, "denied": None, "error": "disagrees"}, 4,
+         "denied None, allow True, deny []"),
         ("compile_plan", FIXED, lambda r: {**r, "status": "denied"}, 5,
          "status 'denied', intent_count 1"),
         ("compile_plan", FIXED, lambda r: {**r, "intent_count": 0}, 5,

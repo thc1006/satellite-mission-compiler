@@ -1,4 +1,7 @@
-"""scripts/record_offline_checks.sh on a scratch repository whose tests skip in each way pytest can.
+"""scripts/record_offline_checks.sh on a scratch repository with skipped and xfailed tests.
+
+They skip by mark, by pytest.skip, by xfail and at collection, one in a directory with a dot
+and one with a reason on two lines.
 
 uv, opa, argo, make and kubectl are stubs. The stub uv's environment runs this interpreter, so
 the pytest run and the junit XML the script reads are real.
@@ -38,8 +41,16 @@ TESTS = {
 
         pytest.skip("module skipped", allow_module_level=True)
     """,
+    "pkg.v2/test_c.py": """
+        import pytest
+
+        @pytest.mark.skip(reason="line one\\nline two")
+        def test_two_lines():
+            pass
+    """,
 }
 SKIPPED = [
+    "  skipped: tests/pkg.v2/test_c.py::test_two_lines (line one line two)",
     "  skipped: tests/test_a.py::TestGroup::test_param[1.5] (n is 1.5)",
     "  skipped: tests/test_a.py::test_plain (no cluster)",
     "  skipped: tests/test_a.py::test_xf (xfail: known)",
@@ -53,6 +64,7 @@ def test_each_skipped_test_is_named_with_its_reason(tmp_path):
     shutil.copy(SCRIPT, here / "scripts")
     (here / "tests").mkdir()
     for name, body in TESTS.items():
+        (here / "tests" / name).parent.mkdir(exist_ok=True)
         (here / "tests" / name).write_text(textwrap.dedent(body), encoding="utf-8")
 
     venv_python = f'#!/bin/sh\\nexec "{sys.executable}" "$@"\\n'
@@ -95,6 +107,6 @@ esac""",
     verdicts = [line for line in lines if ": pytest exit " in line]
     assert len(verdicts) == 2, out
     for verdict in verdicts:
-        assert verdict.startswith("PASS: ") and "1 passed, 4 skipped" in verdict, verdict
+        assert verdict.startswith("PASS: ") and "1 passed, 5 skipped" in verdict, verdict
         at = lines.index(verdict)
         assert lines[at - len(SKIPPED) : at] == SKIPPED, out

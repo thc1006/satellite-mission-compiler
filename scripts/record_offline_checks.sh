@@ -43,10 +43,18 @@ PY
 }
 
 # $1 a junit XML file: "node id (reason)" for each skipped or xfailed test, sorted. Node ids
-# are rebuilt by finding the test file, so this runs from the repository root.
+# are rebuilt from the .py files under the working directory: run from the repository root.
 junit_skipped() {
   "${PYTHON_BIN}" - "$1" <<'PY' 2>/dev/null
 import ast, os, sys, xml.etree.ElementTree as ET
+# Dotted name -> path, so a directory with a dot in its name still maps to its file.
+files = {}
+for root, dirs, names in os.walk("."):
+    dirs[:] = sorted(d for d in dirs if not d.startswith(".") and d != "__pycache__")
+    for name in sorted(names):
+        if name.endswith(".py"):
+            path = os.path.relpath(os.path.join(root, name))
+            files.setdefault(path[:-3].replace(os.sep, "."), path)
 lines = []
 for case in ET.parse(sys.argv[1]).iter("testcase"):
     skip = next((c for c in case if c.tag == "skipped"), None)
@@ -60,8 +68,8 @@ for case in ET.parse(sys.argv[1]).iter("testcase"):
     parts = dotted.split(".")
     node = "::".join([dotted, *rest])
     for k in range(len(parts), 0, -1):
-        if os.path.isfile("/".join(parts[:k]) + ".py"):
-            node = "::".join(["/".join(parts[:k]) + ".py", *parts[k:], *rest])
+        if ".".join(parts[:k]) in files:
+            node = "::".join([files[".".join(parts[:k])], *parts[k:], *rest])
             break
     reason = skip.get("message", "")
     if reason == "collection skipped":
@@ -72,7 +80,7 @@ for case in ET.parse(sys.argv[1]).iter("testcase"):
             pass
     if skip.get("type") == "pytest.xfail":
         reason = f"xfail: {reason}"
-    lines.append(f"{node} ({reason})")
+    lines.append(f"{node} ({' '.join(reason.split())})")
 for line in sorted(lines):
     print(line)
 PY
