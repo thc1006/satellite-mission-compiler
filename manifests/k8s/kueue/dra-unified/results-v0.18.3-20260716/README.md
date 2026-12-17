@@ -26,7 +26,7 @@ answered by observation: **Kueue v0.18.3 HARD-REJECTS it as `Inadmissible` with 
 explicit "FirstAvailable device selection is not supported" message.** The Job stays
 Suspended and nothing is quota-counted.
 
-CORRECTION (cross-checked against memory `project_dra_cpu_gpu_postsubmission`): the
+CORRECTION (see `docs/experiments/2026-07-09-unified-dra-cpu-integration.md`, demo 3): the
 **07-09 run on v0.17.3 already observed the SAME Inadmissible rejection**. So this is NOT
 a behavior change between versions — rejection is consistent on both v0.17.3 and v0.18.3.
 What is actually stale is only the manifest/compiler COMMENTS (`04`, `05`, `00`, and
@@ -46,8 +46,15 @@ Implications:
   a Job on cpu/memory is stale and the render path may warrant guarding.
 - Manifest comments (`00/04/05`) to be updated to the observed v0.18.3 rejection.
 
-Cluster left tidy (all demo Jobs/Pods deleted; Kueue healthy). Pre-upgrade backup at
-`scratchpad/live-2026-07-16/backup/` (kueue-manager-config, deployment, queues) for rollback.
+Both follow-ups were done in a6f4c2e, the commit that filed these captures (first
+tagged in v0.5.0): the Kueue Job references the `exactly` claim, and the manifest
+comments record the observed rejection. From v0.6.0 the `firstAvailable` claim is
+written to a separate `*-scheduler-fallback.yaml` (`docs/17_reproducibility.md`).
+`00` was deleted in 1c62829.
+
+Cluster left tidy (all demo Jobs/Pods deleted; Kueue healthy). A pre-upgrade backup of
+kueue-manager-config, the deployment and the queues was kept outside this repository
+for rollback.
 
 ## What these captures can and cannot support
 
@@ -55,7 +62,8 @@ Checked against the standard the other live experiments now meet, which is that 
 result is usable only if a reader can retrieve what produced it.
 
 **Checks §V-E, 1, 2 and 3 are reproducible from this repository.** They are driven
-by the committed manifests in the parent directory (`00`..`05`), against a cluster
+by the committed manifests in the parent directory (`01`..`05`; `00` is in git
+history before 1c62829), against a cluster
 whose versions `00-env.txt` records. Nothing in them depends on compiler code, so
 the absence of a compiler commit does not cost them anything.
 
@@ -66,14 +74,15 @@ commit that render came from, or whether the tree was clean when it ran. The
 observation stands as an observation; it cannot be rebuilt, so it should be cited
 as dated evidence rather than as something a reader can re-derive.
 
-**None of them was taken on the current stack.** They are Kueue v0.18.3 on K8s
-v1.36.1; the host now runs Kueue v0.19.0 on K8s v1.36.3. The README's central
-claim -- that Kueue rejects a `firstAvailable` claim rather than admitting and
-ignoring it -- was observed on v0.17.3 and v0.18.3, so it is already version-plural,
-but a v0.19.0 capture is not among these files.
+**They are Kueue v0.18.3 on K8s v1.36.1.** When this section was written
+(2026-08-02) the host ran Kueue v0.19.0 on K8s v1.36.3, and no capture from that
+version was taken. The README's central claim -- that Kueue rejects a
+`firstAvailable` claim rather than admitting and ignoring it -- was observed on
+v0.17.3 and v0.18.3.
 
-A re-run with provenance is harder here than for the other experiments and has not
-been done: these checks patch the cluster's Kueue Configuration (`deviceClassMappings`)
-and restart the controller, which is a cluster-wide change rather than a run-scoped
-one, so the isolation the other harnesses rely on -- run-specific names, an
-ownership label, teardown by that label -- does not cover it.
+The reruns with provenance are in `../results/`: checks 1 to 3 and the compiler
+check on K8s v1.38.0-rc.1 (2026-12-12 and 2026-12-16) and v1.38.0 (2026-12-17),
+all with Kueue v0.21.1, through `scripts/validate_dra_unified.sh`. That harness
+changes no cluster configuration: it requires the `deviceClassMappings` to be in
+place already. On v0.21.1 check 3's reason is `DRAResourcesUnresolved`, not
+`Inadmissible`. The §V-E cascade reruns are in `../../dra-paper-test/results/`.
