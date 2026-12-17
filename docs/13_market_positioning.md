@@ -68,14 +68,14 @@ ORCHIDE **已實作**「Mission Plan to Argo Workflow translation」:
 |---|---|---|
 | **執行環境** | 星載 (onboard satellite) | 地面端 (ground-side development) |
 | **定位** | 完整星載 PaaS 平台 | 獨立的任務計劃編譯器 |
-| **任務計劃→Argo 翻譯** | 有 (嵌入式 glue code) | 有 (獨立 CLI + library) |
+| **任務計劃→Argo 翻譯** | 有 (依我們的解讀為嵌入式 glue code) | 有 (獨立 CLI + library) |
 | **Policy 驗證** | 無 | OPA/Rego (10 條 deny rules, 可擴充) |
 | **Admission 語義** | 無 (custom priority queue) | Kueue (ResourceFlavor, ClusterQueue) |
 | **MCP / Agent 介面** | 無 | FastMCP (6 tools) |
 | **Golden 測試** | 不明 | 有 (eval_runner + 15 cases) |
 | **獨立可用性** | 需要完整 ORCHIDE 平台 | 安裝套件後以 `python -m orbital_mission_compiler.cli` 執行（沒有 console script） |
 | **監控** | Vector + OpenSearch + Prometheus | 設計目標: OTel (尚未實作) |
-| **開源狀態** | 宣布將開源 (2026 年 4 月，之後未再查) | 已開源 |
+| **開源狀態** | 2026 年 3 月宣布將開源；2026-12-17 尚無釋出 (見 docs/00) | 已開源 |
 | **TRL** | TRL6 | 研究原型 (scaffold) |
 
 ## 四、獨特價值 (經交叉驗證確認)
@@ -84,13 +84,13 @@ ORCHIDE **已實作**「Mission Plan to Argo Workflow translation」:
 
 1. **OPA/Rego 用於衛星任務驗證** — ORCHIDE 36 頁投影片零提及 policy/OPA/Rego
 2. **Kueue 用於衛星工作負載准入** — ORCHIDE 使用 custom priority queue, 非 Kueue
-3. **獨立的任務計劃編譯器** — ORCHIDE 的翻譯層嵌入在 Mission Manager 內部
+3. **獨立的任務計劃編譯器** — 依我們的解讀, ORCHIDE 的翻譯層嵌入在 Mission Manager 內部
 4. **MCP 暴露任務編譯工具** — 15+ 太空 MCP 伺服器無一做工作流編譯
 
 ## 五、競爭風險
 
 ### 高風險
-- **ORCHIDE 開源後** (2026 年 4 月時預計 2026/05 後), 可能包含可獨立使用的 Mission Plan → Argo 翻譯元件
+- **ORCHIDE 開源後** (2026-12-17 尚無釋出), 可能包含可獨立使用的 Mission Plan → Argo 翻譯元件
 - **應對**: 差異化在於 policy + admission + MCP + 獨立工具鏈, 而非純翻譯
 
 ### 中風險
@@ -143,7 +143,7 @@ ORCHIDE **已實作**「Mission Plan to Argo Workflow translation」:
 本專案 = ORCHIDE 的地面端互補工具
 
 ORCHIDE 做: 星載 PaaS (K3s + Argo + urunc + ukAccel)
-            └── 含嵌入式 Mission Plan → Argo 翻譯 (glue code)
+            └── 含 Mission Plan → Argo 翻譯 (依我們的解讀為嵌入式 glue code)
 
 本專案做:   地面端 Mission Plan Compiler
             ├── Schema 驗證 (Pydantic)
@@ -155,7 +155,7 @@ ORCHIDE 做: 星載 PaaS (K3s + Argo + urunc + ukAccel)
 
 ## 十、結論
 
-**本專案不是重造輪子。** ORCHIDE 的 mission plan → Argo 翻譯是嵌入式 glue code, 不是可獨立使用的編譯器。本專案的獨特價值在於:
+**本專案不是重造輪子。** 依我們的解讀, ORCHIDE 的 mission plan → Argo 翻譯是嵌入式 glue code, 不是可獨立使用的編譯器。本專案的獨特價值在於:
 1. **獨立性**: CLI + library，安裝後以 `python -m orbital_mission_compiler.cli` 即可用
 2. **Policy**: OPA/Rego 策略護欄 (2026 年 4 月調研未見先例)
 3. **Admission**: Kueue 准入語義 (2026 年 4 月調研未見先例)

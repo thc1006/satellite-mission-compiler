@@ -48,7 +48,8 @@ This repository is grounded in the KubeCon EU 2026 presentation **"Bringing Clou
 
 ### Open source plans
 - "The ORCHIDE project will be made available to the community as an open-source project" (slide 35).
-- As of April 2026: no public repository yet. Project ends May 2026. Not rechecked since.
+- As of April 2026: no public repository yet. Project ends May 2026.
+- Checked 2026-12-17: CORDIS lists the project as closed on 31 May 2026 (cordis.europa.eu/project/id/101135595). The project news page (orchide-project.eu/news) lists no release; its last item, of 2026-05-21, says ORCHIDE "moves towards its open-source release".
 
 ## What the sources do NOT specify
 - How mission plans are generated, validated, or compiled before reaching the satellite.

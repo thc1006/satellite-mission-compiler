@@ -10,7 +10,7 @@
 The KubeCon slides settle the Mission Manager and Workflow Manager split: the Mission Planner schedules, and the Workflow Manager translates to Argo.
 
 ## ORCHIDE-related risks
-1. **ORCHIDE open-source release (announced for May 2026; not rechecked since April 2026)**
+1. **ORCHIDE open-source release (announced March 2026; none listed on 2026-12-17, see docs/00)**
    ORCHIDE's KubeCon EU 2026 final slide announces plans to open-source. When released, the onboard Mission Manager may include reusable mission plan translation code. Mitigation: this repo's value is in policy/admission/MCP/standalone tooling, not in translation alone.
 
 2. **ORCHIDE scope expansion**
