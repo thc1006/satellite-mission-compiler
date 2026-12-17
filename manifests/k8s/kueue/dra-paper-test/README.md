@@ -59,8 +59,8 @@ python3 ../../../../scripts/kueue_device_class_mappings.py --apply \
 
 # 2. Kueue v0.17.x only, the version this run used: enable BOTH feature gates
 #    on the CLI args, not in the ConfigMap (Kueue refuses to start if both set
-#    them). v0.18 renamed the gates and v0.19 and later need none: skip this
-#    step there.
+#    them). v0.18 renamed the gates and turns claim quota on by default: skip
+#    this step from v0.18 on.
 kubectl patch deployment kueue-controller-manager -n kueue-system \
   --type=json \
   -p='[{"op":"replace","path":"/spec/template/spec/containers/0/args",

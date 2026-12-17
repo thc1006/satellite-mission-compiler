@@ -96,12 +96,13 @@ python3 ../../../../scripts/kueue_device_class_mappings.py --apply \
 # ensure the deployment args carry BOTH feature gates (NOT the ConfigMap):
 #   Kueue v0.17.x (the verified environment above):
 #     --feature-gates=DRAExtendedResources=true,DynamicResourceAllocation=true
-#   Kueue v0.18:
-#     --feature-gates=KueueDRAIntegration=true,KueueDRAIntegrationExtendedResource=true
+#   Kueue v0.18: no gate for claim quota (KueueDRAIntegration is on by default);
+#     KueueDRAIntegrationExtendedResource=true only for DRA-backed extended resources
 #   Kueue v0.19 and later: no gate argument
 #
 # The gates were renamed in v0.18 to avoid colliding with the upstream Kubernetes
-# ones, and v0.19 enables the integration without them: verified on this cluster,
+# ones. v0.18 turns KueueDRAIntegration on by default and v0.19 also the
+# extended-resource gate, so v0.19 needs none: verified on this cluster,
 # whose controller runs with only --config and --zap-log-level while
 # dra.gpu.nvidia.com and dra.cpu are tracked in ClusterQueue status. Use the line
 # matching the Kueue you are running, not the one above the results you are
