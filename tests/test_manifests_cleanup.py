@@ -3,7 +3,7 @@
 Verifies:
 1. Placeholder READMEs in manifests/k8s and manifests/observability are removed
 2. argo-gpu-cpu-fallback.yaml uses DAG format (compiler output), not steps format
-3. README.md does not offer docker compose, whose compiler service cannot run
+3. README.md does not offer docker compose; the compiler image has no opa binary
 """
 
 import re
@@ -89,6 +89,6 @@ def test_argo_example_has_orbital_annotations():
 
 
 def test_readme_does_not_point_at_docker_compose():
-    """Its compiler service exits 2: the image has no opa binary."""
+    """The compiler image has no opa binary, so compile and render exit 2 in it."""
     readme = (REPO_ROOT / "README.md").read_text(encoding="utf-8")
     assert not re.search(r"docker[ -]compose", readme, re.IGNORECASE)
