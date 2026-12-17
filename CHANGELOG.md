@@ -201,7 +201,7 @@ them.
   not change what is checked.
 - `make` runs `.venv/bin/python` when it exists, and `python3` otherwise;
   v0.5.0 always ran `python3`.
-- CI, the kind job, `docker-compose.yml` and the install docs use OPA v1.23.3;
+- CI, the kind job and the install docs use OPA v1.23.3;
   v0.5.0 used v1.15.1. The Rego bundle passes `opa check --strict`, `opa fmt`
   and `opa test` (37 of 37) on v1.23.3 unchanged, and every plan and fixture
   gets the same decision as on v1.15.1. CI installs `opa_linux_amd64`, which
@@ -589,6 +589,10 @@ them.
   (`docs/10_agents_and_mcp.md`), and a README table of the output-directory and
   lock flags. There is no console script; the CLI runs as
   `python -m orbital_mission_compiler.cli`.
+- `docker-compose.yml` is removed. Its compiler service exited 2, because the
+  image has no opa binary, and the compiler never called its OPA server.
+- The April 2026 planning notes (docs/02, 05, 06 and 14_strategic_analysis)
+  moved to `docs/archive/`.
 
 ## v0.5.0 (2026-07-29)
 
