@@ -50,7 +50,7 @@
 |---|---|---|---|---|---|
 | **Execution Environment** | Ground-side development/CI | Onboard satellite (ARM64) | Ground cloud (x86/ARM) | LEO satellite constellation | Ground cloud (x86) |
 | **ORCHIDE Relationship** | Ground-side complement (pre-deployment) | Self-contained platform | Independent | Independent | Independent |
-| **CCSDS Alignment** | Planning Request and Planning Constraint (CCSDS 529.0-G-1) | Not documented | Partial (OGC standards) | None | None |
+| **CCSDS Alignment** | Planning Request, Planning Constraint and Activity (CCSDS 529.0-G-1) | Not documented | Partial (OGC standards) | None | None |
 | **Open Source** | Yes (EUPL-1.2) | Announced March 2026; no release listed on 2026-12-17 | Yes (Apache-2.0) | Yes | Yes |
 
 ---
@@ -63,7 +63,7 @@ Of the five systems compared in April 2026, only this compiler combines:
 2. **Step-level artifact granularity** — phase annotations, resource class, fallback per container (vs workflow-level in others)
 3. **Kueue admission with DRA** — Kubernetes-native queue-based scheduling with `resource.k8s.io/v1` `ResourceClaimTemplate` objects
 4. **MCP agent interface** — no other compared system exposes compilation tools to AI agents
-5. **CCSDS 529.0-G-1 terms**: Planning Request and Planning Constraint mapped; no other compared system documents a CCSDS mapping
+5. **CCSDS 529.0-G-1 terms**: Planning Request, Planning Constraint and Activity mapped; no other compared system documents a CCSDS mapping
 
 ---
 

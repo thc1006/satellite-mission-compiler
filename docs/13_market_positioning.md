@@ -149,7 +149,7 @@ ORCHIDE 做: 星載 PaaS (K3s + Argo + urunc + ukAccel)
             ├── Schema 驗證 (Pydantic)
             ├── Policy 護欄 (OPA/Rego)     ← ORCHIDE 沒有
             ├── Admission 語義 (Kueue)     ← ORCHIDE 沒有
-            ├── 獨立 CLI + Library          ← ORCHIDE 是嵌入式
+            ├── 獨立 CLI + Library          ← ORCHIDE 為嵌入式（我們的解讀）
             └── MCP Agent 介面             ← ORCHIDE 沒有
 ```
 

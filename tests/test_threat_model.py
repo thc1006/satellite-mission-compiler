@@ -137,6 +137,7 @@ class TestCcsdsTerminology:
     @pytest.mark.parametrize("term", [
         "Planning Request",
         "Planning Constraint",
+        "Planning Activity",
         "529.0-G-1",
         "The others are the authors' labels.",
     ])
