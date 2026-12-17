@@ -6,17 +6,18 @@
 - exact benchmark methodology
 - exact Security Manager responsibilities (D3.1 mentions encryption/authentication only)
 - exact Kueue-like admission semantics used by ORCHIDE (uses custom priority queue, not Kueue)
-- exact split between Mission Manager and Workflow Manager (clarified in KubeCon slides: Mission Planner schedules, Workflow Manager translates to Argo)
+
+The KubeCon slides settle the Mission Manager and Workflow Manager split: the Mission Planner schedules, and the Workflow Manager translates to Argo.
 
 ## ORCHIDE-related risks
-1. **ORCHIDE open-source release (May 2026)**
+1. **ORCHIDE open-source release (announced for May 2026; not rechecked since April 2026)**
    ORCHIDE's KubeCon EU 2026 final slide announces plans to open-source. When released, the onboard Mission Manager may include reusable mission plan translation code. Mitigation: this repo's value is in policy/admission/MCP/standalone tooling, not in translation alone.
 
 2. **ORCHIDE scope expansion**
    Future ORCHIDE work may add ground-side validation or policy features. Mitigation: monitor ORCHIDE releases and differentiate on OPA/Kueue/MCP.
 
 3. **Schema divergence**
-   ORCHIDE's mission plan format (per-detector workflows, numeric priorities 1-4) is more detailed than this repo's current schema. Mitigation: align schema incrementally (see docs/14_traceability_matrix.md).
+   ORCHIDE's plan uses priorities 1-4; this schema uses 0-100, and `scale_priority_orchide` maps one to the other. docs/14_traceability_matrix.md marks the fields ORCHIDE does not define.
 
 ## Engineering risks
 1. **Argo <-> Kueue gap**

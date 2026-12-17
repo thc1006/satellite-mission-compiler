@@ -1,8 +1,7 @@
 # 13_market_positioning
 
 **調研日期**: 2026 年 4 月 2 日
-**來源**: 4 組調研 Agent (160+ 次工具呼叫, 50+ 來源), KubeCon EU 2026 ORCHIDE PDF (36 頁)
-**交叉驗證**: 2 組獨立 fact-check Agent 反證測試
+**來源**: KubeCon EU 2026 ORCHIDE PDF (36 頁)；其他來源見 `docs/11_research_log.md`
 
 ---
 
@@ -76,12 +75,12 @@ ORCHIDE **已實作**「Mission Plan to Argo Workflow translation」:
 | **Golden 測試** | 不明 | 有 (eval_runner + 15 cases) |
 | **獨立可用性** | 需要完整 ORCHIDE 平台 | 安裝套件後以 `python -m orbital_mission_compiler.cli` 執行（沒有 console script） |
 | **監控** | Vector + OpenSearch + Prometheus | 設計目標: OTel (尚未實作) |
-| **開源狀態** | 即將開源 (KubeCon 宣布) | 已開源 |
+| **開源狀態** | 宣布將開源 (2026 年 4 月，之後未再查) | 已開源 |
 | **TRL** | TRL6 | 研究原型 (scaffold) |
 
 ## 四、獨特價值 (經交叉驗證確認)
 
-以下四項經 40+ 反證查詢確認在公開領域無先例:
+2026 年 4 月的 40+ 次反證查詢未找到以下四項的先例:
 
 1. **OPA/Rego 用於衛星任務驗證** — ORCHIDE 36 頁投影片零提及 policy/OPA/Rego
 2. **Kueue 用於衛星工作負載准入** — ORCHIDE 使用 custom priority queue, 非 Kueue
@@ -91,7 +90,7 @@ ORCHIDE **已實作**「Mission Plan to Argo Workflow translation」:
 ## 五、競爭風險
 
 ### 高風險
-- **ORCHIDE 開源後** (預計 2026/05 後), 可能包含可獨立使用的 Mission Plan → Argo 翻譯元件
+- **ORCHIDE 開源後** (2026 年 4 月時預計 2026/05 後), 可能包含可獨立使用的 Mission Plan → Argo 翻譯元件
 - **應對**: 差異化在於 policy + admission + MCP + 獨立工具鏈, 而非純翻譯
 
 ### 中風險
@@ -127,7 +126,7 @@ ORCHIDE **已實作**「Mission Plan to Argo Workflow translation」:
 | Satellite Tracking MCP | 即時衛星追蹤 | 互補 |
 | Aerospace MCP | 44+ 航太工具 | 互補 |
 | Google Earth Engine MCP | EE 資料查詢視覺化 | 互補 |
-| **本專案 MCP** | **任務計劃編譯 + 策略驗證** | **唯一做工作流產出的太空 MCP** |
+| **本專案 MCP** | **任務計劃編譯 + 策略驗證** | **2026 年 4 月所列伺服器中唯一做工作流產出者** |
 
 ## 八、學術論文背景
 
@@ -154,30 +153,13 @@ ORCHIDE 做: 星載 PaaS (K3s + Argo + urunc + ukAccel)
             └── MCP Agent 介面             ← ORCHIDE 沒有
 ```
 
-## 十、Repo 檔案更新記錄 (2026-04-02)
-
-| 檔案 | 更新內容 | 狀態 |
-|---|---|---|
-| `README.md` | 加入 ORCHIDE 互補定位 | 已完成 |
-| `CLAUDE.md` | 更新 repo intent, 加入 ORCHIDE 邊界約束 | 已完成 |
-| `AGENTS.md` | 更新 repo objective, 加入禁止取代 ORCHIDE 規則 | 已完成 |
-| `docs/00_transcript_grounding.md` | 全面改寫, 加入 KubeCon 2026 + D3.1 + D2.2 一手資料 | 已完成 |
-| `docs/01_problem_framing.md` | 更新 engineering gap 引用 ORCHIDE D3.1 | 已完成 |
-| `docs/04_architecture.md` | 加入 ORCHIDE 關係圖 | 已完成 |
-| `docs/05_breakthrough_direction.md` | 更新定位措辭 | 已完成 |
-| `docs/08_risks_and_unknowns.md` | 加入 ORCHIDE 開源風險 + 監控差異 | 已完成 |
-| `docs/10_agents_and_mcp.md` | 加入太空 MCP 生態定位 | 已完成 |
-| `docs/11_research_log.md` | 加入全部調研來源 | 已完成 |
-| `.claude/agents/systems-architect.md` | 加入 ORCHIDE 邊界意識 | 已完成 |
-| `.claude/agents/researcher.md` | 加入 ORCHIDE 監控職責 | 已完成 |
-
-## 十一、結論
+## 十、結論
 
 **本專案不是重造輪子。** ORCHIDE 的 mission plan → Argo 翻譯是嵌入式 glue code, 不是可獨立使用的編譯器。本專案的獨特價值在於:
 1. **獨立性**: CLI + library，安裝後以 `python -m orbital_mission_compiler.cli` 即可用
-2. **Policy**: OPA/Rego 策略護欄 (太空領域首例)
-3. **Admission**: Kueue 准入語義 (太空領域首例)
-4. **Agent-ready**: MCP 介面 (太空 MCP 生態中唯一做工作流編譯的)
+2. **Policy**: OPA/Rego 策略護欄 (2026 年 4 月調研未見先例)
+3. **Admission**: Kueue 准入語義 (2026 年 4 月調研未見先例)
+4. **Agent-ready**: MCP 介面 (2026 年 4 月所列太空 MCP 中唯一做工作流編譯的)
 5. **可測試性**: Golden evals, TDD 流程, PostToolUse hooks
 
-但必須誠實承認: ORCHIDE 已實作核心翻譯功能, 且即將開源。本專案的護城河在 policy/admission/MCP/獨立工具鏈, 而非翻譯本身。
+但必須誠實承認: ORCHIDE 已實作核心翻譯功能, 且宣布將開源。本專案的護城河在 policy/admission/MCP/獨立工具鏈, 而非翻譯本身。
