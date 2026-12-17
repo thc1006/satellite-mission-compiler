@@ -21,7 +21,7 @@ env:
   KIND_CLUSTER: smc
   KUEUE_VERSION: v0.21.1
   ARGO_VERSION: v4.1.7
-  OPA_VERSION: v1.15.1
+  OPA_VERSION: v1.23.3
   DRA_EXAMPLE_DRIVER_CHART: oci://registry.k8s.io/dra-example-driver/charts/dra-example-driver:0.5.0@sha256:5f91e55ba97d985b12567c5cba90b15da8f23f507ac11f2ae20f75cd90d7f417
 
 defaults:
@@ -48,7 +48,7 @@ jobs:
 
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
-          version: "0.13.10"
+          version: "0.13.17"
           require-checksums: true
 
       - name: Install Python dependencies

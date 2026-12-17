@@ -24,7 +24,7 @@
 
 | Candidate | Official source | Latest stable version (verified) | Install style | Project fit | Why not selected / where used |
 |---|---|---|---|---|---|
-| OPA | https://www.openpolicyagent.org/docs/ ; https://github.com/open-policy-agent/opa/releases | 1.15.1 | binary / container | works both in CI and cluster; ideal for pre-K8s mission-plan validation | **Selected** |
+| OPA | https://www.openpolicyagent.org/docs/ ; https://github.com/open-policy-agent/opa/releases | 1.23.3 (2026-12-16) | binary / container | works both in CI and cluster; ideal for pre-K8s mission-plan validation | **Selected** |
 | Gatekeeper | https://open-policy-agent.github.io/gatekeeper/ ; https://github.com/open-policy-agent/gatekeeper/releases | 3.22.0 | k8s manifests / helm | good admission control, but cluster-centric | not selected |
 | Kyverno | https://kyverno.io/ ; https://github.com/kyverno/kyverno/releases | 1.17.x stream | k8s manifests / helm | excellent YAML-native policy UX, but less suitable for standalone compiler validation | not selected |
 

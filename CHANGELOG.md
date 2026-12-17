@@ -185,6 +185,11 @@
   not change what is checked.
 - `make` runs `.venv/bin/python` when it exists, and `python3` otherwise;
   v0.5.0 always ran `python3`.
+- CI, the kind job, `docker-compose.yml` and the install docs use OPA v1.23.3
+  (was v1.15.1) and uv 0.13.17 (was 0.13.10). The Rego bundle passes
+  `opa check --strict`, `opa fmt` and `opa test` (37 of 37) on v1.23.3 unchanged.
+  `uv.lock` takes httpcore2 2.18.1, httpx2 2.18.1, platformdirs 4.14.10 and
+  uvicorn 0.56.0, all older than the 7-day window `pyproject.toml` sets.
 
 ### Added
 - Experiment harnesses for the compiler's output on a live cluster, each

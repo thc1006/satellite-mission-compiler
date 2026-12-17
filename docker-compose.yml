@@ -1,6 +1,6 @@
 services:
   opa:
-    image: openpolicyagent/opa:1.15.1-static
+    image: openpolicyagent/opa:1.23.3-static
     command:
       - "run"
       - "--server"

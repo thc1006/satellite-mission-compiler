@@ -6,7 +6,7 @@ description: >-
 
 inputs:
   version:
-    description: OPA release tag, e.g. v1.15.1
+    description: OPA release tag, e.g. v1.23.3
     required: true
 
 runs:
