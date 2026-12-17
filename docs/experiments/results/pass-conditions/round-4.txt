@@ -1,0 +1,168 @@
+# Round-4 runs: every experiment again on Kubernetes v1.38.0. Written before any of
+# these runs and committed at 2026-12-17T05:09:18Z; times are UTC. Runs 1 to 29 at
+# commit 14cccd9 (main); the E17 runs 30 to 35 at the commit that merges #113 (the E17
+# harness), named in an amendment written before run 30. Each from a clean worktree,
+# each experiment through `python scripts/run_experiments.py --only NAME`, one
+# invocation each, in the order below, by a sweep script kept outside the repository
+# (sha256 d477dffda2ca0462). A result the runner files is moved out of the tree after
+# its run. Stack: one node (kubeadm), Kubernetes v1.38.0, containerd 2.4.3, Calico
+# v3.33.1, Kueue v0.21.1, Argo Workflows v4.1.7, NVIDIA DRA driver chart 0.5.1 (GPU
+# driver 595.112.07, one RTX PRO 2000 Blackwell), dra-driver-cpu chart 0.3.1
+# (reservedCPUs 18-19), one NUMA node. opa 1.23.3 (opa_linux_amd64, sha256
+# c6baaefd...a022) and argo CLI v4.1.7 from ~/.cache/smc-tools; argo CLIs v4.0.8 and
+# v4.0.1 (release checksums verified) only where named. The host was upgraded from
+# v1.38.0-rc.1 on 2026-12-17; round 3 ran on the rc with opa 1.15.1.
+#
+# During E4 (runs 1 to 7, CPUs 2-7) the only other heavy work on the host, a test run
+# for the #113 review, is confined to CPUs 8-19.
+#
+# Stop rules: the sweep stops before the next run if a run exits 3, times out or is
+# interrupted; if the tree is not clean; or if, after waiting up to 300 s, the
+# namespaces, a cluster-scoped Kueue or DRA object, the ResourceClaims, Kueue's
+# ConfigMap data or controller Deployment spec, the ReplicaSet and readiness of each
+# Kueue controller Pod, or the ReplicaSet of the Kueue lease holder differ from a
+# snapshot taken before the first run. After an E17 run it stops unless that run's
+# transcript says "Kueue configuration: restored" or "not changed by this run", and
+# after the dra-unified run that follows it unless that run is ok. A failed run that
+# leaves the cluster as found is a result and the sweep goes on.
+#
+# "Checked by the harness" means its RESULT line depends on it. "Read" means it is
+# judged by reading the transcript, because the harness does not test it.
+
+E4 scaling (3 runs), policy-engines (3 runs), ablation (1 run)
+  Run first, under `taskset -c 2-7` (P-cores of the Core Ultra 7 265), nothing else
+  from the sweep running. scaling: sizes 10,50,100,500,1000, 30 timed iterations after
+  3 warm-up. policy-engines: defaults (30 iterations, 3 warm-up). ablation: defaults.
+  Pass: none; these record. Each scaling and policy-engines transcript must read
+  "dra.cpu claims : 0 allocated (before timing)" and an opa line naming 1.23.3; one
+  that does not is recorded and not compared. The ablation harness times nothing and
+  prints no claims line.
+  Readings fixed in advance (read): in every scaling run, parse is the largest phase
+  for N >= 50 and the parse share rises with N; the OPA phase rises with N; in every
+  policy-engines run the OPA/baseline ratio falls as N rises. The ablation table
+  equals round 3's (detection 58 / 83 / 100 %, false positives 0 %). Reported: the
+  spread of each mean across the 3 runs, and every difference from round 3 (opa
+  1.15.1, rc) and from the Table V backing data, not forced to match.
+
+E1/E2 offline-checks
+  As in round-3.txt. Pass: RESULT: PASS. Reading: kubectl parity tests run, not
+  skipped, in all 8 pytest runs.
+
+E3 mcp-agent-demo
+  Pass: exit 0, which the script gives only if each of its five steps holds:
+  validate_plan reports OMP-004 and policy_allowed False for demo_gpu_no_fallback.yaml;
+  explain_policy denies it (denied True); explain_policy allows the prepared corrected
+  plan (denied False, no deny); compile_plan returns ok with at least one intent;
+  render_argo returns ok with at least one manifest. Earlier transcripts predate these
+  checks.
+
+argo-lint-unparseable, three runs: argo CLI v4.1.7, v4.0.8, v4.0.1 (PATH)
+  Pass, each: RESULT: PASS (the compiler's --argo-lint gate exits 1 with lint-failed
+  and publishes nothing), the "argo CLI" line naming that version. Reading (read):
+  case (b), the unparseable file beside a valid Workflow, exits 0 on all three, which
+  is what the CHANGELOG states for v4.0.1, v4.0.8 and v4.1.7; any other exit code on
+  any version makes that sentence wrong for that version.
+
+E14 server-dry-run
+  As in round-3.txt. Pass: RESULT: PASS, every rendered document accepted.
+
+E5 live-cluster, three runs
+  Pass: each PASS: 12 FAIL: 0, RESULT: PASS.
+
+E15 kueue-demo, E9 kueue-compiled-jobs
+  As in round-3.txt.
+
+E6 kueue-priority
+  Pass: RESULT: PASS, which the harness gives only if HIGH is admitted first in 5/5
+  races of the priority arm and LOW first in 5/5 of the control arm.
+
+kueue-missing-priority-class
+  As in round-3.txt (9 checks). What it shows: no Workload exists while the class is
+  missing, and one appears within 2 s (whole seconds) of the class. The harness
+  creates the Job suspended, so "stays suspended" only shows Kueue did not unsuspend it.
+
+argo-resource-claims
+  As in round-3.txt, with ARGO_V401; 6 checks, RESULT: PASS.
+
+E18 dra-drivers
+  Pass: RESULT: PASS with PASS 6: checks 1 and 2 as in round-1.txt, and check 3: a Pod
+  with image nvcr.io/nvidia/k8s/cuda-sample:vectoradd-cuda12.5.0-ubuntu22.04 (pinned by
+  digest sha256:7c7540bd...7d41) and a gpu.nvidia.com claim Succeeds, its log has a
+  whole "Test PASSED" line and no error line, and the claim is allocated on the device
+  check 1 names. This is the first check in any round that a kernel runs on the
+  allocated GPU; earlier rounds only ran nvidia-smi. One trial before writing this: a
+  one-off Pod with that image and claim on 2026-12-17 printed "Test PASSED" (kept
+  outside the repository). Checks 1 and 2 compared (read) with round 3.
+
+E7, E7b, E13
+  As in round-1.txt (E7) and round-2.txt (E7b, E13). Reading for E13 (read): every
+  watch gap between 1.00 and 1.05 s; the number within 1.0 s is reported. Round 3 had
+  1.008-1.009 s, 0 of 5 within 1.0 s, so "about 1 s" is what is claimed, not
+  "within 1 s".
+
+E11 argo-gpu-real, E10 argo-dra-fallback
+  As in round-2.txt.
+
+E10n argo-dra-fallback-native (new)
+  ARMS "free held", SHAPE native: render-argo --dra-fallback --argo-resource-claims.
+  Pass: RESULT: PASS, which needs, in each arm, the Workflow Succeeded with 3/3 Pod
+  nodes; in the free arm the claim on gpu.nvidia.com, PATH=GPU and nvidia-smi naming
+  the device; in the held arm the claim on dra.cpu consuming dra.cpu/cpu=1 and
+  PATH=CPU-FALLBACK; and in both, no podSpecPatch in the Workflow the API server
+  returns or in the step Pod's template, with the Pod's claim matching the template's
+  resourceClaims. This is the first run of that shape on the controller.
+
+E8 dra-unified
+  As in round-1.txt. The harness checks demo 3 for QuotaReserved=False with a message
+  about the alternative; the reason DRAResourcesUnresolved is read.
+
+E17 kueue-merged-mapping, three runs, each followed by dra-unified (owner approved
+2026-12-17)
+  Harness of the #113 merge commit: before any change it proves the controller image
+  pulls and that the running controller's "Configuration loaded" log entry shows the
+  live mappings; after the change and after the restore it checks that every
+  controller Pod belongs to the expected ReplicaSet, is Ready and holds the lease;
+  after the restore every controller container that is not the one recorded before the
+  change must show, in its "Configuration loaded" entry, the backed-up
+  deviceClassMappings; it polls ClusterQueue usage once a second while each probe Pod
+  runs. Pass, each run: the transcript ends "Kueue configuration: restored", and the
+  dra-unified run after it gives RESULT: PASS with demo 3 QuotaReserved=False. Probe
+  outcomes are results, not pass conditions. Readings fixed in advance:
+  - A (GPU free) and B (GPU held by a Pod outside Kueue): admitted, one charge on
+    dra.accelerator, the Pod on gpu.nvidia.com in A and on dra.cpu in B (checked by
+    the harness).
+  - B's usage: a reading of dra.accelerator=1 while the Pod is Running supports
+    "a merged mapping charges the fallback leg once and the ClusterQueue shows it".
+    Zero in every Running reading while the Workload is admitted and charged 1 means
+    the ClusterQueue does not show the charge for that leg, which is then the
+    finding; it is not explained away.
+  - Every run is reported with its transcript; none is dropped.
+
+Amendment 1 (written before run 30, committed at 2026-12-17T06:18:40Z)
+  Runs 1 to 29 finished at 14cccd9, all ok; the cluster snapshot equalled the
+  starting one. #113 merged as 5117f60. The E17 runs 30 to 35 run there, from a
+  clean worktree, with the same sweep script (sha256 d477dffda2ca0462) resuming at
+  run 30 against the starting snapshot. 5117f60 differs from 14cccd9 only in
+  scripts/explore_kueue_merged_mapping.sh, its stub and tests, the dra-unified
+  README, CHANGELOG, and the kueue-merged-mapping entry of scripts/run_experiments.py
+  (one input added); the dra-unified harness and its inputs are the same, so runs 31,
+  33 and 35 are the experiment run 29 was. Pass conditions unchanged.
+
+Amendment 2 (written before run 31, committed at 2026-12-17T06:23:22Z)
+  Run 30, E17 run 1, gave RESULT: PASS (PASS 9) and its transcript says "Kueue
+  configuration: restored"; the cluster snapshot then equalled the starting one. The
+  sweep stopped anyway, because its check for that line expected it at the start of
+  the line and the harness indents it by two spaces. The check now allows leading
+  space and still requires the whole line (sweep sha256 bf26af8497aadfd2). Run 30
+  stands; the sweep resumes at run 31 at 5117f60. Pass conditions unchanged.
+
+Amendment 3 (written before the E4 reruns, committed at 2026-12-17T07:01:44Z)
+  Runs 01 to 07 (E4) ran with a load average of 5.5 to 6.8 before timing: a test run
+  for the #113 review was confined to CPUs 8-19, but shared the machine's memory,
+  cache and power. Round 3's E4 ran at 0.4 to 0.8. E4 is therefore run again on a
+  quiet host, at the same commit 14cccd9 and with the same arguments, under
+  taskset -c 2-7: scaling three times, policy-engines three times, ablation once,
+  each through the runner, nothing else running. Pass condition and readings as for
+  E4 above; in addition each transcript's load average before timing should be under
+  1.5, and one that is not is reported as such. Runs 01 to 07 stay filed as what they
+  are, labelled with their load.

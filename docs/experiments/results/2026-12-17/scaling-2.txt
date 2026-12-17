@@ -1,0 +1,42 @@
+=== provenance ===
+  compiler commit: 14cccd9cf624f2ac1cf57a991df47e053df1c758
+  working tree   : clean
+  harness sha256 : c95c317dc86f156519483ec1f286b5bfd57042dcbbc6696c5b0324f7011e4bd8
+  interpreter    : /home/thc1006/.cache/smc-sweep4/wt/.venv/bin/python
+  compiler module: /home/thc1006/.cache/smc-sweep4/wt/src/orbital_mission_compiler/compiler.py
+  python         : 3.12.16
+=== environment ===
+  cpu            : Intel(R) Core(TM) Ultra 7 265
+  cpu count      : 20
+  platform       : Linux-7.0.0-44-generic-x86_64-with-glibc2.43
+  opa            : 1.23.3 (/home/thc1006/.cache/smc-tools/opa)
+  cpu affinity   : 2-7
+  cpu2 cpufreq   : governor performance, current 5099858 kHz
+  cpu3 cpufreq   : governor performance, current 5093198 kHz
+  cpu4 cpufreq   : governor performance, current 5100000 kHz
+  cpu5 cpufreq   : governor performance, current 5100000 kHz
+  cpu6 cpufreq   : governor performance, current 5099331 kHz
+  cpu7 cpufreq   : governor performance, current 5088729 kHz
+  load average   : 5.56 4.26 3.66 (before timing)
+  dra.cpu claims : 0 allocated (before timing)
+
+Scaling benchmark: sizes=[10, 50, 100, 500, 1000], iterations=30, warmup=3
+
+load average after timing: 5.61 4.40 3.72
+
+     N          parse (ms)         policy (ms)        compile (ms)           argo (ms)          kueue (ms)
+----------------------------------------------------------------------------------------------------------
+    10       3.89 +/- 0.08       7.78 +/- 0.37       0.11 +/- 0.01       0.13 +/- 0.00       0.09 +/- 0.00
+    50      19.00 +/- 1.14       9.83 +/- 0.49       0.40 +/- 0.02       0.51 +/- 0.01       0.39 +/- 0.01
+   100      38.48 +/- 1.90      11.77 +/- 0.47       0.77 +/- 0.02       0.98 +/- 0.01       0.74 +/- 0.01
+   500     207.84 +/- 5.57      27.36 +/- 1.22       4.02 +/- 0.23       5.00 +/- 0.21       3.68 +/- 0.09
+  1000    460.88 +/- 16.71      49.78 +/- 2.61       9.79 +/- 5.45      10.47 +/- 0.28       8.16 +/- 0.23
+
+Table V layout: render = argo + kueue; total = parse + OPA + compile + render
+| N events | Parse | OPA | Compile | Render | Total | parse share |
+|---:|---:|---:|---:|---:|---:|---:|
+| 10 | 3.9 +/- 0.1 | 7.8 +/- 0.4 | 0.1 +/- 0.0 | 0.2 +/- 0.0 | 12.0 +/- 0.4 | 32.4% |
+| 50 | 19.0 +/- 1.1 | 9.8 +/- 0.5 | 0.4 +/- 0.0 | 0.9 +/- 0.0 | 30.1 +/- 1.3 | 63.1% |
+| 100 | 38.5 +/- 1.9 | 11.8 +/- 0.5 | 0.8 +/- 0.0 | 1.7 +/- 0.0 | 52.7 +/- 1.9 | 73.0% |
+| 500 | 207.8 +/- 5.6 | 27.4 +/- 1.2 | 4.0 +/- 0.2 | 8.7 +/- 0.3 | 247.9 +/- 5.9 | 83.8% |
+| 1000 | 460.9 +/- 16.7 | 49.8 +/- 2.6 | 9.8 +/- 5.4 | 18.6 +/- 0.5 | 539.1 +/- 18.0 | 85.5% |

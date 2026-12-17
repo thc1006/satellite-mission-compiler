@@ -1,0 +1,59 @@
+=== run r17974859812049957 ===
+  namespace=argo-claims-r17974859812049957
+  compiler commit: 14cccd9cf624f2ac1cf57a991df47e053df1c758
+  working tree   : clean
+  harness sha256 : d17d18a475e5fa64b1c2209b2bd48a2ef8bcb3dc22145430b10cb8aeb3698293
+  inputs sha256  : d11a99c7b5a6eedfb2bba001ccf545b38d5a77a8a68a9c21d9ae17225d05c9e4
+  harness inputs : sample_gpu_cpu_fallback.yaml experiment_env.py 
+  interpreter    : /home/thc1006/.cache/smc-sweep4/wt/.venv/bin/python
+  compiler module: /home/thc1006/.cache/smc-sweep4/wt/src/orbital_mission_compiler/compiler.py
+=== environment ===
+  kubectl client : v1.38.0
+  kube-apiserver : v1.38.0
+  nodes          : thc-ubuntu=v1.38.0, containerd://2.4.3, kernel 7.0.0-44-generic, Ubuntu 26.04.1 LTS, cpu 20
+  scope          : one node, one GPU, one NUMA node
+  runc           : /usr/local/libexec/runc/v1.6.0/runc: runc version 1.6.0
+  kueue image    : registry.k8s.io/kueue/kueue:v0.21.1
+  kueue args     : --config=/controller_manager_config.yaml --zap-log-level=2
+  kueue deviceClassMappings: dra.gpu.nvidia.com=gpu.nvidia.com dra.cpu=dra.cpu
+  argo controller: argo-server=quay.io/argoproj/argocli:v4.1.7 workflow-controller=quay.io/argoproj/workflow-controller:v4.1.7
+  gpu DRA driver : registry.k8s.io/dra-driver-nvidia/dra-driver-nvidia-gpu:v0.5.1, chart dra-driver-nvidia-gpu-0.5.1, values {"gpuResourcesEnabledOverride":true,"resources":{"computeDomains":{"enabled":false}}}
+  cpu DRA driver : registry.k8s.io/dra-driver-cpu/dra-driver-cpu:v0.3.1, chart dra-driver-cpu-0.3.1, values {"driverConfig":{"reservedCPUs":"18-19"}}
+  devices        : dra.cpu:cpudevnuma000 gpu.nvidia.com:gpu-0
+  GPU driver     : NVIDIA RTX PRO 2000 Blackwell, GPU-6f688ee8-c24c-1c16-8021-41bc8da67148, 595.112.07, 180 MHz, 3090 MHz, 405 MHz, 10251 MHz
+  opa            : 1.23.3 (/home/thc1006/.cache/smc-tools/opa)
+  argo CLI       : argo: v4.1.7 (/home/thc1006/.cache/smc-tools/argo)
+  argo v4.0.1 CLI: argo: v4.0.1 (/home/thc1006/.cache/smc-tools/argo-v4.0.1/argo)
+  workflows CRD template resourceClaims: True
+
+=== preconditions ===
+
+=== argo: v4.1.7 lint --offline, podSpecPatch: exit 0 ===
+  | ✔ no linting errors found!
+PASS: argo: v4.1.7: the podSpecPatch bundle lints clean
+=== argo: v4.1.7 lint --offline, native: exit 0 ===
+  | ✔ no linting errors found!
+PASS: argo: v4.1.7: the native bundle lints clean
+=== argo: v4.0.1 lint --offline, podSpecPatch: exit 0 ===
+  | ✔ no linting errors found!
+PASS: argo: v4.0.1: the podSpecPatch bundle lints clean
+=== argo: v4.0.1 lint --offline, native: exit 1 ===
+  | native/mission-beta-wildfire-detection-2026-04-16t09-15-00z.yaml:
+  |    ✖ in "mission-beta-wildfire-detection-2026-04-16t09-15-00z" (Workflow): strict decoding error: unknown field "spec.templates[2].resourceClaims"
+  | 
+  | ✖ 1 linting errors found!
+PASS: argo: v4.0.1: rejects the native bundle's resourceClaims as an unknown field
+
+=== server dry run ===
+  podSpecPatch: kubectl create --dry-run=server --validate=strict exit 0
+    sent: container claims [{'name': 'compute'}], resourceClaims None, podSpecPatch 'resourceClaims:\n- name: compute\n  resourceClaimTemplateName: mission-beta-wildfire-detection-2026-04-16t09-15-00z-99e5c7fd\n'
+    returned: container claims [{'name': 'compute'}], resourceClaims None, podSpecPatch 'resourceClaims:\n- name: compute\n  resourceClaimTemplateName: mission-beta-wildfire-detection-2026-04-16t09-15-00z-99e5c7fd\n'
+PASS: podSpecPatch: the server accepted both documents and kept the claim as sent
+  native: kubectl create --dry-run=server --validate=strict exit 0
+    sent: container claims [{'name': 'compute'}], resourceClaims [{'name': 'compute', 'resourceClaimTemplateName': 'mission-beta-wildfire-detection-2026-04-16t09-15-00z-99e5c7fd'}], podSpecPatch None
+    returned: container claims [{'name': 'compute'}], resourceClaims [{'name': 'compute', 'resourceClaimTemplateName': 'mission-beta-wildfire-detection-2026-04-16t09-15-00z-99e5c7fd'}], podSpecPatch None
+PASS: native: the server accepted both documents and kept the claim as sent
+  cleanup: namespace/argo-claims-r17974859812049957 is gone
+
+PASS: 6  FAIL: 0
+RESULT: PASS

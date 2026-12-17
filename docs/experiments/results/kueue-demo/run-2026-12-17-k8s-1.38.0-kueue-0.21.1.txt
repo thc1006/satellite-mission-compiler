@@ -1,0 +1,90 @@
+=== run ===
+  namespace=orbital-demo
+  compiler commit: 14cccd9cf624f2ac1cf57a991df47e053df1c758
+  working tree   : clean
+  harness sha256 : 9c8775e12304ca768bd3566a766f1fd6a35d1b82034899b1ff85998070a3975e
+  inputs sha256  : 8a4b3eb77eacbed11be4daf784aed9a2d48b5fad158313784b734532e4e8d7e2
+  harness inputs : 00-namespace.yaml 01-resourceflavor-default.yaml 02-resourceflavor-gpu.yaml 03-clusterqueue.yaml 04-localqueue.yaml 00-workflow-executor-rbac.yaml 05-sample-job-cpu.yaml 06-sample-job-gpu.yaml kueue_demo_apply.sh kueue_integration_smoke.sh sample_gpu_cpu_fallback.yaml experiment_env.py 
+  interpreter    : /home/thc1006/.cache/smc-sweep4/wt/.venv/bin/python
+  compiler module: /home/thc1006/.cache/smc-sweep4/wt/src/orbital_mission_compiler/compiler.py
+=== environment ===
+  kubectl client : v1.38.0
+  kube-apiserver : v1.38.0
+  nodes          : thc-ubuntu=v1.38.0, containerd://2.4.3, kernel 7.0.0-44-generic, Ubuntu 26.04.1 LTS, cpu 20
+  scope          : one node, one GPU, one NUMA node
+  runc           : /usr/local/libexec/runc/v1.6.0/runc: runc version 1.6.0
+  kueue image    : registry.k8s.io/kueue/kueue:v0.21.1
+  kueue args     : --config=/controller_manager_config.yaml --zap-log-level=2
+  kueue deviceClassMappings: dra.gpu.nvidia.com=gpu.nvidia.com dra.cpu=dra.cpu
+  argo controller: argo-server=quay.io/argoproj/argocli:v4.1.7 workflow-controller=quay.io/argoproj/workflow-controller:v4.1.7
+  gpu DRA driver : registry.k8s.io/dra-driver-nvidia/dra-driver-nvidia-gpu:v0.5.1, chart dra-driver-nvidia-gpu-0.5.1, values {"gpuResourcesEnabledOverride":true,"resources":{"computeDomains":{"enabled":false}}}
+  cpu DRA driver : registry.k8s.io/dra-driver-cpu/dra-driver-cpu:v0.3.1, chart dra-driver-cpu-0.3.1, values {"driverConfig":{"reservedCPUs":"18-19"}}
+  devices        : dra.cpu:cpudevnuma000 gpu.nvidia.com:gpu-0
+  GPU driver     : NVIDIA RTX PRO 2000 Blackwell, GPU-6f688ee8-c24c-1c16-8021-41bc8da67148, 595.112.07, 180 MHz, 3090 MHz, 405 MHz, 10251 MHz
+  opa            : 1.23.3 (/home/thc1006/.cache/smc-tools/opa)
+
+=== preconditions ===
+  gpu.nvidia.com claims already allocated: 0
+  dra.cpu claims already allocated: 0
+  kueue_integration_smoke.sh finds its Workload by job UID
+
+=== kueue_demo_apply.sh ===
+  present before, same as its manifest, without kubectl apply's annotation: namespace/orbital-demo
+  present before, same as its manifest, without kubectl apply's annotation: resourceflavor/default-flavor
+  present before, same as its manifest, without kubectl apply's annotation: resourceflavor/gpu-flavor
+  present before, same as its manifest: clusterqueue/orbital-demo-cq
+  present before, same as its manifest, without kubectl apply's annotation: localqueue/orbital-demo-local
+  present before, same as its manifest, without kubectl apply's annotation: serviceaccount/orbital-workflow-runner
+  present before, same as its manifest, without kubectl apply's annotation: role/argo-workflow-executor
+  present before, same as its manifest, without kubectl apply's annotation: rolebinding/argo-workflow-executor-runner
+  | Warning: resource namespaces/orbital-demo is missing the kubectl.kubernetes.io/last-applied-configuration annotation which is required by kubectl apply. kubectl apply should only be used on resources created declaratively by either kubectl create --save-config or kubectl apply. The missing annotation will be patched automatically.
+  | namespace/orbital-demo configured
+  | Warning: resource resourceflavors/default-flavor is missing the kubectl.kubernetes.io/last-applied-configuration annotation which is required by kubectl apply. kubectl apply should only be used on resources created declaratively by either kubectl create --save-config or kubectl apply. The missing annotation will be patched automatically.
+  | resourceflavor.kueue.x-k8s.io/default-flavor configured
+  | Warning: resource resourceflavors/gpu-flavor is missing the kubectl.kubernetes.io/last-applied-configuration annotation which is required by kubectl apply. kubectl apply should only be used on resources created declaratively by either kubectl create --save-config or kubectl apply. The missing annotation will be patched automatically.
+  | resourceflavor.kueue.x-k8s.io/gpu-flavor configured
+  | clusterqueue.kueue.x-k8s.io/orbital-demo-cq unchanged
+  | Warning: resource localqueues/orbital-demo-local is missing the kubectl.kubernetes.io/last-applied-configuration annotation which is required by kubectl apply. kubectl apply should only be used on resources created declaratively by either kubectl create --save-config or kubectl apply. The missing annotation will be patched automatically.
+  | localqueue.kueue.x-k8s.io/orbital-demo-local configured
+  | Warning: resource serviceaccounts/orbital-workflow-runner is missing the kubectl.kubernetes.io/last-applied-configuration annotation which is required by kubectl apply. kubectl apply should only be used on resources created declaratively by either kubectl create --save-config or kubectl apply. The missing annotation will be patched automatically.
+  | serviceaccount/orbital-workflow-runner configured
+  | Warning: resource roles/argo-workflow-executor is missing the kubectl.kubernetes.io/last-applied-configuration annotation which is required by kubectl apply. kubectl apply should only be used on resources created declaratively by either kubectl create --save-config or kubectl apply. The missing annotation will be patched automatically.
+  | role.rbac.authorization.k8s.io/argo-workflow-executor configured
+  | Warning: resource rolebindings/argo-workflow-executor-runner is missing the kubectl.kubernetes.io/last-applied-configuration annotation which is required by kubectl apply. kubectl apply should only be used on resources created declaratively by either kubectl create --save-config or kubectl apply. The missing annotation will be patched automatically.
+  | rolebinding.rbac.authorization.k8s.io/argo-workflow-executor-runner configured
+  | Applied demo Kueue queue objects.
+  | Applied Argo executor RBAC for orbital-demo/orbital-workflow-runner service account.
+  | Optional: kubectl create -f manifests/k8s/kueue/05-sample-job-cpu.yaml
+  | Optional: kubectl create -f manifests/k8s/kueue/06-sample-job-gpu.yaml
+PASS: kueue_demo_apply.sh exited 0; created: 
+=== kueue_integration_smoke.sh (default plan) ===
+  | [smoke] Rendering Kueue Job from configs/mission_plans/sample_gpu_cpu_fallback.yaml ...
+  | warning: the Kueue Job is a standalone workload that runs one container, so 2 step(s) across 1 service(s) are not in it. It demonstrates Kueue admission for the primary step; it does not admit or gate the Argo Workflow, which is what runs the full sequence -- applying both artifacts runs that step twice. See 'step_projection'.
+  | {"status": "projected", "files": ["out/kueue-smoke/mission-beta-wildfire-detection-2026-04-16t09-15-00z-kueue.yaml"], "apply": [], "create": ["out/kueue-smoke/mission-beta-wildfire-detection-2026-04-16t09-15-00z-kueue.yaml"], "deploy": "Deploy this output with 'kubectl create -f <dir>': the Job uses generateName, so 'kubectl apply' cannot create it -- and applies everything else anyway, leaving the priority classes and claim templates on the cluster without the workload. To redeploy, apply the named documents (listed under 'apply') and create the Job (listed under 'create'), since create is not idempotent.", "complete_service": false, "step_projection": [{"service_id": "wildfire-detection", "executed_step": "detect-wildfire", "steps_not_in_job": ["preprocess", "postprocess"]}]}
+  | [smoke] Job file: out/kueue-smoke/mission-beta-wildfire-detection-2026-04-16t09-15-00z-kueue.yaml
+  | [smoke] Applying claim template(s) ...
+  | resourceclaimtemplate.resource.k8s.io/mission-beta-wildfire-detection-2026-04-16t09-15-00z-gpu-claim created
+  | [smoke] Submitting Job to cluster ...
+  | [smoke] Created Job: mission-beta-wildfire-detection-2026-04-16t09-15-00z-j6zt7
+  | [smoke] Waiting for Kueue admission (up to 60s) ...
+  | [smoke] Workload job-mission-beta-wildfire-detection-2026-04-16t09-15-00z-j6zt7-5126f admitted.
+  | [smoke] Waiting for Job completion (up to 120s) ...
+  | [smoke] Job mission-beta-wildfire-detection-2026-04-16t09-15-00z-j6zt7 did not complete within 120s.
+  | [smoke] Kueue integration smoke test passed.
+  | [smoke] Cleaning up Job mission-beta-wildfire-detection-2026-04-16t09-15-00z-j6zt7 ...
+PASS: kueue_integration_smoke.sh exited 0 with its Workload admitted
+=== 05-sample-job-cpu ===
+  orbital-demo-cpu-jtht5: Admitted=True {"cpu":"1","memory":"256Mi"}
+  Job Complete; Pod orbital-demo-cpu-jtht5-24fkd: Succeeded 
+  log: cpu-workload 
+PASS: 05-sample-job-cpu: admitted, charged cpu=1, Complete
+=== 06-sample-job-gpu ===
+  orbital-demo-gpu-t5tkk: Admitted=True {"cpu":"1","dra.gpu.nvidia.com":"1","memory":"256Mi"}
+  Job Complete; Pod orbital-demo-gpu-t5tkk-bzkxv: Succeeded {"requestMappings":[{"containerName":"gpu-job","requestName":"container-0-request-2","resourceName":"nvidia.com/gpu"}],"resourceClaimName":"orbital-demo-gpu-t5tkk-bzkxv-extended-resources-982bs"}
+  log: gpu-workload 
+PASS: 06-sample-job-gpu: admitted, charged dra.gpu.nvidia.com=1 (Job Complete)
+  cleanup: deleted job/orbital-demo-cpu-jtht5 job/orbital-demo-gpu-t5tkk  
+  cleanup: removed kubectl apply's annotation from namespace/orbital-demo resourceflavor/default-flavor resourceflavor/gpu-flavor localqueue/orbital-demo-local serviceaccount/orbital-workflow-runner role/argo-workflow-executor rolebinding/argo-workflow-executor-runner 
+
+PASS: 4  FAIL: 0
+RESULT: PASS

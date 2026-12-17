@@ -1,0 +1,242 @@
+=== run ===
+  compiler commit: 14cccd9cf624f2ac1cf57a991df47e053df1c758
+  working tree   : clean
+  harness sha256 : f40896f61da6665dab4f435de500bd09fbab6c3423ea644f95279274a9cdc52a
+  inputs sha256  : 5d7c3fd1e211dbdbc6d2c4c93bdce759d9fd4e2b30f53592d6ddc112ba6e2b3f
+  harness inputs : Makefile demo_phase2.sh render_demo_samples.sh opa_smoke.sh argo_smoke.sh pyproject.toml uv.lock demo_gpu_fallback_fixed.yaml demo_gpu_no_fallback.yaml sample_download_only.yaml sample_fpga_signal.yaml sample_gpu_cpu_fallback.yaml sample_high_priority_gpu.yaml sample_maritime_surveillance.yaml sample_minimal_cpu.yaml sample_multi_instrument.yaml sample_multi_orbit.yaml sample_ocean_land_mixed.yaml sample_orchide_format.yaml sample_parallel_services.yaml validation_gpu_real.yaml validation_live_cluster.yaml mission_plan.rego 
+  interpreter    : /home/thc1006/.cache/smc-sweep4/wt/.venv/bin/python
+  compiler module: /home/thc1006/.cache/smc-sweep4/wt/src/orbital_mission_compiler/compiler.py
+=== environment ===
+  uv             : uv 0.13.17 (x86_64-unknown-linux-gnu)
+  opa            : 1.23.3 (/home/thc1006/.cache/smc-tools/opa)
+  argo CLI       : argo: v4.1.7 (/home/thc1006/.cache/smc-tools/argo)
+  make           : GNU Make 4.4.1
+  kubectl client : v1.38.0
+  platform       : Linux 7.0.0-44-generic x86_64
+  python 3.12    : /home/thc1006/.local/share/uv/python/cpython-3.12-linux-x86_64-gnu/bin/python3.12 (3.12.16)
+  python 3.13    : /home/thc1006/.local/share/uv/python/cpython-3.13-linux-x86_64-gnu/bin/python3.13 (3.13.18)
+  python 3.14    : /home/thc1006/.local/share/uv/python/cpython-3.14-linux-x86_64-gnu/bin/python3.14 (3.14.10)
+  python 3.15    : /home/thc1006/.local/share/uv/python/cpython-3.15-linux-x86_64-gnu/bin/python3.15 (3.15.2)
+
+=== preconditions ===
+
+=== python 3.12: uv sync --locked into .venv-3.12 ===
+  umask 0002
+  | ........................................................................ [ 99%]
+  | ....                                                                     [100%]
+  | 1297 passed, 3 skipped in 98.44s (0:01:38)
+  skipped: tests/test_docker.py::test_docker_cli_help (docker daemon not available)
+  skipped: tests/test_docker.py::test_docker_import_works (docker daemon not available)
+  skipped: tests/test_docker.py::test_docker_verify (docker daemon not available)
+PASS: python 3.12, umask 0002: pytest exit 0; 1297 passed, 3 skipped; kubectl parity: 24 ran, 0 skipped
+  umask 0022
+  | ........................................................................ [ 99%]
+  | ....                                                                     [100%]
+  | 1297 passed, 3 skipped in 97.08s (0:01:37)
+  skipped: tests/test_docker.py::test_docker_cli_help (docker daemon not available)
+  skipped: tests/test_docker.py::test_docker_import_works (docker daemon not available)
+  skipped: tests/test_docker.py::test_docker_verify (docker daemon not available)
+PASS: python 3.12, umask 0022: pytest exit 0; 1297 passed, 3 skipped; kubectl parity: 24 ran, 0 skipped
+=== python 3.13: uv sync --locked into .venv-3.13 ===
+  umask 0002
+  | ........................................................................ [ 99%]
+  | ....                                                                     [100%]
+  | 1297 passed, 3 skipped in 101.18s (0:01:41)
+  skipped: tests/test_docker.py::test_docker_cli_help (docker daemon not available)
+  skipped: tests/test_docker.py::test_docker_import_works (docker daemon not available)
+  skipped: tests/test_docker.py::test_docker_verify (docker daemon not available)
+PASS: python 3.13, umask 0002: pytest exit 0; 1297 passed, 3 skipped; kubectl parity: 24 ran, 0 skipped
+  umask 0022
+  | ........................................................................ [ 99%]
+  | ....                                                                     [100%]
+  | 1297 passed, 3 skipped in 100.12s (0:01:40)
+  skipped: tests/test_docker.py::test_docker_cli_help (docker daemon not available)
+  skipped: tests/test_docker.py::test_docker_import_works (docker daemon not available)
+  skipped: tests/test_docker.py::test_docker_verify (docker daemon not available)
+PASS: python 3.13, umask 0022: pytest exit 0; 1297 passed, 3 skipped; kubectl parity: 24 ran, 0 skipped
+=== python 3.14: uv sync --locked into .venv-3.14 ===
+  umask 0002
+  | ........................................................................ [ 99%]
+  | ....                                                                     [100%]
+  | 1297 passed, 3 skipped in 104.26s (0:01:44)
+  skipped: tests/test_docker.py::test_docker_cli_help (docker daemon not available)
+  skipped: tests/test_docker.py::test_docker_import_works (docker daemon not available)
+  skipped: tests/test_docker.py::test_docker_verify (docker daemon not available)
+PASS: python 3.14, umask 0002: pytest exit 0; 1297 passed, 3 skipped; kubectl parity: 24 ran, 0 skipped
+  umask 0022
+  | ........................................................................ [ 99%]
+  | ....                                                                     [100%]
+  | 1297 passed, 3 skipped in 102.86s (0:01:42)
+  skipped: tests/test_docker.py::test_docker_cli_help (docker daemon not available)
+  skipped: tests/test_docker.py::test_docker_import_works (docker daemon not available)
+  skipped: tests/test_docker.py::test_docker_verify (docker daemon not available)
+PASS: python 3.14, umask 0022: pytest exit 0; 1297 passed, 3 skipped; kubectl parity: 24 ran, 0 skipped
+=== python 3.15: uv sync --locked into .venv-3.15 ===
+  umask 0002
+  | ........................................................................ [ 99%]
+  | ....                                                                     [100%]
+  | 1297 passed, 3 skipped in 100.46s (0:01:40)
+  skipped: tests/test_docker.py::test_docker_cli_help (docker daemon not available)
+  skipped: tests/test_docker.py::test_docker_import_works (docker daemon not available)
+  skipped: tests/test_docker.py::test_docker_verify (docker daemon not available)
+PASS: python 3.15, umask 0002: pytest exit 0; 1297 passed, 3 skipped; kubectl parity: 24 ran, 0 skipped
+  umask 0022
+  | ........................................................................ [ 99%]
+  | ....                                                                     [100%]
+  | 1297 passed, 3 skipped in 96.34s (0:01:36)
+  skipped: tests/test_docker.py::test_docker_cli_help (docker daemon not available)
+  skipped: tests/test_docker.py::test_docker_import_works (docker daemon not available)
+  skipped: tests/test_docker.py::test_docker_verify (docker daemon not available)
+PASS: python 3.15, umask 0022: pytest exit 0; 1297 passed, 3 skipped; kubectl parity: 24 ran, 0 skipped
+
+=== make demo-phase2 ===
+  | make: Entering directory '/home/thc1006/.cache/smc-sweep4/wt'
+  | bash scripts/demo_phase2.sh
+  | {
+  |   "status": "ok",
+  |   "files": [
+  |     "out/rendered/maritime/mission-alpha-maritime-surveillance-2026-04-15t10-30-00z.yaml"
+  |   ]
+  | }
+  | {
+  |   "status": "ok",
+  |   "files": [
+  |     "out/rendered/fallback/mission-beta-wildfire-detection-2026-04-16t09-15-00z.yaml"
+  |   ]
+  | }
+  | out/rendered/fallback/mission-beta-wildfire-detection-2026-04-16t09-15-00z.yaml
+  | out/rendered/maritime/mission-alpha-maritime-surveillance-2026-04-15t10-30-00z.yaml
+  | {
+  |   "status": "ok",
+  |   "files": [
+  |     "out/argo-smoke/mission-beta-wildfire-detection-2026-04-16t09-15-00z.yaml"
+  |   ]
+  | }
+  | Python manifest sanity check passed.
+  | Running official Argo lint (offline, client-side static check)
+  | ✔ no linting errors found!
+  | Running OPA policy evaluation against configs/mission_plans/sample_gpu_cpu_fallback.yaml
+  | {
+  |   "_rule_meta": {
+  |     "1": {
+  |       "provenance": "A",
+  |       "severity": "T1"
+  |     },
+  |     "10": {
+  |       "provenance": "D",
+  |       "severity": "T4"
+  |     },
+  |     "2": {
+  |       "provenance": "A",
+  |       "severity": "T1"
+  |     },
+  |     "3": {
+  |       "provenance": "D",
+  |       "severity": "T4"
+  |     },
+  |     "4": {
+  |       "provenance": "A",
+  |       "severity": "T2"
+  |     },
+  |     "5": {
+  |       "provenance": "A",
+  |       "severity": "T4"
+  |     },
+  |     "6": {
+  |       "provenance": "A",
+  |       "severity": "T2"
+  |     },
+  |     "7": {
+  |       "provenance": "D",
+  |       "severity": "T3"
+  |     },
+  |     "8": {
+  |       "provenance": "D",
+  |       "severity": "T3"
+  |     },
+  |     "9": {
+  |       "provenance": "A",
+  |       "severity": "T4"
+  |     }
+  |   },
+  |   "allow": true,
+  |   "deny": [],
+  |   "valid_landscape_types": [
+  |     "land",
+  |     "ocean"
+  |   ],
+  |   "violations": []
+  | }
+  | Gating on policy decision (the deny set must be empty) ...
+  | POLICY PASS: no deny rules fired for configs/mission_plans/sample_gpu_cpu_fallback.yaml
+  | Phase-2 local demo completed.
+  | If you have a live cluster, you can additionally run: bash scripts/kueue_demo_apply.sh
+  | make: Leaving directory '/home/thc1006/.cache/smc-sweep4/wt'
+PASS: make demo-phase2: exit 0
+=== make render-samples ===
+  | make: Entering directory '/home/thc1006/.cache/smc-sweep4/wt'
+  | bash scripts/render_demo_samples.sh
+  | {
+  |   "status": "ok",
+  |   "files": [
+  |     "out/rendered/maritime/mission-alpha-maritime-surveillance-2026-04-15t10-30-00z.yaml"
+  |   ]
+  | }
+  | {
+  |   "status": "ok",
+  |   "files": [
+  |     "out/rendered/fallback/mission-beta-wildfire-detection-2026-04-16t09-15-00z.yaml"
+  |   ]
+  | }
+  | out/rendered/fallback/mission-beta-wildfire-detection-2026-04-16t09-15-00z.yaml
+  | out/rendered/maritime/mission-alpha-maritime-surveillance-2026-04-15t10-30-00z.yaml
+  | make: Leaving directory '/home/thc1006/.cache/smc-sweep4/wt'
+PASS: make render-samples: exit 0
+=== make compile-sample ===
+  | make: Entering directory '/home/thc1006/.cache/smc-sweep4/wt'
+  | /home/thc1006/.cache/smc-sweep4/wt/.venv/bin/python -m orbital_mission_compiler.cli compile 		--input configs/mission_plans/sample_maritime_surveillance.yaml 		--output out/sample_workflow.yaml
+  | {
+  |   "status": "ok",
+  |   "workflows": 1
+  | }
+  | make: Leaving directory '/home/thc1006/.cache/smc-sweep4/wt'
+PASS: make compile-sample: exit 0
+
+=== OPA smoke, every plan (demo_gpu_no_fallback must be denied for OMP-004 alone) ===
+PASS: opa_smoke demo_gpu_fallback_fixed: exit 0, allowed
+PASS: opa_smoke demo_gpu_no_fallback: exit 1, denied for OMP-004
+PASS: opa_smoke sample_download_only: exit 0, allowed
+PASS: opa_smoke sample_fpga_signal: exit 0, allowed
+PASS: opa_smoke sample_gpu_cpu_fallback: exit 0, allowed
+PASS: opa_smoke sample_high_priority_gpu: exit 0, allowed
+PASS: opa_smoke sample_maritime_surveillance: exit 0, allowed
+PASS: opa_smoke sample_minimal_cpu: exit 0, allowed
+PASS: opa_smoke sample_multi_instrument: exit 0, allowed
+PASS: opa_smoke sample_multi_orbit: exit 0, allowed
+PASS: opa_smoke sample_ocean_land_mixed: exit 0, allowed
+PASS: opa_smoke sample_orchide_format: exit 0, allowed
+PASS: opa_smoke sample_parallel_services: exit 0, allowed
+PASS: opa_smoke validation_gpu_real: exit 0, allowed
+PASS: opa_smoke validation_live_cluster: exit 0, allowed
+
+=== Argo smoke, every plan, argo lint required ===
+PASS: argo_smoke demo_gpu_fallback_fixed: exit 0, argo lint clean
+PASS: argo_smoke demo_gpu_no_fallback: exit 1, render denied for OMP-004
+PASS: argo_smoke sample_download_only: exit 0, argo lint clean
+PASS: argo_smoke sample_fpga_signal: exit 0, argo lint clean
+PASS: argo_smoke sample_gpu_cpu_fallback: exit 0, argo lint clean
+PASS: argo_smoke sample_high_priority_gpu: exit 0, argo lint clean
+PASS: argo_smoke sample_maritime_surveillance: exit 0, argo lint clean
+PASS: argo_smoke sample_minimal_cpu: exit 0, argo lint clean
+PASS: argo_smoke sample_multi_instrument: exit 0, argo lint clean
+PASS: argo_smoke sample_multi_orbit: exit 0, argo lint clean
+PASS: argo_smoke sample_ocean_land_mixed: exit 0, argo lint clean
+PASS: argo_smoke sample_orchide_format: exit 0, argo lint clean
+PASS: argo_smoke sample_parallel_services: exit 0, argo lint clean
+PASS: argo_smoke validation_gpu_real: exit 0, argo lint clean
+PASS: argo_smoke validation_live_cluster: exit 0, argo lint clean
+
+PASS: git status --porcelain is what it was before the run
+
+PASS: 42  FAIL: 0
+RESULT: PASS
