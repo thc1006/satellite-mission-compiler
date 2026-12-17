@@ -132,8 +132,8 @@ them.
   identity, so `<<: [*a, *b]` would take a's `p` but b's `priority`; the plan
   loader resolves merge keys itself and loads plans as 6.0.2 did.
 - `scripts/bootstrap_local.sh` and `scripts/run_eval.sh` are removed. The first
-  made a venv, ran `pip install -e ".[dev]"` and `scripts/verify.py`; the README's
-  install step replaces it. The second ran what `make eval` runs.
+  made a venv, ran `pip install -e ".[dev]"` and `scripts/verify.py`; the
+  README's install step replaces it. The second ran what `make eval` runs.
 - `install_argo.sh` installs Argo Workflows v4.1.7 and `install_kueue.sh` Kueue
   v0.21.1; both wait until the controller is available. They were v4.0.1 and
   v0.17.0. Neither has been run on the dev host.
@@ -594,13 +594,19 @@ them.
   claim in the README, the threat model's T7 and T9 rows, and the golden case
   count.
 - New: the MCP server's environment variables and start command
-  (`docs/10_agents_and_mcp.md`), and a README table of the output-directory and
-  lock flags. There is no console script; the CLI runs as
+  (`docs/10_agents_and_mcp.md`), and a table of the output-directory and lock
+  flags in `docs/cli.md`. There is no console script; the CLI runs as
   `python -m orbital_mission_compiler.cli`.
 - `docker-compose.yml` is removed. Its compiler service exited 2, because the
   image has no opa binary, and the compiler never called its OPA server.
 - The April 2026 planning notes (docs/02, 05, 06 and 14_strategic_analysis)
-  moved to `docs/archive/`.
+  moved to `docs/archive/`. `docs/transcript_grounding.md`, a one-line pointer
+  to `docs/00_transcript_grounding.md`, and the unreferenced
+  `docs/experiments/2026-07-16-arxiv-v2-dev-plan.md` are removed.
+- 31 files under `.claude/` (7 agents, 7 commands and 8 skills) were
+  unmodified copies of MIT-licensed files from wshobson/agents without the
+  license notice. They are
+  no longer tracked; `.gitignore` keeps existing local copies out of commits.
 - The traceability summary in docs/14_traceability_matrix.md counted 11 enum
   values and 3 author-imposed resource hints; there are 10 and 4. Its totals
   are now 57 items, 41 (72%) from ORCHIDE and 16 (28%) author-imposed.
