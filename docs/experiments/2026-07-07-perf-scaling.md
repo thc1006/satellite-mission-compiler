@@ -7,13 +7,14 @@ transcript is [`results/scaling.txt`](results/scaling.txt), which records the co
 the harness digest, the interpreter, the copy of the compiler that ran and the CPU it
 measured on -- the header above is a hand-written claim about the same things, and a
 reader cannot tell whether the two agree without it.
+**Rerun:** 2026-12-17 on an Intel Core Ultra 7 265: [`results/2026-12-17/scaling-4.txt`](results/2026-12-17/scaling-4.txt) to `-6.txt`, compared in [`results/2026-12-17/e4-comparison.md`](results/2026-12-17/e4-comparison.md).
 
 **Iterations:** 30 per plan size.
 **Note on the host:** this box also runs the single-node kubeadm cluster used in
 §V-D/§V-E, so the sub-100 ms `compile`/`render` phases carry background-load
 jitter (large relative std); the heavy `parse`/`total` figures average it out.
-This supersedes the older 10-iteration `paper/experiment-benchmark.txt` (April,
-pre-YAML-parse-fix), which is not comparable: `benchmark_scaling.py::_time_parse`
+This supersedes an older 10-iteration benchmark file (April, pre-YAML-parse-fix,
+not in this repository), which is not comparable: `benchmark_scaling.py::_time_parse`
 now measures the real `yaml.safe_load` + `model_validate` path (see that file).
 
 ## Exact measurement (reproduces Table V)
@@ -48,7 +49,7 @@ for n in [10, 50, 100, 500, 1000]:
           f"parse_share={statistics.mean(P)/statistics.mean(T)*100:.1f}%")
 ```
 
-Run with `PATH="$PWD/.venv-verify/bin:$PATH" .venv-verify/bin/python <this-snippet>`
+Run with `PATH="$PWD/.venv/bin:$PATH" .venv/bin/python <this-snippet>`
 (requires the opa CLI on PATH).
 
 `scripts/benchmark_scaling.py --iterations 30` also prints this table.
@@ -85,7 +86,7 @@ read from the machine, and `scripts/run_experiments.py` files its transcript onl
 when all of those are present. The result lives at
 [`results/scaling.txt`](results/scaling.txt).
 
-Reading the current transcript against the frozen table above (same host, same 30
+Reading the 18199762 transcript against the frozen table above (same host, same 30
 iterations; `Render` above is `argo + kueue`, reported separately in the transcript):
 
 - **Parse is unchanged** -- 1305 ms against 1323 at N=1000, 123 against 127 at N=100.

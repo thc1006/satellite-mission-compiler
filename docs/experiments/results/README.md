@@ -1,6 +1,6 @@
 # Experiment results
 
-`scripts/run_experiments.py` wrote every transcript in the first three tables below. Each starts with the commit, a clean-tree check, the sha256 of the harness and its inputs, and the versions the run read from the cluster or the host. Results the cluster harnesses keep next to their manifests, under `manifests/k8s/kueue/*/results/`, are listed here too.
+`scripts/run_experiments.py` wrote every transcript in the tables of rounds 1 to 4 below. Each starts with the commit, a clean-tree check, the sha256 of the harness and its inputs, and the versions the run read from the cluster or the host. Results the cluster harnesses keep next to their manifests, under `manifests/k8s/kueue/*/results/`, are listed here too.
 
 Each of those transcripts has a pass condition written before its run, in [`pass-conditions/round-1.txt`](pass-conditions/round-1.txt) (2026-12-12), [`round-2.txt`](pass-conditions/round-2.txt) (2026-12-13, with an E15 amendment on 2026-12-14 and reruns registered on 2026-12-15), [`round-3.txt`](pass-conditions/round-3.txt) (2026-12-16, with four amendments) or [`round-4.txt`](pass-conditions/round-4.txt) (2026-12-17, with three amendments). Rounds 3 and 4 refer back to earlier rounds for conditions they do not restate. Round 3 was pushed before its first run, and each amendment before the run it precedes except amendment 3, pushed the second run 24 started. Rounds 1 and 2 entered git only on 2026-12-16, so for them "written before" rests on the times each entry records; for three runs (E8 after E17 at 08f26ff, the E17 rerun at f24cd4f and E8 after it) that time is the same second the run started. Some conditions compare against local logs that are not in the repository.
 
@@ -37,7 +37,7 @@ The stack was one kubeadm node with Kubernetes v1.38.0, containerd 2.4.3, Calico
 | 14 | [`live-cluster/run-2026-12-17-…`](live-cluster/run-2026-12-17-k8s-1.38.0-kueue-0.21.1.txt) | E5 | PASS 12; 3/3 Pod nodes Succeeded | `live-cluster/run-2026-12-16-…` |
 | 15 | [`…-2.txt`](live-cluster/run-2026-12-17-k8s-1.38.0-kueue-0.21.1-2.txt) | E5, second run | PASS 12; 3/3 | `…-2.txt` of 2026-12-16 |
 | 16 | [`…-3.txt`](live-cluster/run-2026-12-17-k8s-1.38.0-kueue-0.21.1-3.txt) | E5, third run | PASS 12; 3/3 | `…-3.txt` of 2026-12-16 |
-| 17 | [`kueue-demo/run-2026-12-17-…`](kueue-demo/run-2026-12-17-k8s-1.38.0-kueue-0.21.1.txt) | E15 Kueue demo | PASS 4 | `kueue-demo/run-2026-12-16-…` |
+| 17 | [`kueue-demo/run-2026-12-17-…`](kueue-demo/run-2026-12-17-k8s-1.38.0-kueue-0.21.1.txt) | E15 Kueue demo | PASS 4; the smoke Job does not complete, see below | `kueue-demo/run-2026-12-16-…` |
 | 18 | [`kueue-compiled-jobs/run-2026-12-17-…`](kueue-compiled-jobs/run-2026-12-17-k8s-1.38.0-kueue-0.21.1.txt) | E9 compiled Kueue Jobs | PASS 22; 21 Jobs from 14 plans; `demo_gpu_no_fallback` denied through opa | `kueue-compiled-jobs/run-2026-12-16-…` |
 | 19 | [`priority-ordering/results/run-2026-12-17-…`](../../../manifests/k8s/kueue/priority-ordering/results/run-2026-12-17-k8s-1.38.0-kueue-0.21.1.txt) | E6 priority | PASS 22; HIGH first in 5/5 races, control 0/5 | `run-2026-12-16-…` there |
 | 20 | [`kueue-missing-priority-class/run-2026-12-17-…`](kueue-missing-priority-class/run-2026-12-17-k8s-1.38.0-kueue-0.21.1.txt) | missing WorkloadPriorityClass | PASS 9; in each of 3 rounds no Workload for 90 s, then one 1 s after the class, priority 100, admitted | `kueue-missing-priority-class/run-2026-12-16-…` |
@@ -77,9 +77,11 @@ E17 ran three times at 5117f60 (runs 30, 32 and 34), each followed by dra-unifie
 
 On v1.38.0 none of the 60 readings taken while a probe B Pod ran was 0. By the reading round-4.txt fixed in advance, that supports "a merged mapping charges the fallback leg once and the ClusterQueue shows it". In runs 30 and 34 the first reading of B, taken while its Pod was still Pending, was `cpu=0 dra.accelerator=0 memory=0`. That fits 08f26ff, whose single read was taken at admission. It does not explain round-3 run 23, whose single read was taken after the Pod was Ready, on v1.38.0-rc.1, and read 0.
 
+In E15 (runs 17 and 11 of round 3) `kueue_integration_smoke.sh` reports its Job admitted, then `did not complete within 120s`, and exits 0; round-2.txt asks only for admission. The transcripts do not record the Pod's state, so why the Job did not finish is not known. The plan it renders names images under `ghcr.io/example/`.
+
 ## Round 3: 2026-12-16, commit 98db60c
 
-Every experiment ran again at 98db60c (`main` after #111), from a clean worktree, one `run_experiments.py --only NAME` call each, in the order of the run numbers below. Each round-3 file supersedes the file named in the last column, which stays as filed. Runs 04 to 22 and 24 meet their round-3 conditions. Runs 01 to 03 (E4) have no pass condition, and two of them miss a line round-3.txt asks for; see below. Run 23 meets the E17 condition of round-1.txt as written, but the harness failed it on a check added later; it is filed as a result, as amendment 3 says.
+Every experiment ran again at 98db60c (`main` after #111), from a clean worktree, one `run_experiments.py --only NAME` call each, in the order of the run numbers below. Each round-3 file supersedes the file named in the last column, which stays as filed. Round 4 supersedes every round-3 file. Runs 04 to 22 and 24 meet their round-3 conditions. Runs 01 to 03 (E4) have no pass condition, and two of them miss a line round-3.txt asks for; see below. Run 23 meets the E17 condition of round-1.txt as written, but the harness failed it on a check added later; it is filed as a result, as amendment 3 says.
 
 | Run | File | What it checks | Result | Supersedes |
 |---|---|---|---|---|
@@ -93,7 +95,7 @@ Every experiment ran again at 98db60c (`main` after #111), from a clean worktree
 | 08 | [`live-cluster/run-2026-12-16-…`](live-cluster/run-2026-12-16-k8s-1.38.0-rc.1-kueue-0.21.1.txt) | E5 Argo three-step DAG and a Kueue Job | PASS 12; 3/3 Pod nodes Succeeded | `live-cluster/run-2026-12-14-…` |
 | 09 | [`…-2.txt`](live-cluster/run-2026-12-16-k8s-1.38.0-rc.1-kueue-0.21.1-2.txt) | E5, second run | PASS 12; 3/3 | `…-2.txt` of 2026-12-14 |
 | 10 | [`…-3.txt`](live-cluster/run-2026-12-16-k8s-1.38.0-rc.1-kueue-0.21.1-3.txt) | E5, third run | PASS 12; 3/3 | `…-3.txt` of 2026-12-14 |
-| 11 | [`kueue-demo/run-2026-12-16-…`](kueue-demo/run-2026-12-16-k8s-1.38.0-rc.1-kueue-0.21.1.txt) | E15 the README's Kueue demo path and sample Jobs 05 and 06 | PASS 4 | none |
+| 11 | [`kueue-demo/run-2026-12-16-…`](kueue-demo/run-2026-12-16-k8s-1.38.0-rc.1-kueue-0.21.1.txt) | E15 the README's Kueue demo path and sample Jobs 05 and 06 | PASS 4; the smoke Job does not complete, see round 4 | none |
 | 12 | [`kueue-compiled-jobs/run-2026-12-16-…`](kueue-compiled-jobs/run-2026-12-16-k8s-1.38.0-rc.1-kueue-0.21.1.txt) | E9 every sample plan's Kueue Job admitted | PASS 22; 21 Jobs from 14 plans; `demo_gpu_no_fallback` denied through opa | none |
 | 13 | [`priority-ordering/results/run-2026-12-16-…`](../../../manifests/k8s/kueue/priority-ordering/results/run-2026-12-16-k8s-1.38.0-rc.1-kueue-0.21.1.txt) | E6 priority over arrival order, with a no-class control | PASS 22; HIGH first in 5/5 races, control 0/5 | `run-2026-12-12-…` there |
 | 14 | [`kueue-missing-priority-class/run-2026-12-16-…`](kueue-missing-priority-class/run-2026-12-16-k8s-1.38.0-rc.1-kueue-0.21.1.txt) | A Job naming a WorkloadPriorityClass that does not exist yet | PASS 9; in each of 3 rounds no Workload for 90 s, then one 1 s after the class, priority 100, admitted | none |

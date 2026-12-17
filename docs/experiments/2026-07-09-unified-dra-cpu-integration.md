@@ -2,7 +2,7 @@
 
 Post-submission R&D on `thc1006-d630mt` (host kubeadm K8s v1.36.1, Kueue v0.17.3,
 NVIDIA DRA driver + **Quadro K2200**, `kubernetes-sigs/dra-driver-cpu` **v0.2.0**).
-Feeds **arXiv v2 / v0.4.3**. It does **not** modify the frozen camera-ready
+Feeds **arXiv v2 / v0.5.0**. It does **not** modify the frozen camera-ready
 (v0.4.2, DOI 21228150) or its claims.
 
 Reproducibility set: `manifests/k8s/kueue/dra-unified/` (+ `install-dra-driver-cpu.sh`).
@@ -82,7 +82,9 @@ QuotaReserved=False  reason=Inadmissible
 
 This confirms empirically what the Kueue docs state: quota counting supports only
 `exactly` requests. `firstAvailable` is a scheduler-level construct, not
-admission-aware.
+admission-aware. Kueue v0.21 changed this: with both classes mapped to one logical resource it
+admits the claim and charges it once (E17,
+[`results/kueue-merged-mapping/`](results/kueue-merged-mapping/)).
 
 ## 4. Compiler integration (opt-in, render-layer only)
 
@@ -109,7 +111,9 @@ rather than a runtime env-var hack. Honest limits:
 
 - `firstAvailable` is **not** Kueue-quota-counted (Demo 3) — the fallback is
   scheduler-level only; unified admission for a fallback claim is future work,
-  pending Kueue support.
+  pending Kueue support. Kueue v0.21 changed this: with both classes mapped to one logical resource it
+  admits the claim and charges it once (E17,
+  [`results/kueue-merged-mapping/`](results/kueue-merged-mapping/)).
 - **No FPGA DRA** (no driver).
 - dra-driver-cpu is **alpha (v0.2.0)**; the path-fix is specific to relocated
   kubelet root-dirs; single-node, single-NUMA host (one grouped CPU device).
