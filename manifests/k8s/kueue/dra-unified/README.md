@@ -163,7 +163,9 @@ scheduler-level DRA claim. See
 ## Limitations (honest)
 
 - Kueue does not admit a `firstAvailable` request whose alternatives map to
-  different logical resources, so the GPU-or-CPU fallback is scheduler-level only.
+  different logical resources, so with one Kueue resource per device class the
+  GPU-or-CPU fallback is scheduler-level only. Mapping both classes to one resource
+  lets Kueue v0.21.1 admit it and charge it once (E17).
 - **No FPGA path**: no FPGA DRA driver exists, so FPGA steps keep the legacy
   static-request path; `DRA_DEVICE_CLASS` deliberately omits FPGA.
 - dra-driver-cpu is pre-1.0 (v0.3.1 installed by the script above).

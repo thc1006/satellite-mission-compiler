@@ -13,15 +13,14 @@ sent to an onboard platform such as ORCHIDE.
 ## Status and scope
 
 This is research software, written for a paper at IEEE SMC-IT/SCC 2026 (see
-[Citing](#citing)). The plan format is modelled on the plan ORCHIDE showed at KubeCon EU 2026;
-[docs/14](docs/14_traceability_matrix.md) traces each field and rule to an ORCHIDE
-source or marks it as the authors' own. ORCHIDE's own Workflow Manager translates a
-plan to Argo on board ([docs/00](docs/00_transcript_grounding.md)); this compiler
-does the checking and rendering on the ground. The current results come from one
-Kubernetes node running
-Kubernetes v1.38.0, Kueue v0.21.1, Argo Workflows v4.1.7, the NVIDIA DRA driver
-(chart 0.5.1, one GPU), dra-driver-cpu 0.3.1 and OPA 1.23.3. The test suite passes on
-Python 3.12 through 3.15.
+[Citing](#citing)). The plan format is modelled on the plan ORCHIDE showed at KubeCon
+EU 2026; [docs/14](docs/14_traceability_matrix.md) traces each field and rule to an
+ORCHIDE source or marks it as the authors' own. ORCHIDE's own Workflow Manager
+translates a plan to Argo on board ([docs/00](docs/00_transcript_grounding.md)); this
+compiler does the checking and rendering on the ground. The current results come from
+one Kubernetes node running Kubernetes v1.38.0, Kueue v0.21.1, Argo Workflows v4.1.7,
+the NVIDIA DRA driver (chart 0.5.1, one GPU), dra-driver-cpu 0.3.1 and OPA 1.23.3. The
+test suite passes on Python 3.12 through 3.15.
 
 What it does not do:
 
@@ -83,8 +82,8 @@ the one line `--help` gives them.
 The compiler needs Python 3.12 or newer. `compile`, `render-argo` and `render-kueue`
 need the `opa` binary on `PATH`, at the version in
 [docs/07](docs/07_installation_matrix.md), unless given `--policy-engine baseline`;
-without it they exit 2. `policy` always needs `opa`, and `inspect` needs neither. The
-test suite needs both `opa` and `argo`.
+without it they exit 2. `policy` always needs `opa`, and `inspect` needs no `opa`.
+The test suite needs `opa`; without `argo` the lint tests are skipped.
 
 ```bash
 git clone https://github.com/thc1006/satellite-mission-compiler.git
@@ -140,18 +139,19 @@ Experiments on a cluster run through `scripts/run_experiments.py`
 (`python scripts/run_experiments.py --list` names them). Each run records the commit,
 the harness checksum and the versions it read from the cluster, and the runner
 refuses to file a transcript that lacks them. For the runs since December 2026 the
-pass conditions were written before the runs, except for the timing benchmarks,
-which record numbers and pass nothing; they are filed with the transcripts in
+pass conditions were written before the runs, except for E4 (the timing benchmarks
+and the ablation), which records numbers and has none; they are filed with the
+transcripts in
 [docs/experiments/results/](docs/experiments/results/README.md); its index says which
 transcript supports which result and which conditions were committed before their
 run. [docs/17_reproducibility.md](docs/17_reproducibility.md) maps the paper's claims
 to experiments.
 
 The conference paper cites v0.4.2
-([10.5281/zenodo.21228150](https://doi.org/10.5281/zenodo.21228150)), which is also
-the latest release. The DRA fallback, the fail-closed CLI and the current experiments
-are on `main` and in no release yet; [CHANGELOG.md](CHANGELOG.md) lists them under
-Unreleased.
+([10.5281/zenodo.21228150](https://doi.org/10.5281/zenodo.21228150)), the latest
+GitHub release and Zenodo version. v0.5.0, which added the DRA fallback, is a git tag
+with no release. The fail-closed CLI and the current experiments are on `main` only;
+[CHANGELOG.md](CHANGELOG.md) lists them under Unreleased.
 
 ## Citing
 

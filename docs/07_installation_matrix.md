@@ -42,8 +42,9 @@ the driver's own CPU accounting contract. The default render, without the flag,
 keeps the portable runtime env-var path and needs none of this.
 
 Kueue does not admit a `firstAvailable` request whose alternatives map to
-different logical resources in its `deviceClassMappings`, as these two do, so
-the claim serves the scheduler route (Argo, plain Pods). The Job that
+different logical resources in its `deviceClassMappings`, as these two do with the
+mappings `scripts/kueue_device_class_mappings.py` sets, so the claim serves the
+scheduler route (Argo, plain Pods). The Job that
 `render-kueue --dra-fallback` writes uses an `exactly` GPU claim.
 
 dra-driver-cpu 0.4.0 renames the driver from `dra.cpu` to `cpu.kubernetes.io`
@@ -146,9 +147,9 @@ the linked KEPs in kubernetes/enhancements, checked 2026-07-30):
 
 **Kueue DRA quota caveat:** Kueue charges a `firstAvailable` request only when
 every alternative asks for the same count and maps to one logical resource (on by
-default since v0.21.0; v0.19.0 admits none). Under the default
-`deviceClassMappings` the `--dra-fallback` claim's alternatives map to two, so it is
-a **scheduler-level** fallback, while the unified quota path uses `exactly` claims of
+default since v0.21.0; v0.19.0 admits none). With the mappings
+`scripts/kueue_device_class_mappings.py` sets, the `--dra-fallback` claim's
+alternatives map to two, so it is a **scheduler-level** fallback, while the unified quota path uses `exactly` claims of
 each device class. Mapping `gpu.nvidia.com` and `dra.cpu` to one resource lets Kueue
 admit the claim and charge it once, at the cost of separate GPU and CPU quotas (E17,
 three runs on 2026-12-17). See `manifests/k8s/kueue/dra-unified/README.md`.

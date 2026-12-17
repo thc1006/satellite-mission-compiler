@@ -1237,8 +1237,8 @@ def render_kueue_job(
 
     # ── GPU handling ──────────────────────────────────────────────────
     # Kueue does not admit a `firstAvailable` request whose alternatives map to
-    # different logical resources, as GPU and CPU do under the default
-    # deviceClassMappings (render_resource_claim_templates).
+    # different logical resources, as GPU and CPU do when each has its own Kueue
+    # resource (render_resource_claim_templates).
     # A Kueue Job for a DRA accelerator step therefore ALWAYS uses the `exactly`
     # gpu.nvidia.com claim. The scheduler-level firstAvailable GPU->CPU fallback is
     # available only off the Kueue admission path: a plain Pod / scheduler route
@@ -1246,8 +1246,8 @@ def render_kueue_job(
     if dra_fallback and dra_enabled and requires_gpu and _dra_fallback_steps(intent):
         logger.warning(
             "Kueue does not admit a DRA firstAvailable claim whose alternatives map "
-            "to different logical resources, as GPU and CPU do under the default "
-            "deviceClassMappings; the Kueue Job uses an "
+            "to different logical resources, as GPU and CPU do when each has its own "
+            "Kueue resource; the Kueue Job uses an "
             "exactly gpu.nvidia.com claim. Use the scheduler route (plain Pod / Argo) "
             "for the firstAvailable GPU->CPU fallback."
         )
