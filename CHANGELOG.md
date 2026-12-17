@@ -577,6 +577,9 @@ them.
   verdict.
 - `scripts/kueue_demo_apply.sh` exits 2 with a usage message when given any
   argument. It ignored arguments, so `--help` applied the demo manifests.
+- `make render-samples`, `argo-smoke`, `demo-phase2` and `k8s-smoke` pass the
+  Makefile's Python to the scripts as `PYTHON_BIN`. The scripts fell back to
+  `python3`, which lacks the project's dependencies unless a venv is active.
 
 ### Documentation
 - The dev-host docs and the dev-environment-setup skill describe the host as
