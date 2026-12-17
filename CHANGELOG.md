@@ -2,6 +2,8 @@
 
 ## v0.6.0 (2026-12-17)
 
+DOI: 10.5281/zenodo.25323680.
+
 Upgrades from v0.5.0 are most likely to break in four places. `compile`,
 `render-argo` and `render-kueue` run the policy before they write anything: a
 denied plan exits 1 and writes nothing, and without `opa` on `PATH` they exit 2.
