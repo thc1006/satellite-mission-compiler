@@ -29,6 +29,11 @@ Captured environment: `manifests/k8s/kueue/dra-unified/results-v0.18.3-20260716/
 | Boundary: Kueue does not admit the `firstAvailable` Job | `dra-unified/05` | `03-check3-firstavailable-under-kueue.txt` |
 | Compiler `--dra-fallback` output is Kueue-admitted | rendered from `configs/mission_plans/sample_gpu_cpu_fallback.yaml` | `05-phaseA-compiler-output-admitted.txt` |
 
+The manifest numbers are those at v0.5.0. v0.6.0 removed the
+`00-kueue-configuration-patch.yaml` in each directory, because it replaced the whole
+Kueue configuration; `scripts/kueue_device_class_mappings.py` adds the mappings
+instead (step 2 below).
+
 ## Reproduce
 
 1. Install dra-driver-cpu with the kubelet-root-dir fix:
@@ -75,14 +80,12 @@ Captured environment: `manifests/k8s/kueue/dra-unified/results-v0.18.3-20260716/
 The checks above were repeated on a new host in December 2026, each through
 `scripts/run_experiments.py` with a pass condition written before the run; the last
 full set ran on 2026-12-17, on Kubernetes v1.38.0, at commit 14cccd9 (the E17 runs
-at 5117f60). Tag v0.6.0 holds the same `src/`: after 5117f60 only the CLI help, a
-warning's wording and comments changed there. A rerun of E1/E2 (`offline-checks`) at
-the tag differs from the filed transcript in two ways: the version bump changes the
-inputs checksum, since `pyproject.toml` and `uv.lock` are among the inputs, and the
-38 tests added with E17 (`tests/test_merged_mapping_harness.py`) make it 1335
-passed, 3 skipped where the transcript has 1297 passed, 3 skipped. Each run in the
-table below printed RESULT: PASS. `docs/experiments/results/README.md` lists every
-transcript, the commit it ran on, and the runs that did not pass.
+at 5117f60). After 5117f60 the changes to `src/` were the CLI help, a warning's
+wording, comments, and the removal of unused code: three private definitions in
+`compiler.py` and the `exclusive_kinds` argument that `attribute_stale` ignored.
+Each run in the table below printed RESULT: PASS.
+`docs/experiments/results/README.md` lists every transcript, the commit it ran on,
+and the runs that did not pass.
 
 | Component | Version |
 |---|---|
@@ -100,7 +103,27 @@ transcript, the commit it ran on, and the runs that did not pass.
 | GPU admission cascade | `manifests/k8s/kueue/dra-paper-test/results/run-2026-12-17-k8s-1.38.0-kueue-0.21.1.txt`, and with Jobs from `render-kueue`, `compiler-jobs-run-2026-12-17-…` in the same directory |
 | Unified CPU quota cascade, scheduler-level fallback, `firstAvailable` under Kueue, compiler output admitted | `manifests/k8s/kueue/dra-unified/results/run-2026-12-17-k8s-1.38.0-kueue-0.21.1.txt` |
 
-Two results differ from the captures above. On Kueue v0.21.1 the `firstAvailable`
+A rerun at the tag records a different harness or inputs checksum from the latest
+filed transcript for four of the 22 experiments that `scripts/run_experiments.py`
+registers:
+
+- `offline-checks` (E1/E2): inputs. The version bump changed `pyproject.toml` and
+  `uv.lock`, and the `Makefile` and `scripts/render_demo_samples.sh` changed. The
+  suite also grew: 38 tests came with E17 (`tests/test_merged_mapping_harness.py`)
+  and 3 with the argument check in `scripts/kueue_demo_apply.sh`, and one duplicate
+  was removed. That makes 1337 passed, 3 skipped, where the transcript has 1297
+  passed, 3 skipped.
+- `kueue-demo` (E15): harness and inputs. A comment in
+  `scripts/validate_kueue_demo.sh` changed, and `scripts/kueue_demo_apply.sh` now
+  refuses arguments.
+- `dra-unified` (E8): inputs. A comment in
+  `manifests/k8s/kueue/dra-unified/01-namespace-and-queue.yaml` changed.
+- `ablation` (E4): harness. `scripts/ablation_study.py` prints a different hint
+  when OPA is missing.
+
+The other 18 match their latest transcripts.
+
+Two results differ from the v0.5.0 captures. On Kueue v0.21.1 the `firstAvailable`
 Job is still not admitted while `gpu.nvidia.com` and `dra.cpu` map to separate Kueue
 resources, but with reason `DRAResourcesUnresolved` (was `Inadmissible`), and the
 message names the alternative that maps to `dra.cpu` instead of saying
