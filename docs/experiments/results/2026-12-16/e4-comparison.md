@@ -128,3 +128,5 @@ Both columns are 62% to 73% lower on this host, and the ratio is 19% to 34% high
 ## Ablation
 
 The table in the 98db60c [`ablation.txt`](ablation.txt), from "Running ablation study" to the end, is identical to the 878723f run and to [`../ablation.txt`](../ablation.txt) (18199762): no row differs. The repository holds no paper table for the ablation to compare with.
+
+The E4 entry in round-3.txt asks each E4 transcript to read `dra.cpu claims : 0 allocated (before timing)` and says a run that reads otherwise is not compared. The ablation transcript has no such line, because ablation times nothing and its harness does not print it. Comparing it here departs from the condition as written.
