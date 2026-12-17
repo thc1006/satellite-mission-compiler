@@ -75,9 +75,9 @@ def test_live_validation_script_fails_fast_when_job_uid_missing():
     assert "kubectl auth can-i get jobs.batch" in text
 
 
-def test_readme_k8s_smoke_namespace_override_documents_rbac_requirement():
-    """README should explain namespace override requires matching runtime RBAC in that namespace."""
-    text = (_REPO_ROOT / "README.md").read_text(encoding="utf-8")
+def test_cli_doc_k8s_smoke_namespace_override_documents_rbac_requirement():
+    """docs/cli.md should explain namespace override requires matching runtime RBAC there."""
+    text = (_REPO_ROOT / "docs" / "cli.md").read_text(encoding="utf-8")
     assert "override requires equivalent runtime RBAC" in text
     assert "orbital-workflow-runner" in text
 
