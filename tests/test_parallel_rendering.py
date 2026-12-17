@@ -1,8 +1,7 @@
 """Tests for parallel execution mode DAG rendering.
 
 ORCHIDE slide 10: AI Services can be "configured to be launched sequentially
-or in parallel." Currently render_argo_workflow always produces sequential DAGs.
-These tests verify parallel mode produces fan-out DAGs.
+or in parallel." These tests verify parallel mode produces fan-out DAGs.
 """
 
 from orbital_mission_compiler.compiler import (
