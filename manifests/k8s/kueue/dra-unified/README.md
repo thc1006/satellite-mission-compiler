@@ -93,7 +93,7 @@ already mapped to another name.
 ```bash
 python3 ../../../../scripts/kueue_device_class_mappings.py --apply \
   --map dra.gpu.nvidia.com=gpu.nvidia.com --map dra.cpu=dra.cpu
-# ensure the deployment args carry BOTH feature gates (NOT the ConfigMap):
+# feature gates on the deployment args (NOT the ConfigMap), by version:
 #   Kueue v0.17.x (the verified environment above):
 #     --feature-gates=DRAExtendedResources=true,DynamicResourceAllocation=true
 #   Kueue v0.18: no gate for claim quota (KueueDRAIntegration is on by default);
