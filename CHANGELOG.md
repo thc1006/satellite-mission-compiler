@@ -603,8 +603,9 @@ them.
   moved to `docs/archive/`. `docs/transcript_grounding.md`, a one-line pointer
   to `docs/00_transcript_grounding.md`, and the unreferenced
   `docs/experiments/2026-07-16-arxiv-v2-dev-plan.md` are removed.
-- 31 agents, commands and skills under `.claude/` were unmodified copies of
-  MIT-licensed files from wshobson/agents without the license notice. They are
+- 31 files under `.claude/` (7 agents, 7 commands and 8 skills) were
+  unmodified copies of MIT-licensed files from wshobson/agents without the
+  license notice. They are
   no longer tracked; `.gitignore` keeps existing local copies out of commits.
 - The traceability summary in docs/14_traceability_matrix.md counted 11 enum
   values and 3 author-imposed resource hints; there are 10 and 4. Its totals
