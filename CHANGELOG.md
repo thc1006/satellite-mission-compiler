@@ -575,6 +575,8 @@ them.
   exit 3. A runner timeout sends SIGTERM and SIGKILL 10 s later, before the
   restore's wait of up to 300 s ends, so that transcript can stop before its
   verdict.
+- `scripts/kueue_demo_apply.sh` exits 2 with a usage message when given any
+  argument. It ignored arguments, so `--help` applied the demo manifests.
 
 ### Documentation
 - The dev-host docs and the dev-environment-setup skill describe the host as
