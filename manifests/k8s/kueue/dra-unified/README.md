@@ -67,11 +67,12 @@ backup's deviceClassMappings.
 
 ## 0. Prerequisites: install dra-driver-cpu
 
-The script installs or upgrades dra-driver-cpu v0.3.1 with
+The script pulls the dra-driver-cpu v0.3.1 chart by digest, checks the archive's
+sha256 (`CHART_SHA256`) and installs or upgrades it from the file with
 `helm upgrade --install`. It sets the chart's `kubeletRootDir` to the kubelet's
 `--root-dir`, read from kubeadm's flags; with a different value the driver never
 registers ("context deadline exceeded"). A rerun keeps the values the release was
-installed with, such as `driverConfig.reservedCPUs`. Extra arguments go to helm:
+installed with, such as `driverConfig.reservedCPUs`. Extra arguments go to `helm upgrade`:
 
 ```bash
 bash install-dra-driver-cpu.sh --set driverConfig.reservedCPUs=18-19
