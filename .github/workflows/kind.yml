@@ -85,6 +85,7 @@ jobs:
       # Pinned: the runner image's Helm changes under us (v4.3.2 to v4.3.3 broke this job).
       - name: Install Helm
         run: |
+          mkdir -p "$RUNNER_TEMP/bin"
           curl -fsSL -o "$RUNNER_TEMP/helm.tar.gz" \
             "https://get.helm.sh/helm-${HELM_VERSION}-linux-amd64.tar.gz"
           echo "${HELM_SHA256}  $RUNNER_TEMP/helm.tar.gz" | sha256sum -c -
@@ -96,6 +97,7 @@ jobs:
           kind version
           kind create cluster --name "$KIND_CLUSTER" --image "$KIND_NODE_IMAGE" --wait 5m
           kubectl version
+          command -v helm
           helm version
 
       # The validation scripts time out after 60 to 180 s; a slow registry should not count.
@@ -120,8 +122,8 @@ jobs:
 
       # The driver names become the DeviceClass names; one GPU, like the host, so the
       # second firstAvailable Pod falls back to dra.cpu.
-      # Helm v4.3.3 rejects a tag@digest reference on install but not on pull
-      # (helm/helm#33052), so pull it and install the checked file.
+      # TODO(helm/helm#33052): install from the reference once v4.3.3's tag@digest
+      # bug is fixed; pull still accepts it, so install the checked file.
       - name: Install dra-example-driver as gpu.nvidia.com and dra.cpu
         run: |
           mkdir -p "$RUNNER_TEMP/chart"

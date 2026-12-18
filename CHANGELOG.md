@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+### Fixed
+
 - The kind job installs Helm v4.3.3 itself, checksum-verified, instead of using the
   runner's. Helm v4.3.3 rejects an OCI chart reference with both a tag and a digest
   on install (helm/helm#33052), which failed the job once the runner image moved from
