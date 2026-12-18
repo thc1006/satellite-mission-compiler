@@ -9,6 +9,10 @@
   on install (helm/helm#33052), which failed the job once the runner image moved from
   v4.3.2; the job now pulls the dra-example-driver chart by digest, checks the
   archive's sha256 and installs the file.
+- `install-dra-driver-cpu.sh` failed the same way under Helm v4.3.3. It now pulls
+  the chart by its digest, checks the archive against `CHART_SHA256` (set it with
+  `CHART`, or empty to skip) and installs the file. Helm v3.22.2, which the dev host
+  runs, accepted the old form.
 
 ## v0.6.0 (2026-12-17)
 
