@@ -23,6 +23,10 @@ env:
   ARGO_VERSION: v4.1.7
   OPA_VERSION: v1.23.3
   DRA_EXAMPLE_DRIVER_CHART: oci://registry.k8s.io/dra-example-driver/charts/dra-example-driver:0.5.0@sha256:5f91e55ba97d985b12567c5cba90b15da8f23f507ac11f2ae20f75cd90d7f417
+  # The chart archive's own digest: the content layer of the manifest above.
+  DRA_EXAMPLE_DRIVER_CHART_SHA256: ab5232c4f5cc7348d9c67bbcc9e0aa7a5f52a793e41dbd458bf3b2f07d32cb4a
+  HELM_VERSION: v4.3.3
+  HELM_SHA256: 6cdf79e68da335e67f615c89c9ff090ff4733dbfef5ee8fd5f93ffbdd7460656
 
 defaults:
   run:
@@ -78,6 +82,15 @@ jobs:
           chmod 0755 "$RUNNER_TEMP/bin/kind"
           echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
 
+      # Pinned: the runner image's Helm changes under us (v4.3.2 to v4.3.3 broke this job).
+      - name: Install Helm
+        run: |
+          curl -fsSL -o "$RUNNER_TEMP/helm.tar.gz" \
+            "https://get.helm.sh/helm-${HELM_VERSION}-linux-amd64.tar.gz"
+          echo "${HELM_SHA256}  $RUNNER_TEMP/helm.tar.gz" | sha256sum -c -
+          tar -xzf "$RUNNER_TEMP/helm.tar.gz" -C "$RUNNER_TEMP" linux-amd64/helm
+          install -m 0755 "$RUNNER_TEMP/linux-amd64/helm" "$RUNNER_TEMP/bin/helm"
+
       - name: Create the cluster
         run: |
           kind version
@@ -107,12 +120,18 @@ jobs:
 
       # The driver names become the DeviceClass names; one GPU, like the host, so the
       # second firstAvailable Pod falls back to dra.cpu.
+      # Helm v4.3.3 rejects a tag@digest reference on install but not on pull
+      # (helm/helm#33052), so pull it and install the checked file.
       - name: Install dra-example-driver as gpu.nvidia.com and dra.cpu
         run: |
-          helm upgrade --install dra-gpu "$DRA_EXAMPLE_DRIVER_CHART" \
+          mkdir -p "$RUNNER_TEMP/chart"
+          helm pull "$DRA_EXAMPLE_DRIVER_CHART" -d "$RUNNER_TEMP/chart"
+          chart="$(echo "$RUNNER_TEMP"/chart/*.tgz)"
+          echo "${DRA_EXAMPLE_DRIVER_CHART_SHA256}  $chart" | sha256sum -c -
+          helm upgrade --install dra-gpu "$chart" \
             -n dra-example-driver --create-namespace --wait --timeout 5m \
             --set deviceProfile=gpu --set driverName=gpu.nvidia.com --set kubeletPlugin.numDevices=1
-          helm upgrade --install dra-cpu "$DRA_EXAMPLE_DRIVER_CHART" \
+          helm upgrade --install dra-cpu "$chart" \
             -n dra-example-driver --wait --timeout 5m \
             --set deviceProfile=cpu --set driverName=dra.cpu --set kubeletPlugin.cpu.numaNodes=1
           for driver in gpu.nvidia.com dra.cpu; do
