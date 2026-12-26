@@ -19,12 +19,12 @@ dev = [
   "pytest==9.2.0",
   "pytest-cov==7.1.0",
   "pytest-xdist==3.9.0",
-  "ruff==0.17.6",
-  "mypy==2.4.1",
+  "ruff==0.17.8",
+  "mypy==2.5.0",
   "types-PyYAML==6.0.12.20250915",
 ]
 mcp = [
-  "fastmcp==4.2.7",
+  "fastmcp==4.2.10",
 ]
 
 [tool.setuptools]
